@@ -27,6 +27,8 @@ import { parseSrt, serializeSrt } from '../core/transcript'
 import { readSettings, showSettings } from './settings'
 import { mediaResponse } from './streams'
 import type { Asset, Clip, Project } from '../core/types'
+import { verifyInstaller } from './installer'
+import type { Installer } from '../core/updates'
 import { checkUpdate, releasePage } from './updates'
 import { validateEncoding, type Encoding } from '../core/encoding'
 import { checkQuality, frameSize, type Quality } from '../core/bridge'
@@ -600,7 +602,42 @@ async function chooseBatch() {
   return filePaths[0]
 }
 handle('app-version', () => app.getVersion())
-handle('check-update', () => checkUpdate(app.getVersion()))
+// The renderer can only reference the last eligible official update.
+let offered: { version: string; installer: Installer } | undefined
+function currentInstaller(version: string) {
+  if (!offered || offered.version !== version) throw Error('请重新检查更新')
+  return offered.installer
+}
+handle('check-update', async () => {
+  offered = undefined
+  const result = await checkUpdate(app.getVersion())
+  if (result.status === 'available' && result.installer)
+    offered = { version: result.latest, installer: result.installer }
+  return result
+})
+handle('download-installer', (version: string) => {
+  const installer = currentInstaller(version)
+  return shell.openExternal(releasePage + '/download/v' + version + '/' + installer.name)
+})
+handle('check-installer', (version: string) =>
+  job('installer', async (signal) => {
+    const installer = currentInstaller(version)
+    const { filePaths, canceled } = await dialog.showOpenDialog(win, {
+      title: '选择已下载的 ' + installer.name,
+      properties: ['openFile'],
+      filters: [{ name: 'Cutflow 安装包', extensions: [extname(installer.name).slice(1)] }],
+    })
+    if (canceled || !filePaths.length) return null
+    signal.throwIfAborted()
+    const path = filePaths[0]
+    if (!isAbsolute(path) || /^[\\/]{2}/.test(path) || !(await verifyInstaller(path, installer, signal)))
+      return 'mismatch'
+    signal.throwIfAborted()
+    if (currentInstaller(version) !== installer) throw Error('请重新检查更新')
+    shell.showItemInFolder(path)
+    return 'matched'
+  }),
+)
 handle('open-releases', () => shell.openExternal(releasePage))
 handle('export-queue', () => queue.list())
 handle('queue-action', (action: QueueAction, id?: string) => {

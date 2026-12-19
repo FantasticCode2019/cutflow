@@ -14,6 +14,8 @@ export interface Bridge {
   appVersion(): Promise<string>
   checkUpdate(): Promise<import('./updates').UpdateResult>
   openReleases(): Promise<void>
+  downloadInstaller(version: string): Promise<void>
+  checkInstaller(version: string): Promise<'matched' | 'mismatch' | null>
   retain(ids: string[]): void
   settings(): Promise<void>
   capabilities(): Promise<Capability>
@@ -51,7 +53,9 @@ export interface Bridge {
   exportQueue(): Promise<QueueItem[]>
   queueAction(action: QueueAction, id?: string): Promise<void>
   onQueue(callback: (items: QueueItem[]) => void): () => void
-  cancel(channel: 'assistant' | 'export' | 'import' | 'sync' | 'proof' | 'voice-preview' | 'scenes'): void
+  cancel(
+    channel: 'assistant' | 'export' | 'import' | 'sync' | 'proof' | 'voice-preview' | 'scenes' | 'installer',
+  ): void
   analyzeScenes(id: string, part?: number): Promise<import('./scenes').SceneAnalysis>
   transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
   identifySpeakers(project: Project, mode?: 'stereo' | 'mixed'): Promise<Cue[]>

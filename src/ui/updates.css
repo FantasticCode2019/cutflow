@@ -9,6 +9,14 @@
   align-items: center;
   gap: 6px;
 }
+.update-download {
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.update-download span {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
 .updates b {
   margin-right: auto;
   color: var(--ink);

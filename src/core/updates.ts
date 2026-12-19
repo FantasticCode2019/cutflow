@@ -1,5 +1,6 @@
+export type Installer = { name: string; size: number; sha256: string }
 export type UpdateResult =
-  | { status: 'available' | 'current' | 'ahead'; latest: string }
+  | { status: 'available' | 'current' | 'ahead'; latest: string; installer?: Installer }
   | { status: 'none' | 'timeout' | 'limited' | 'network' | 'invalid' }
 
 // Cutflow uses major.minor.patch. Build metadata has no precedence. A local

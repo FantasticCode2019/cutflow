@@ -1,3 +1,4 @@
+import { installerFor } from './installer'
 import { compareRelease, type UpdateResult } from '../core/updates'
 
 const repository = 'FantasticCode2019/cutflow'
@@ -32,7 +33,12 @@ export async function checkUpdate(
     if (!response.ok) return { status: 'network' }
     const release: unknown = await response.json()
     signal.throwIfAborted()
-    return compareRelease(current, release)
+    const result = compareRelease(current, release)
+    if (result.status === 'available') {
+      const installer = installerFor(release, result.latest)
+      if (installer) return { ...result, installer }
+    }
+    return result
   } catch (error) {
     // Neither response bodies nor errors (which may include proxy details)
     // should be passed through to the renderer.
