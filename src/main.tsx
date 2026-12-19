@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { appendScene } from './core/scenes'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUpFromLine,
@@ -109,7 +110,7 @@ function App() {
   const [op, highlight] = useState<Operation>()
   const layer = !original && !candidate && isLayer(op) ? op : undefined
   const [dialog, show] = useState<
-    'export' | 'recent' | 'help' | 'proof' | 'queue' | 'speakers' | 'bilingual' | Operation
+    'export' | 'recent' | 'help' | 'proof' | 'queue' | 'speakers' | 'bilingual' | 'scenes' | Operation
   >()
   const [speakerSelection, setSpeakerSelection] = useState<string[]>([])
   const [exporting, setExporting] = useState(false)
@@ -1257,6 +1258,18 @@ function App() {
       <div className="workspace">
         <Library
           project={p}
+          scenesOpen={dialog === 'scenes'}
+          openScenes={() => {
+            pause()
+            clock.pause()
+            show('scenes')
+          }}
+          closeScenes={close}
+          appendScene={
+            !original && !candidate
+              ? (a, scene) => commit(appendScene(p, a, scene), '追加场景 · ' + a.name)
+              : undefined
+          }
           pick={() => importMedia('pick')}
           demo={() => importMedia('demo')}
           add={add}

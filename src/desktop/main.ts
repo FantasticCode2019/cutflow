@@ -18,6 +18,7 @@ import { analyzeSilence } from './silence'
 import { translateCaptions } from './translation'
 import { identifySpeakers } from './speakers'
 import { probe, prepare, render, filmstrip } from './media'
+import { analyzeScenes } from './scenes'
 import { analyzePoster } from './poster'
 import { capabilities, plan, previewSpeech, transcribe } from './intelligence'
 import { transcribeTimeline, clearTranscriptCache } from './transcription'
@@ -425,6 +426,14 @@ handle('translate-speech', (p: Project) =>
       (msg) => send('transcript-progress', msg),
       analysisDir(),
     )
+  }),
+)
+handle('analyze-scenes', (id: string, part: number = 0) =>
+  job('scenes', (signal) => {
+    const asset = assets.get(id),
+      path = paths.get(id)
+    if (!asset || !path) throw Error('请重新导入视频')
+    return analyzeScenes(asset, path, signal, part)
   }),
 )
 handle('identify-speakers', (p: Project, mode?: 'stereo' | 'mixed') =>

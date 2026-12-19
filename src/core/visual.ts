@@ -22,8 +22,7 @@ function color(r: number, g: number, b: number) {
 }
 
 /** Electron's native bitmap on the two supported platforms is BGRA. */
-export function describePoster(bitmap: Uint8Array): Visual | undefined {
-  const { width, height } = posterSize
+export function describePoster(bitmap: Uint8Array, { width, height } = posterSize): Visual | undefined {
   if (bitmap.length !== width * height * 4) return
   // Trim only paired, almost-black borders. A dark sky or foreground alone is part of the picture.
   function border(count: number, length: number, step: number, stride: number) {

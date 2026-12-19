@@ -51,7 +51,8 @@ export interface Bridge {
   exportQueue(): Promise<QueueItem[]>
   queueAction(action: QueueAction, id?: string): Promise<void>
   onQueue(callback: (items: QueueItem[]) => void): () => void
-  cancel(channel: 'assistant' | 'export' | 'import' | 'sync' | 'proof' | 'voice-preview'): void
+  cancel(channel: 'assistant' | 'export' | 'import' | 'sync' | 'proof' | 'voice-preview' | 'scenes'): void
+  analyzeScenes(id: string, part?: number): Promise<import('./scenes').SceneAnalysis>
   transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
   identifySpeakers(project: Project, mode?: 'stereo' | 'mixed'): Promise<Cue[]>
   translateCaptions(lines: string[], target: string): Promise<string[] | null>

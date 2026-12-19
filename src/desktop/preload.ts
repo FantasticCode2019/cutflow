@@ -45,6 +45,7 @@ const api: Bridge = {
   onQueue: (cb) => listen('queue-changed', cb),
   cancel: (kind) => ipcRenderer.send('cancel', kind),
   transcript: (p, language) => ipcRenderer.invoke('transcript', p, language),
+  analyzeScenes: (id, part) => ipcRenderer.invoke('analyze-scenes', id, part),
   identifySpeakers: (p, mode) => ipcRenderer.invoke('identify-speakers', p, mode),
   translateCaptions: (lines, target) => ipcRenderer.invoke('translate-captions', lines, target),
   translateSpeech: (p) => ipcRenderer.invoke('translate-speech', p),

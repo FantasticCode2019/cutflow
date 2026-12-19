@@ -21,6 +21,8 @@ import { usedAssets } from '../core/document'
 import { searchAssets, visualTags } from '../core/visual'
 import type { Asset, Project } from '../core/types'
 import { Icon, stamp } from './common'
+import { SceneBrowser, type AppendScene } from './SceneBrowser'
+import type { SceneAnalysis } from '../core/scenes'
 import './visualSearch.css'
 
 interface Props {
@@ -38,6 +40,10 @@ interface Props {
   children: ReactNode
   extra: () => void
   currentId?: string
+  scenesOpen: boolean
+  openScenes: () => void
+  closeScenes: () => void
+  appendScene?: AppendScene
 }
 export function Library({
   project: p,
@@ -54,6 +60,10 @@ export function Library({
   children,
   extra,
   currentId,
+  scenesOpen,
+  openScenes,
+  closeScenes,
+  appendScene,
 }: Props) {
   const [query, search] = useState(''),
     [list, setList] = useState(false)
@@ -61,6 +71,15 @@ export function Library({
   const [tag, setTag] = useState('')
   const [source, setSource] = useState<string>()
   const grid = useRef<HTMLDivElement>(null)
+  const videos = useMemo(() => p.assets.filter((a) => a.kind === 'video' && !a.still), [p.assets])
+  const [analyses, remember] = useState<SceneAnalysis[]>([])
+  useEffect(() => {
+    remember((previous) =>
+      previous.every((a) => videos.some((v) => v.id === a.assetId))
+        ? previous
+        : previous.filter((a) => videos.some((v) => v.id === a.assetId)),
+    )
+  }, [videos])
   const used = useMemo(() => usedAssets(p), [p])
   const pictures = useMemo(() => p.assets.filter((a) => a.visual), [p.assets])
   const tags = useMemo(() => new Set(pictures.flatMap((a) => a.visual!.tags)), [pictures])
@@ -130,26 +149,28 @@ export function Library({
                 )}
               </div>
             )}
-            {!!pictures.length && (
+            {(pictures.length > 0 || videos.length > 0) && (
               <div className="visual-search">
-                <select
-                  aria-label="按画面筛选"
-                  title="按本地缩略图的颜色、明暗和反差筛选"
-                  value={tag}
-                  onChange={(e) => {
-                    setTag(e.target.value)
-                    if (filter === '音频') setFilter('全部')
-                  }}
-                >
-                  <option value="">画面筛选</option>
-                  {visualTags
-                    .filter((v) => tags.has(v))
-                    .map((v) => (
-                      <option key={v} value={v}>
-                        {v}
-                      </option>
-                    ))}
-                </select>
+                {!!pictures.length && (
+                  <select
+                    aria-label="按画面筛选"
+                    title="按本地缩略图的颜色、明暗和反差筛选"
+                    value={tag}
+                    onChange={(e) => {
+                      setTag(e.target.value)
+                      if (filter === '音频') setFilter('全部')
+                    }}
+                  >
+                    <option value="">画面筛选</option>
+                    {visualTags
+                      .filter((v) => tags.has(v))
+                      .map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                  </select>
+                )}
                 {reference ? (
                   <div className="similar-source">
                     <span title={'按缩略图色彩与构图排序 · ' + reference.name}>相似 · {reference.name}</span>
@@ -165,8 +186,15 @@ export function Library({
                     <ScanSearch />
                     找相似
                   </button>
-                ) : (
-                  <small title="仅分析缩略图的色彩、明暗和构图">本地缩略图</small>
+                ) : null}
+                {!!videos.length && (
+                  <button
+                    className="scene-entry"
+                    title="本机分析视频切镜，查找并追加场景"
+                    onClick={openScenes}
+                  >
+                    场景检索
+                  </button>
                 )}
               </div>
             )}
@@ -276,6 +304,16 @@ export function Library({
             </div>
           )}
         </>
+      )}
+      {scenesOpen && videos.length > 0 && (
+        <SceneBrowser
+          videos={videos}
+          currentId={currentId}
+          close={closeScenes}
+          append={appendScene}
+          analyses={analyses}
+          remember={remember}
+        />
       )}
     </section>
   )

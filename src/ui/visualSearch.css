@@ -48,3 +48,128 @@
 .library .asset:has(.similar-asset):is(:hover, :focus-within) .thumb small {
   visibility: hidden;
 }
+.visual-search .scene-entry {
+  color: var(--accent);
+  background: var(--tint);
+  flex-shrink: 0;
+}
+.visual-search:has(.scene-entry) select {
+  width: 72px;
+  font-size: 12px;
+}
+.visual-search:has(.scene-entry) button {
+  padding-inline: 4px;
+  gap: 3px;
+}
+.library dialog:has(.scene-browser) {
+  width: min(780px, 92vw);
+  max-height: 90vh;
+}
+.library dialog:has(.scene-browser) header {
+  padding-left: 0;
+}
+.scene-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.scene-toolbar,
+.scene-results,
+.scene-card,
+.scene-pagination,
+.scene-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scene-toolbar button,
+.scene-actions button {
+  flex-shrink: 0;
+  height: 34px;
+}
+.scene-browser .scene-toolbar :is(input[type], input:not([type]), select) {
+  margin: 0;
+  padding: 6px 9px;
+  height: 34px;
+}
+.scene-toolbar .scene-part {
+  max-width: 180px;
+}
+.scene-toolbar .scene-filter {
+  max-width: 108px;
+}
+.scene-results {
+  align-items: stretch;
+  gap: 16px;
+}
+.scene-left {
+  width: 40%;
+  display: flex;
+  flex-direction: column;
+}
+.scene-list {
+  flex: 1;
+  height: 0;
+  min-height: 100px;
+  overflow: auto;
+  padding: 2px 6px 2px 2px;
+}
+.scene-card {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 8px;
+  padding: 7px 8px;
+}
+.scene-card canvas {
+  width: 64px;
+  height: 36px;
+  background: var(--stage);
+  border-radius: 3px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.scene-card b,
+.scene-preview-name {
+  display: block;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-card[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.scene-times {
+  font: 12px var(--time);
+  color: var(--muted);
+}
+.scene-pagination,
+.scene-actions {
+  justify-content: space-between;
+}
+.scene-pagination {
+  min-height: 32px;
+  gap: 4px;
+}
+.scene-pagination button {
+  font-size: 12px;
+  padding: 5px;
+}
+.scene-preview {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.scene-preview video {
+  width: 100%;
+  height: min(33vh, 252px);
+  border-radius: 6px;
+  background: black;
+  object-fit: contain;
+}
+.scene-actions {
+  margin-top: auto;
+}
