@@ -61,14 +61,16 @@ async function checkShutdown(mode) {
       dialog.showMessageBoxSync = () => 1
     }, file)
     await page.locator('#root > *').first().waitFor({ state: 'attached', timeout: 30000 })
-    const timeout = new Promise((_, reject) => {
-      setTimeout(() => reject(Error('No foreground render progress')), 120000).unref()
-    })
-    await Promise.race([page.evaluate(startExport), timeout])
-    assert.ok(
-      (await readdir(output)).some((name) => name.startsWith('.cutflow-')),
-      'No active render',
-    )
+    if (mode !== 'idle') {
+      const timeout = new Promise((_, reject) => {
+        setTimeout(() => reject(Error('No foreground render progress')), 120000).unref()
+      })
+      await Promise.race([page.evaluate(startExport), timeout])
+      assert.ok(
+        (await readdir(output)).some((name) => name.startsWith('.cutflow-')),
+        'No active render',
+      )
+    }
 
     await Promise.all([
       app.waitForEvent('close', { timeout: 30000 }),
@@ -82,12 +84,18 @@ async function checkShutdown(mode) {
     assert.equal(child.exitCode, 0)
     assert.equal(await readFile(file, 'utf8'), sentinel)
     assert.deepEqual(await readdir(output), ['movie.mp4'])
-    console.log('Desktop shutdown during foreground export passed for', mode)
+    console.log('Desktop shutdown passed for', mode)
   } finally {
-    if (child && child.exitCode === null && child.signalCode === null) await app.close().catch(() => {})
+    // A timed out shutdown must not hang CI in a second app.quit().
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise((resolve) => child.once('exit', resolve))
+      child.kill('SIGKILL')
+      await exited
+    }
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
   }
 }
 
+await checkShutdown('idle')
 await checkShutdown('last window')
 await checkShutdown('app.quit')

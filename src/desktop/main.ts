@@ -80,8 +80,12 @@ app.whenReady().then(async () => {
   let drained = false
   function quit() {
     closing ??= shutdown().finally(() => {
-      drained = true
-      app.quit()
+      // With no active render, the promise can settle during will-quit.
+      // Let Electron finish cancelling that attempt before starting another.
+      setImmediate(() => {
+        drained = true
+        app.quit()
+      })
     })
   }
   app.on('window-all-closed', quit)
