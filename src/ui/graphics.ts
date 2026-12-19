@@ -238,6 +238,7 @@ export async function graphicFrames(
   size: { width: number; height: number },
   encodePng: (canvas: HTMLCanvasElement) => Promise<string>,
   signal?: AbortSignal,
+  range?: [number, number],
 ): Promise<Record<string, string>> {
   signal?.throwIfAborted()
   const cues = graphicCues(t)
@@ -250,6 +251,7 @@ export async function graphicFrames(
   try {
     const ctx = canvas.getContext('2d')!
     for (const cue of cues) {
+      if (range && (cue.end <= range[0] || cue.start >= range[1])) continue
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       drawGraphics(canvas, t, cue.start)
       const image = await encodePng(canvas)

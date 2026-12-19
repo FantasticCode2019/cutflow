@@ -8,6 +8,7 @@ import { extractAudio } from './detach'
 import { trimProxyCache } from './proxyCache'
 import { delivery } from '../core/delivery'
 import { batchExport, proof } from './delivery'
+import type { ProofStats } from '../core/proof'
 import { ExportQueue } from './exportQueue'
 import type { QueueAction, QueueRequest } from '../core/exportQueue'
 import { fromRecipe, recipeSources, recipeCaptionPath, recipeSrt, toRecipe } from '../core/interchange'
@@ -456,24 +457,37 @@ handle('align', (primary: string, other: string) =>
 let proofId: string | undefined
 handle(
   'proof',
-  (p: Project, frames: Record<string, string>, platform: string = 'current', quality: Quality = 720) =>
-    job('export', async (signal) => {
+  (
+    p: Project,
+    frames: Record<string, string>,
+    platform: string = 'current',
+    quality: Quality = 720,
+    selection?: [number, number],
+  ) =>
+    job('proof', async (signal) => {
       hydrate(p)
-      await checkSources(p, false, signal)
+      let stats: ProofStats | undefined
       const path = await proof(
         p,
         join(app.getPath('userData'), 'proofs-v1'),
         frames,
-        (v) => send('progress', v),
+        (v) => {
+          if (!signal.aborted) send('proof-progress', v)
+        },
         signal,
         platform,
         quality,
+        selection,
+        (value) => {
+          stats = value
+        },
       )
       signal.throwIfAborted()
+      if (!stats) throw Error('预览未完成')
       if (proofId) paths.delete(proofId)
       proofId = randomUUID()
       paths.set(proofId, path)
-      return 'cutmedia://local/' + proofId
+      return { ...stats, url: 'cutmedia://local/' + proofId }
     }),
 )
 handle('package', (p: Project) =>

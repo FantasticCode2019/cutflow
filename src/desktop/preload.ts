@@ -28,7 +28,9 @@ const api: Bridge = {
   save: (p, steps) => ipcRenderer.invoke('save', p, steps),
   exportVideo: (p, q, c, platform, flatten) => ipcRenderer.invoke('export', p, q, c, platform, flatten),
   align: (main, other) => ipcRenderer.invoke('align', main, other),
-  proof: (p, frames, platform, quality) => ipcRenderer.invoke('proof', p, frames, platform, quality),
+  proof: (p, frames, platform, quality, selection) =>
+    ipcRenderer.invoke('proof', p, frames, platform, quality, selection),
+  onProofProgress: (cb) => listen('proof-progress', cb),
   packageProject: (p) => ipcRenderer.invoke('package', p),
   saveRecipe: (p) => ipcRenderer.invoke('recipe', p),
   batch: (p, q, id) => ipcRenderer.invoke('batch', p, q, id),

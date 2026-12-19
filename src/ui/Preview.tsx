@@ -91,9 +91,10 @@ export async function captionFrames(
   t: Timeline,
   size: { width: number; height: number },
   signal?: AbortSignal,
+  range?: [number, number],
 ): Promise<Record<string, string>> {
   signal?.throwIfAborted()
-  const graphics = await graphicFrames(t, size, encodePng, signal)
+  const graphics = await graphicFrames(t, size, encodePng, signal, range)
   if (!t.captions.length) return graphics
   const canvas = document.createElement('canvas')
   canvas.width = size.width
@@ -103,6 +104,7 @@ export async function captionFrames(
   const byText = new Map<string, string>()
   const images: Record<string, string> = Object.create(null)
   for (const cue of t.captions) {
+    if (range && (cue.end <= range[0] || cue.start >= range[1])) continue
     for (let frame = cue.emphasis ? 0 : 9; frame <= 9; frame++) {
       const key = (cue.emphasis ? 'emphasis' : 'plain') + frame + ':' + cue.text
       let png = byText.get(key)

@@ -5,6 +5,7 @@ import { compile, validate } from '../core/timeline'
 import { frameSize, type Quality, type Capability } from '../core/bridge'
 import { Modal, labels, stamp } from './common'
 import { captionFrames } from './Preview'
+import { proofPlan, type ProofInfo } from '../core/proof'
 
 export function Edit({
   project,
@@ -401,36 +402,41 @@ export function Proof({
   close,
   busy,
   time,
+  selection,
 }: {
   project: Project
   timeline: Timeline
   close: () => void
   busy: (v: boolean) => void
   time: number
+  selection?: [number, number]
 }) {
-  const [url, setUrl] = useState(''),
+  const [result, setResult] = useState<ProofInfo>(),
+    [selectedOnly, setSelectedOnly] = useState(!!selection),
     [error, setError] = useState(''),
     [progress, setProgress] = useState(0)
   const [platform, setPlatform] = useState('current')
   const [quality, setQuality] = useState<Quality>(720)
-  const position = useRef(time)
+  const range = selectedOnly ? selection : undefined
+  const position = useRef(selection?.[0] ?? time)
   const { project: target, template } = delivery(project, platform)
   const size = frameSize(target, quality)
   const preview = frameSize(target, 360)
   const lufs = timeline.effects?.findLast((o) => o.effect === 'loudness')?.params?.lufs ?? template.lufs
   useEffect(() => {
     const ctrl = new AbortController()
-    setUrl('')
+    setResult(undefined)
     setError('')
     setProgress(0)
     busy(true)
-    const stop = window.cutflow.onProgress(setProgress)
+    const stop = window.cutflow.onProofProgress(setProgress)
     void (async () => {
       try {
-        const frames = await captionFrames(timeline, preview, ctrl.signal)
+        const images = range ? proofPlan(timeline, range, template).imageRange : undefined
+        const frames = await captionFrames(timeline, preview, ctrl.signal, images)
         ctrl.signal.throwIfAborted()
-        const path = await window.cutflow.proof(project, frames, platform, quality)
-        if (!ctrl.signal.aborted) setUrl(path)
+        const info = await window.cutflow.proof(project, frames, platform, quality, range)
+        if (!ctrl.signal.aborted) setResult(info)
       } catch (e) {
         if (!ctrl.signal.aborted) setError((e as Error).message)
       } finally {
@@ -439,14 +445,42 @@ export function Proof({
     })()
     return () => {
       ctrl.abort()
-      window.cutflow.cancel('export')
+      window.cutflow.cancel('proof')
       stop()
       busy(false)
     }
-  }, [project, timeline, busy, platform, quality])
+  }, [project, timeline, busy, platform, quality, range])
   return (
     <Modal close={close} title="合成预览">
       <div className="proof">
+        <div className="proof-range">
+          {selection ? (
+            <div role="group" aria-label="预览范围">
+              <button aria-pressed={selectedOnly} onClick={() => setSelectedOnly(true)}>
+                选区
+              </button>
+              <button aria-pressed={!selectedOnly} onClick={() => setSelectedOnly(false)}>
+                全片
+              </button>
+            </div>
+          ) : (
+            <span>全片</span>
+          )}
+          <time>
+            {stamp(result?.start ?? range?.[0] ?? 0)} –{' '}
+            {stamp(result?.end ?? range?.[1] ?? timeline.duration)}
+          </time>
+          {result && (
+            <small role="status">
+              {result.continuous && '连续合成 · '}
+              {result.hit
+                ? '已使用预览缓存'
+                : result.parts > 1 || result.reused
+                  ? '已复用 ' + result.reused + ' / ' + result.parts + ' 段'
+                  : '合成完成'}
+            </small>
+          )}
+        </div>
         <div className="pair">
           <DeliveryOptions
             platform={platform}
@@ -457,17 +491,17 @@ export function Proof({
         </div>
         {error ? (
           <p className="error">{error}</p>
-        ) : url ? (
+        ) : result ? (
           <video
             controls
-            src={url}
-            style={{ maxHeight: 'min(60vh, calc(100vh - 260px))' }}
+            src={result.url}
+            style={{ maxHeight: 'min(60vh, calc(100vh - 315px))' }}
             onLoadedMetadata={(e) => {
               e.currentTarget.currentTime =
-                position.current >= timeline.duration - 0.05 ? 0 : position.current
+                position.current >= result.end - 0.05 ? 0 : Math.max(0, position.current - result.start)
             }}
             onTimeUpdate={(e) => {
-              position.current = e.currentTarget.currentTime
+              position.current = result.start + e.currentTarget.currentTime
             }}
           />
         ) : (
@@ -484,7 +518,7 @@ export function Proof({
           </small>
           <div className="spacer" />
           <button className="secondary" onClick={close}>
-            {url || error ? '返回编辑' : '取消合成'}
+            {result || error ? '返回编辑' : '取消合成'}
           </button>
         </footer>
       </div>

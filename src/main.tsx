@@ -1305,7 +1305,14 @@ function App() {
       {dialog === 'help' && <Help caps={caps} close={close} />}
       {dialog === 'queue' && <QueuePanel items={queue} close={close} />}
       {dialog === 'proof' && (
-        <Proof project={displayed} timeline={t} close={close} busy={setExporting} time={clock.time} />
+        <Proof
+          project={displayed}
+          timeline={t}
+          close={close}
+          busy={setExporting}
+          time={clock.time}
+          selection={original ? undefined : range}
+        />
       )}
       {dialog === 'export' && (
         <Delivery
