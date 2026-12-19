@@ -2,9 +2,11 @@
 
 面向 macOS 和 Windows 的非破坏性视频剪辑工作台。手动剪辑、中文指令和语音操作共用一条时间线。你可以随时暂停助手，修改或撤销其中一步，再继续执行。原始素材保持不变。
 
-[交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [macOS 与 Windows 测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
+[交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
 
 ## 打开应用
+
+当前优先验收 Apple Silicon Mac。推送代码和拉取请求时只自动测试 macOS。恢复双端验收时，可手动运行 Desktop 并勾选 `Also build and test Windows x64`。
 
 在 GitHub Actions 中打开成功的 Desktop 工作流，在 Artifacts 中选择对应平台的测试包。解压后如果看到 `Cutflow.zip`，请再解压一次。测试包保留 7 天，也可以按[开发与构建](#开发与构建)从源码运行。仓库不存放应用包、模型、依赖缓存或本地配置。
 

@@ -4,6 +4,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      include_windows:
+        description: 'Also build and test Windows x64'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.include_windows && '["macos-latest","windows-latest"]' || '["macos-latest"]') }}
     env:
       CUTFLOW_TEST_RUNTIME: '1'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
