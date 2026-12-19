@@ -110,22 +110,36 @@ try {
   const row = (file) => page.locator('.export-queue [data-queue-id]').filter({ hasText: basename(file) })
   const action = (file, name) =>
     row(file).getByRole('button', { name, exact: true, disabled: false }).press('Enter')
-  const status = (file, expected) =>
-    page.waitForFunction(
-      ({ name, expected }) => {
-        const item = [...document.querySelectorAll('[data-queue-id]')].find((el) =>
-          el.textContent.includes(name),
-        )
-        if (
-          item?.dataset.status === 'failed' ||
-          (expected === 'cancelled' && item?.dataset.status === 'done')
-        )
-          throw Error(item.textContent)
-        return item?.dataset.status === expected
-      },
-      { name: basename(file), expected },
-      { timeout: 120000, polling: 50 },
-    )
+  async function status(file, expected) {
+    await page.locator('.export-queue').waitFor()
+    try {
+      await page.waitForFunction(
+        ({ name, expected }) => {
+          const item = [...document.querySelectorAll('[data-queue-id]')].find((el) =>
+            el.textContent.includes(name),
+          )
+          if (
+            item?.dataset.status === 'failed' ||
+            (expected === 'cancelled' && item?.dataset.status === 'done')
+          )
+            throw Error(item.textContent)
+          return item?.dataset.status === expected
+        },
+        { name: basename(file), expected },
+        { timeout: 120000, polling: 50 },
+      )
+    } catch (error) {
+      const states = await page.evaluate(async () =>
+        (await window.cutflow.exportQueue()).map(({ status, progress, error }) => ({
+          status,
+          progress,
+          error,
+        })),
+      )
+      console.error('Expected', basename(file), expected, 'queue state', states)
+      throw error
+    }
+  }
   const order = (...files) =>
     page.waitForFunction(
       (names) =>

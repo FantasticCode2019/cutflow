@@ -73,3 +73,29 @@ test('cancelled hardware exports, invalid filters and disk errors never retry', 
     assert.equal(count, 1)
   }
 })
+
+test('stalled hardware is stopped and closed before the software retry', async () => {
+  const attempts: string[] = []
+  const controller = new AbortController()
+  const result = await encodeMovie(
+    true,
+    controller.signal,
+    async (engine, signal, frame) => {
+      attempts.push(engine)
+      if (engine === 'videotoolbox') {
+        frame(1)
+        await new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true }),
+        )
+        attempts.push('closed')
+        signal.throwIfAborted()
+      } else {
+        assert.equal(signal.aborted, false)
+      }
+    },
+    10,
+  )
+  assert.equal(result, 'software')
+  assert.deepEqual(attempts, ['videotoolbox', 'closed', 'software'])
+  assert.equal(controller.signal.aborted, false)
+})

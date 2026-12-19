@@ -985,7 +985,7 @@ export async function render(
     const preferHardware = appleSilicon && !!encoding.macHardware && !options.preview
     let progress = 0
     onProgress(0)
-    const encoder = await encodeMovie(preferHardware, signal, async (engine) => {
+    const encoder = await encodeMovie(preferHardware, signal, async (engine, attemptSignal, frame) => {
       // Each attempt owns its staging output. No overwrite flag is needed.
       const temp = join(staging, engine + '.mp4')
       await run(
@@ -1017,10 +1017,11 @@ export async function render(
           temp,
         ],
         {
-          signal,
+          signal: attemptSignal,
           cwd: staging,
           background: options.background,
           data: lines((line) => {
+            if (line.startsWith('frame=')) frame(Number(line.slice(6)))
             if (!line.startsWith('out_time_us=')) return
             const fraction = Math.min(0.99, Number(line.slice(12)) / 1e6 / duration)
             if (fraction > progress) onProgress((progress = fraction))

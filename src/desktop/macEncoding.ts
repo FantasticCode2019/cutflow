@@ -28,12 +28,26 @@ export class InvalidMovie extends Error {}
 export async function encodeMovie(
   preferHardware: boolean,
   signal: AbortSignal,
-  attempt: (encoder: Encoder) => Promise<void>,
+  attempt: (encoder: Encoder, signal: AbortSignal, frame: (count: number) => void) => Promise<void>,
+  idleMs = 30_000,
 ) {
   signal.throwIfAborted()
   if (preferHardware) {
+    // A driver may stop returning frames without reporting an error. Kill
+    // only this FFmpeg child, then wait for its close before retrying.
+    const idle = new AbortController()
+    const timer = setTimeout(() => idle.abort(Error('VideoToolbox 编码无响应')), idleMs)
+    let frames = 0
+    const frame = (count: number) => {
+      if (count > frames) {
+        frames = count
+        timer.refresh()
+      }
+    }
     try {
-      await attempt('videotoolbox')
+      await attempt('videotoolbox', AbortSignal.any([signal, idle.signal]), frame)
+      signal.throwIfAborted()
+      idle.signal.throwIfAborted()
       return 'videotoolbox' as const
     } catch (error) {
       signal.throwIfAborted()
@@ -48,9 +62,12 @@ export async function encodeMovie(
         )
       )
         throw error
+    } finally {
+      clearTimeout(timer)
     }
   }
   signal.throwIfAborted()
-  await attempt('software')
+  await attempt('software', signal, () => {})
+  signal.throwIfAborted()
   return 'software' as const
 }
