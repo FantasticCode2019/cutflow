@@ -8,7 +8,7 @@ import { checkQuality, frameSize, type Quality } from '../src/core/bridge'
 import { blank, checkProject } from '../src/core/document'
 import { defaultEncoding, frameClock, validateEncoding, type Encoding } from '../src/core/encoding'
 import { videoArgs } from '../src/desktop/videoArgs'
-import { binary, probe, render } from '../src/desktop/media'
+import { binary, prepare, probe, render } from '../src/desktop/media'
 
 test('export presets validate IPC scalars, discard unknown properties and preserve previous defaults', () => {
   assert.deepEqual(validateEncoding(), { fps: 30, codec: 'h264', quality: 'high' })
@@ -133,4 +133,33 @@ test('quality presets and target Mbps are mutually exclusive, with a two second 
     }
     assert.deepEqual(values, codec === 'h264' ? [18, 23, 28] : [22, 27, 32])
   }
+})
+
+test('high-rate proxies keep the timeline duration when unused frames are discarded before scaling', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cutflow-high-rate-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const src = join(dir, '60fps.mp4')
+  execFileSync(binary('ffmpeg'), [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=red:s=2160x1216:r=60:d=0.5',
+    '-c:v',
+    'libx264',
+    '-threads:v',
+    '2',
+    '-preset',
+    'ultrafast',
+    src,
+  ])
+  const source = await probe(src)
+  const { path } = await prepare(source, dir)
+  assert.notEqual(path, src)
+  const proxy = await probe(path)
+  assert.equal(source.fps, 60)
+  assert.equal(proxy.fps, 30)
+  assert.equal(proxy.duration, source.duration)
+  assert.ok(proxy.width <= 1280 && proxy.height <= 720)
 })

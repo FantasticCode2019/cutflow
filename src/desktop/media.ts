@@ -228,7 +228,7 @@ async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
       '-vf',
       asset.still
         ? holdStill(filter + ',' + opaqueStill, stillDuration * stillFps)
-        : filter + (asset.fps > 30 ? ',fps=30' : ''),
+        : (asset.fps > 30 ? 'fps=30,' : '') + filter,
       '-c:v',
       'libx264',
       '-pix_fmt',
