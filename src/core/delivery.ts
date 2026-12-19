@@ -1,5 +1,6 @@
 import type { Project } from './types'
 import { blank } from './document'
+import { sourceSpans } from './sequence'
 type Template = { label: string; ratio?: Project['ratio']; crop?: boolean; lufs?: number; wave?: boolean }
 const upright = { ratio: '9:16', crop: true, lufs: -14 } as const
 const wide = { ratio: '16:9', lufs: -14 } as const
@@ -35,7 +36,7 @@ export const batchIds = [
   'loudness',
 ]
 export function sharedProcessing(p: Project) {
-  const duration = p.sequence.reduce((total, id) => total + p.assets.find((a) => a.id === id)!.duration, 0)
+  const duration = sourceSpans(p).at(-1)?.end ?? 0
   return p.operations.filter(
     (o) =>
       o.status === 'applied' &&

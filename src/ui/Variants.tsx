@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, History, Plus, Trash2 } from 'lucide-react'
+import { editSnapshot } from '../core/document'
 import { compile } from '../core/timeline'
 import type { Project, Variant } from '../core/types'
 import { Icon, stamp } from './common'
@@ -16,10 +17,6 @@ interface Props {
 
 const limit = 30
 
-function edit({ sequence, operations, ratio, transcript }: Project | Variant) {
-  return { sequence, operations, ratio, transcript }
-}
-
 export default function Variants({ project, compared, compare, commit, history, restore }: Props) {
   const [name, setName] = useState('')
   const list = useRef<HTMLDivElement>(null)
@@ -34,7 +31,7 @@ export default function Variants({ project, compared, compare, commit, history, 
     () =>
       [...(project.versions ?? [])].reverse().map((variant) => ({
         variant,
-        duration: compile({ ...project, ...edit(variant) }).duration,
+        duration: compile({ ...project, ...editSnapshot(variant) }).duration,
       })),
     [project.assets, project.versions],
   )
@@ -43,7 +40,11 @@ export default function Variants({ project, compared, compare, commit, history, 
     event.preventDefault()
     if (!name.trim() || unavailable) return
     // Capture only the edit decision list and transcript, never the media or nested snapshots.
-    const variant: Variant = { id: crypto.randomUUID(), name: name.trim(), ...structuredClone(edit(project)) }
+    const variant: Variant = {
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      ...structuredClone(editSnapshot(project)),
+    }
     if (compared) compare()
     commit({ versions: [...versions, variant] }, '保存方案 · ' + variant.name)
     setName('')
@@ -52,7 +53,7 @@ export default function Variants({ project, compared, compare, commit, history, 
 
   function adopt(variant: Variant) {
     if (compared) compare()
-    commit(edit(variant), '采用方案 · ' + variant.name)
+    commit(editSnapshot(variant), '采用方案 · ' + variant.name)
   }
 
   function remove(variant: Variant) {

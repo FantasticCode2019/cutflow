@@ -1,5 +1,5 @@
 import type { Asset, Project } from './types'
-import { checkProject } from './document'
+import { checkProject, editSnapshot } from './document'
 
 export type Entry = { project: Project; action: string }
 export type SavedStep = { action: string; assetIds: string[]; edit: Omit<Project, 'assets'> }
@@ -30,16 +30,12 @@ export function restoreSteps(
       if (typeof action !== 'string' || edit.revision >= revision || assetIds.length > library.size) break
       const assets = assetIds.map((id) => library.get(ids.get(id)!))
       if (assets.some((a) => !a)) break
-      const { version, name, ratio, sequence, operations, transcript, versions } = edit
       const p: Project = {
-        version,
+        version: edit.version,
         revision: edit.revision,
-        name,
-        ratio,
-        sequence,
-        operations,
-        transcript,
-        versions,
+        name: edit.name,
+        ...editSnapshot(edit),
+        versions: edit.versions,
         assets: assets as Asset[],
       }
       remapAssetIds(p, ids)

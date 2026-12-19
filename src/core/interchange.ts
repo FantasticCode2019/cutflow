@@ -1,7 +1,7 @@
 // Editable subset of ffmpeg-skill/scripts/render.py. No interpreter, filesystem
 // access or command text here. Reject stages which cannot be represented so
 // callers can instead offer an explicitly flattened movie.
-import type { Asset, Cue, Operation, Project, Timeline } from './types'
+import type { Asset, Cue, Operation, Project, SourceRange, Timeline } from './types'
 import { blank, checkProject } from './document'
 import { compile } from './timeline'
 import { graphicStyles, subtitleStyles, countdownFrom } from './graphics'
@@ -167,6 +167,9 @@ export function fromRecipe(doc: unknown, assets: Asset[], name: string, srt?: st
   function add(fields: Pick<Operation, 'kind' | 'start' | 'end'> & Partial<Operation>) {
     p.operations.push({ ...fields, status: 'applied', id: crypto.randomUUID() })
   }
+  // Keep each occurrence's original media range. The edit clock advances
+  // only across the selected portions, including repeated or reordered files.
+  const ranges: SourceRange[] = []
   let cursor = 0
   clips.forEach((c, i) => {
     const asset = assets[i],
@@ -176,12 +179,14 @@ export function fromRecipe(doc: unknown, assets: Asset[], name: string, srt?: st
     const a = seconds(c.in ?? 0, label + '.in', asset.fps),
       b = seconds(c.out ?? asset.duration, label + '.out', asset.fps)
     if (!(b - a > eps && b <= asset.duration + eps)) throw Error(label + ' 裁切时间越界')
-    if (a > eps) add({ kind: 'cut', start: cursor, end: cursor + a })
-    if (b < asset.duration - eps) add({ kind: 'cut', start: cursor + b, end: cursor + asset.duration })
+    const out = Math.min(b, asset.duration)
+    ranges.push({ in: a, out })
+    const end = cursor + (out - a)
     const value = number(c.speed ?? 1, label + '.speed', 0.25, 4)
-    if (value !== 1) add({ kind: 'speed', value, start: cursor + a, end: cursor + b })
-    cursor += asset.duration
+    if (value !== 1) add({ kind: 'speed', value, start: cursor, end })
+    cursor = end
   })
+  if (ranges.some((r, i) => r.in > 0 || r.out < assets[i].duration)) p.ranges = ranges
   const full = { start: 0, end: cursor }
   const tr = row(root.transition ?? {}, 'transition', 'type duration')
   // render.py defaults to a half-second fade even for an omitted transition.
@@ -365,6 +370,7 @@ export function toRecipe(project: Project, srtFile?: string): object {
   const assets = new Map(project.assets.map((a) => [a.id, a]))
   const path = (id: string) => file(assets.get(id)?.path, '素材')
   const clips = t.clips.map((c) => {
+    if (assets.get(c.assetId)?.still) throw Error('外部工程无法可靠保留主轨图片的显示时长，请选择合成工程')
     if (c.zoom !== 1 || c.motion) throw Error('外部 clips 无法表达推近或缩放画面')
     const clip: Row = { src: path(c.assetId) }
     if (c.in > eps) clip.in = c.in
@@ -418,6 +424,8 @@ export function toRecipe(project: Project, srtFile?: string): object {
   if (t.clips.some((c) => c.volume !== volume)) throw Error('外部工程只支持全片统一音量')
   if (volume !== 1) audio.gain = decibels(volume)
   if (t.music.length) {
+    if (t.music.some((track) => track.mediaOffset))
+      throw Error('外部工程无法保留配乐的素材入点，请选择合成工程')
     const m = t.music[0],
       duration = assets.get(m.assetId)!.duration
     const loop = m.end > duration + eps

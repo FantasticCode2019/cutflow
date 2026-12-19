@@ -2,7 +2,7 @@ import type { SavedStep } from '../core/history'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, join, extname, isAbsolute } from 'node:path'
-import { serialize } from '../core/document'
+import { needsVersion2, serialize } from '../core/document'
 import type { Project } from '../core/types'
 import type { RecentFile } from '../core/bridge'
 
@@ -28,7 +28,10 @@ export function projectText(p: Project, steps: SavedStep[] = []) {
     if (room < 0) break
     rows.unshift(entry)
   }
-  return rows.length ? JSON.stringify({ ...JSON.parse(data), undo: rows }) : data
+  if (!rows.length) return data
+  const doc = JSON.parse(data)
+  if (rows.some(({ edit }) => needsVersion2(edit))) doc.version = 2
+  return JSON.stringify({ ...doc, undo: rows })
 }
 
 const draftPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/

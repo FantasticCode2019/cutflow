@@ -44,7 +44,13 @@ test('repeat sources, SMPTE, trim, speed, default render.py fade and original an
   const p = fromRecipe(pair, [source, source], '重复')
   assert.equal(p.assets.length, 1)
   assert.deepEqual(p.sequence, ['a', 'a'])
+  assert.deepEqual(p.ranges, [
+    { in: 1.5, out: 5.5 },
+    { in: 0.5, out: 6.5 },
+  ])
+  assert.ok(!p.operations.some((op) => op.kind === 'cut'))
   const t = compile(p)
+  assert.equal(t.sourceDuration, 10)
   assert.equal(t.duration, 7.5)
   assert.equal(t.transitions![0].style, 'fade')
   const half = fromRecipe(
@@ -61,6 +67,24 @@ test('repeat sources, SMPTE, trim, speed, default render.py fade and original an
     ],
   )
   sameClock(p, fromRecipe(toRecipe(p), [source, source], '回读'))
+})
+test('adjacent in/out ranges retain separate transition anchors, while whole files use legacy form', () => {
+  assert.equal(fromRecipe(one, [source], '全长').ranges, undefined)
+  const clips = [
+    { src: source.path, out: 3 },
+    { src: source.path, in: 3, out: 6 },
+  ]
+  const p = fromRecipe({ clips }, [source, source], '相邻镜头')
+  assert.equal(compile(p).duration, 5.5)
+  assert.deepEqual((toRecipe(p) as { clips: unknown[] }).clips, clips)
+})
+test('a music source offset is never discarded in an editable external recipe', () => {
+  const p = fromRecipe({ ...one, audio: { music: music.path, music_loop: true } }, [source, music], '配乐')
+  const bed = p.operations.find((op) => op.kind === 'music')!
+  bed.mediaOffset = 1.5
+  assert.throws(() => toRecipe(p), /配乐的素材入点/)
+  bed.mediaOffset = 0
+  assert.doesNotThrow(() => toRecipe(p))
 })
 test('hard cuts remain explicit and plain text supports a single JSON file', () => {
   const d = {
@@ -155,6 +179,17 @@ test('refuses unusable paths, unsupported stages and invalid source/timing infor
 })
 test('unrepresentable local edits fail instead of disappearing', () => {
   const p = fromRecipe(one, [source], '编辑')
+  const photo: Asset = {
+    ...source,
+    id: 'still',
+    path: 'cover.png',
+    still: true,
+    duration: 5,
+    hasAudio: false,
+  }
+  const library = { ...p, assets: [...p.assets, photo] }
+  assert.doesNotThrow(() => toRecipe(library))
+  assert.throws(() => toRecipe({ ...library, sequence: [photo.id] }), /主轨图片.*合成工程/)
   const op = { id: 'a', start: 1, end: 3, status: 'applied' as const }
   assert.throws(() => toRecipe({ ...p, operations: [{ ...op, kind: 'volume', value: 0.5 }] }), /全片统一音量/)
   assert.throws(

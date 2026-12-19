@@ -1,4 +1,4 @@
-import type { Asset, Operation, Project } from './types'
+import type { Asset, Operation, Project, Variant } from './types'
 import { validateTranscript } from './transcript'
 import { compile, validate } from './timeline'
 
@@ -16,6 +16,21 @@ export const blank = (): Project => ({
   sequence: [],
   operations: [],
 })
+
+// Explicitly clear optional fields when a full-source edit replaces a trim.
+type Edit = Pick<Variant, 'sequence' | 'ranges' | 'operations' | 'ratio' | 'transcript'>
+export function editSnapshot({ sequence, ranges, operations, ratio, transcript }: Edit): Edit {
+  return { sequence, ranges, operations, ratio, transcript }
+}
+
+// Only the outer file carries the compatibility marker. In-memory edits
+// (including undo rows) continue to use the original Project schema version.
+export function needsVersion2(project: Pick<Project, 'ranges' | 'operations' | 'versions'>) {
+  return [project, ...(project.versions ?? [])].some(
+    (edit) => edit.ranges !== undefined || edit.operations.some((op) => !!op.mediaOffset),
+  )
+}
+
 export function sample(assets: Asset[]): Project {
   const operation = (fields: Pick<Operation, 'kind' | 'start' | 'end'> & Partial<Operation>): Operation => ({
     id: crypto.randomUUID(),
@@ -42,6 +57,7 @@ export function serialize(project: Project) {
   return JSON.stringify(
     {
       ...project,
+      version: needsVersion2(project) ? 2 : 1,
       assets: project.assets.map(({ id, path, fingerprint, duration }) =>
         fingerprint ? { id, path, fingerprint, duration } : { id, path },
       ),
@@ -88,10 +104,7 @@ export function checkProject(p: Project) {
         throw Error('无效的剪辑方案')
       checkProject({
         ...p,
-        sequence: v.sequence,
-        operations: v.operations,
-        ratio: v.ratio,
-        transcript: v.transcript,
+        ...editSnapshot(v),
         versions: undefined,
       })
     }
