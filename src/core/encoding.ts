@@ -5,6 +5,8 @@ export type Encoding = {
   quality: 'high' | 'standard' | 'compact'
   /** Target video bitrate in decimal Mbps. Omitted for constant quality. */
   bitrate?: number
+  /** Prefer the Apple media engine for final export when available. */
+  macHardware?: boolean
 }
 
 export const defaultEncoding: Readonly<Encoding> = Object.freeze({ fps: 30, codec: 'h264', quality: 'high' })
@@ -22,14 +24,16 @@ export function isFrameRate(fps: number) {
 // may reach the encoder, the queue and the output frame clock.
 export function validateEncoding(value: Encoding = defaultEncoding): Encoding {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('无效的编码设置')
-  const { fps, codec, quality, bitrate } = value
+  const { fps, codec, quality, bitrate, macHardware } = value
   if (!isFrameRate(fps)) throw Error('请输入 24 至 60 的整数帧率，或选择 23.976、29.97、59.94')
   if (codec !== 'h264' && codec !== 'hevc') throw Error('无效的视频编码')
   if (quality !== 'high' && quality !== 'standard' && quality !== 'compact') throw Error('无效的画质设置')
-  if (bitrate === undefined) return { fps, codec, quality }
+  if (macHardware !== undefined && typeof macHardware !== 'boolean') throw Error('无效的硬件编码设置')
+  const settings = { fps, codec, quality, ...(macHardware ? { macHardware } : {}) }
+  if (bitrate === undefined) return settings
   if (!Number.isFinite(bitrate) || bitrate < 1 || bitrate > 200 || !Number.isInteger(bitrate * 10))
     throw Error('目标视频码率为 1 至 200 Mbps，最多一位小数')
-  return { fps, codec, quality, bitrate }
+  return { ...settings, bitrate }
 }
 
 export function frameClock(label: number) {

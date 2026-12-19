@@ -10,6 +10,7 @@ import { recordingsByClip } from '../core/detach'
 import { validateLayer } from '../core/layers'
 import { layerPlacement, layerTransform } from './layers'
 import { joinClips } from './transitions'
+import { appleVideoArgs, encodeMovie, InvalidMovie, type Encoder } from './macEncoding'
 import { videoArgs } from './videoArgs'
 import { overlaySource } from './overlaySource'
 import { composeEffects } from './effects'
@@ -205,9 +206,15 @@ export async function probe(path: string): Promise<Asset> {
   return asset
 }
 
+const appleSilicon = process.platform === 'darwin' && process.arch === 'arm64'
+
 async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
   if (existsSync(path)) return
-  const args = ['-threads', '2', ...input(asset.path)]
+  // On Apple Silicon, giving one UHD source four decode threads was faster
+  // than copying hardware frames back to CPU memory for the proxy scaler.
+  const large = appleSilicon && !asset.still && asset.width * asset.height > 1920 * 1080
+  const args = ['-threads', large ? '4' : '2', ...input(asset.path)]
+  if (large) args.push('-filter_threads', '4')
   if (asset.kind === 'video') {
     const scale = Math.min(
       1,
@@ -713,7 +720,7 @@ export async function render(
       beforePublish?: () => Promise<void>
     }
   } = {},
-): Promise<void> {
+): Promise<Encoder> {
   signal.throwIfAborted()
   const { width, height } = size
   if (![width, height].every((dim) => Number.isInteger(dim) && dim >= 2 && dim <= 8192 && dim % 2 === 0)) {
@@ -975,79 +982,86 @@ export async function render(
     // Large silence-cut plans exceed Windows' command-line length limit.
     const script = join(staging, 'edit.ffgraph')
     await writeFile(script, graph.join(';\n'))
-    const temp = join(staging, 'render.mp4')
+    const preferHardware = appleSilicon && !!encoding.macHardware && !options.preview
     let progress = 0
     onProgress(0)
-    await run(
-      'ffmpeg',
-      [
-        '-progress',
-        'pipe:1',
-        ...inputs,
-        '-filter_complex_threads',
-        '2',
-        '-/filter_complex',
-        script,
-        '-map',
-        picture,
-        '-map',
-        sound,
-        '-map_metadata',
-        '-1',
-        '-map_chapters',
-        '-1',
-        ...videoArgs(encoding, clock, !!options.preview),
-        ...(intermediate ? ['-c:a', 'alac'] : ['-c:a', 'aac', '-b:a', '192k']),
-        ...(window ? ['-movie_timescale', String(HZ), '-video_track_timescale', String(HZ)] : []),
-        '-movflags',
-        '+faststart',
-        ...(window ? [] : ['-t', seconds(duration)]),
-        temp,
-      ],
-      {
-        signal,
-        cwd: staging,
-        background: options.background,
-        data: lines((line) => {
-          if (!line.startsWith('out_time_us=')) return
-          const fraction = Math.min(0.99, Number(line.slice(12)) / 1e6 / duration)
-          if (fraction > progress) onProgress((progress = fraction))
-        }),
-      },
-    )
-    signal.throwIfAborted()
-    // Verify the muxed tracks before replacing an existing destination.
-    const metadata = await run(
-      'ffprobe',
-      [
-        '-show_entries',
-        'stream=codec_type,codec_name,width,height,avg_frame_rate,nb_frames,duration',
-        '-of',
-        'json',
-        ...input(temp),
-      ],
-      { signal },
-    )
-    const { streams }: { streams: (Stream & { nb_frames?: string })[] } = JSON.parse(metadata.toString())
-    const videoStream = streams.find((s) => s.codec_type === 'video')
-    const audioStream = streams.find((s) => s.codec_type === 'audio')
-    const expectedFrames = window ? window.toFrame - window.fromFrame : totalFrames
-    if (
-      !videoStream ||
-      !audioStream ||
-      videoStream.codec_name !== encoding.codec ||
-      videoStream.width !== width ||
-      videoStream.height !== height ||
-      Math.abs(ratio(videoStream.avg_frame_rate) - FPS) > 1e-6 ||
-      Number(videoStream.nb_frames) !== expectedFrames ||
-      audioStream.codec_name !== (intermediate ? 'alac' : 'aac') ||
-      !(Math.abs(Number(audioStream.duration) - duration) <= (window ? 1e-6 : 0.1))
-    )
-      throw Error('导出文件校验失败，请检查编码、帧数与音视频轨道')
+    const encoder = await encodeMovie(preferHardware, signal, async (engine) => {
+      // Each attempt owns its staging output. No overwrite flag is needed.
+      const temp = join(staging, engine + '.mp4')
+      await run(
+        'ffmpeg',
+        [
+          '-progress',
+          'pipe:1',
+          ...inputs,
+          '-filter_complex_threads',
+          '2',
+          '-/filter_complex',
+          script,
+          '-map',
+          picture,
+          '-map',
+          sound,
+          '-map_metadata',
+          '-1',
+          '-map_chapters',
+          '-1',
+          ...(engine === 'videotoolbox'
+            ? appleVideoArgs(encoding, clock)
+            : videoArgs(encoding, clock, !!options.preview)),
+          ...(intermediate ? ['-c:a', 'alac'] : ['-c:a', 'aac', '-b:a', '192k']),
+          ...(window ? ['-movie_timescale', String(HZ), '-video_track_timescale', String(HZ)] : []),
+          '-movflags',
+          '+faststart',
+          ...(window ? [] : ['-t', seconds(duration)]),
+          temp,
+        ],
+        {
+          signal,
+          cwd: staging,
+          background: options.background,
+          data: lines((line) => {
+            if (!line.startsWith('out_time_us=')) return
+            const fraction = Math.min(0.99, Number(line.slice(12)) / 1e6 / duration)
+            if (fraction > progress) onProgress((progress = fraction))
+          }),
+        },
+      )
+      signal.throwIfAborted()
+      // Verify the muxed tracks before replacing an existing destination.
+      const metadata = await run(
+        'ffprobe',
+        [
+          '-show_entries',
+          'stream=codec_type,codec_name,width,height,avg_frame_rate,nb_frames,duration',
+          '-of',
+          'json',
+          ...input(temp),
+        ],
+        { signal },
+      )
+      const { streams }: { streams: (Stream & { nb_frames?: string })[] } = JSON.parse(metadata.toString())
+      const videoStream = streams.find((s) => s.codec_type === 'video')
+      const audioStream = streams.find((s) => s.codec_type === 'audio')
+      const expectedFrames = window ? window.toFrame - window.fromFrame : totalFrames
+      if (
+        !videoStream ||
+        !audioStream ||
+        videoStream.codec_name !== encoding.codec ||
+        videoStream.width !== width ||
+        videoStream.height !== height ||
+        Math.abs(ratio(videoStream.avg_frame_rate) - FPS) > 1e-6 ||
+        Number(videoStream.nb_frames) !== expectedFrames ||
+        audioStream.codec_name !== (intermediate ? 'alac' : 'aac') ||
+        !(Math.abs(Number(audioStream.duration) - duration) <= (window ? 1e-6 : 0.1))
+      )
+        throw new InvalidMovie('导出文件校验失败，请检查编码、帧数与音视频轨道')
+    })
     await options.preview?.beforePublish?.()
     signal.throwIfAborted()
-    await rename(temp, destination)
+    await rename(join(staging, encoder + '.mp4'), destination)
     onProgress(1)
+    return encoder
   } finally {
     await rm(staging, { recursive: true, force: true, maxRetries: 3 })
   }

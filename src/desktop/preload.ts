@@ -8,6 +8,7 @@ function listen<T>(channel: string, cb: (v: T) => void) {
   }
 }
 const api: Bridge = {
+  appleSilicon: process.platform === 'darwin' && process.arch === 'arm64',
   appVersion: () => ipcRenderer.invoke('app-version'),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   openReleases: () => ipcRenderer.invoke('open-releases'),

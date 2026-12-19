@@ -225,6 +225,7 @@ export function Delivery({
   const [rate, setRate] = useState(String(defaultEncoding.fps))
   const [customRate, setCustomRate] = useState('')
   const [codec, setCodec] = useState(defaultEncoding.codec)
+  const [macHardware, setMacHardware] = useState(window.cutflow.appleSilicon)
   const [preset, setPreset] = useState(defaultEncoding.quality)
   const [targetBitrate, setTargetBitrate] = useState(false)
   const [bitrate, setBitrate] = useState('12')
@@ -242,6 +243,7 @@ export function Delivery({
         fps: Number(rate === 'custom' ? customRate : rate),
         codec,
         quality: preset,
+        macHardware,
         bitrate: targetBitrate ? Number(bitrate) : undefined,
       })
     } catch (e) {
@@ -360,13 +362,32 @@ export function Delivery({
                     </label>
                   )}
                 </div>
-                <label>
-                  视频编码
-                  <select value={codec} onChange={(e) => setCodec(e.target.value as Encoding['codec'])}>
+                <div>
+                  <div className="delivery-codec">
+                    <label htmlFor="delivery-codec">视频编码</label>
+                    {window.cutflow.appleSilicon && (
+                      <label
+                        className="delivery-hardware"
+                        title="使用 Apple VideoToolbox 加速导出。硬件不可用时自动改用软件编码。"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={macHardware}
+                          onChange={(e) => setMacHardware(e.target.checked)}
+                        />
+                        优先硬件编码
+                      </label>
+                    )}
+                  </div>
+                  <select
+                    id="delivery-codec"
+                    value={codec}
+                    onChange={(e) => setCodec(e.target.value as Encoding['codec'])}
+                  >
                     <option value="h264">H.264 · 兼容性好</option>
                     <option value="hevc">HEVC · H.265</option>
                   </select>
-                </label>
+                </div>
                 <label>
                   码率模式
                   <select
