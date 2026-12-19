@@ -17,6 +17,7 @@ import { readSettings, showSettings } from './settings'
 import { mediaResponse } from './streams'
 import type { Asset, Clip, Project, Operation } from '../core/types'
 import { frameSize, type Quality } from '../core/bridge'
+import { packageProject } from './portable'
 import { ProjectStore, maxFileBytes, projectText, atomicWrite } from './projectStore'
 import { checkProject, checkAssetCount } from '../core/document'
 
@@ -280,6 +281,10 @@ async function openProject(file: string) {
     !Array.isArray(p.operations)
   )
     throw Error('工程素材或指令格式错误')
+  for (const a of p.assets) {
+    if (typeof a.path === 'string' && /^media\/[0-9]{4}\.[a-z0-9]{1,8}$/.test(a.path) && a.fingerprint)
+      a.path = join(dirname(file), a.path)
+  }
   const loaded = await job('import', async (signal) => {
     const found = await locateMedia(p, validMedia, chooseOriginal, signal)
     if (!found) return null
@@ -443,6 +448,19 @@ handle('proof', (p: Project, frames: Record<string, string>) =>
     proofId = randomUUID()
     paths.set(proofId, path)
     return 'cutmedia://local/' + proofId
+  }),
+)
+handle('package', (p: Project) =>
+  job('export', async (signal) => {
+    hydrate(p)
+    const { filePaths } = await dialog.showOpenDialog(win, {
+      title: '选择工程打包目录',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (!filePaths.length) return null
+    const file = await packageProject(p, filePaths[0], (fraction) => send('progress', fraction), signal)
+    await store.remember(file).catch(() => {})
+    return file
   }),
 )
 handle('batch', (p: Project, q: Quality, id: string) =>

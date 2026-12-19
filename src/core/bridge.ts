@@ -24,6 +24,7 @@ export interface Bridge {
   ): Promise<string | null>
   align(main: string, other: string): Promise<number>
   proof(project: Project, frames: Record<string, string>): Promise<string>
+  packageProject(project: Project): Promise<string | null>
   saveRecipe(project: Project): Promise<string | null>
   batch(project: Project, quality: Quality, platform: string): Promise<string | null>
   cancel(channel: 'assistant' | 'export' | 'import' | 'sync'): void

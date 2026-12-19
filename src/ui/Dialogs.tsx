@@ -157,6 +157,7 @@ export function Delivery({
   const { project: target, template } = delivery(project, platform)
   const size = frameSize(target, quality)
   const batch = mode === 'batch',
+    portable = mode === 'portable',
     recipe = mode === 'recipe'
   const job = useRef<AbortController | null>(null)
   const cancel = () => {
@@ -172,13 +173,15 @@ export function Delivery({
     busy(true)
     const stop = window.cutflow.onProgress(setProgress)
     try {
-      const frames = recipe || batch ? {} : await captionFrames(timeline, size, ctrl.signal)
+      const frames = recipe || batch || portable ? {} : await captionFrames(timeline, size, ctrl.signal)
       ctrl.signal.throwIfAborted()
-      const path = recipe
-        ? await window.cutflow.saveRecipe(project)
-        : batch
-          ? await window.cutflow.batch(project, quality, platform)
-          : await window.cutflow.exportVideo(project, quality, frames, platform, mode === 'flat')
+      const path = portable
+        ? await window.cutflow.packageProject(project)
+        : recipe
+          ? await window.cutflow.saveRecipe(project)
+          : batch
+            ? await window.cutflow.batch(project, quality, platform)
+            : await window.cutflow.exportVideo(project, quality, frames, platform, mode === 'flat')
       if (path) done(path)
     } catch (e) {
       setError(String(e).includes('AbortError') ? '已取消导出' : (e as Error).message)
@@ -207,10 +210,16 @@ export function Delivery({
           <option value="movie">成片视频 · MP4</option>
           <option value="batch">批量处理 · 每个视频素材单独导出</option>
           <option value="recipe">可编辑工程 · ffmpeg-skill JSON</option>
+          <option value="portable">打包工程 · 含全部原片</option>
           <option value="flat">合成工程 · MP4 与引用成片的 JSON</option>
         </select>
       </label>
-      {recipe ? (
+      {portable ? (
+        <p>
+          将工程、剪辑方案及素材库中全部 {project.assets.length}{' '}
+          个原始文件复制到新文件夹，包含未使用和已剪掉的内容。移动整个文件夹后可直接打开 project.cutflow。
+        </p>
+      ) : recipe ? (
         <p>
           导出当前已应用的剪辑，JSON 引用原片路径，SRT
           存在同目录。外部渲染器可能改变尺寸和文字排版。保留方案请另存为 Cutflow
@@ -267,7 +276,9 @@ export function Delivery({
           </p>
         </>
       )}
-      {project.operations.some((o) => o.status === 'pending') && <p>未执行的指令不会包含在本次导出中。</p>}
+      {!portable && project.operations.some((o) => o.status === 'pending') && (
+        <p>未执行的指令不会包含在本次导出中。</p>
+      )}
       {error && <p className="error">{error}</p>}
       {progress !== null && (
         <>
