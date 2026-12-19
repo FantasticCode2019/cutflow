@@ -646,11 +646,11 @@ export async function render(
     const frames = Math.round(clip.end * FPS) - Math.round(clip.start * FPS)
     const samples = Math.round(clip.end * HZ) - Math.round(clip.start * HZ)
     if (frames > 0) {
-      // Include the frame already on screen at an off-grid cut. In particular,
-      // a short, slowed-down span may not contain any *new* source frame.
-      const lead = seconds(Math.max(0, clip.in - 1))
+      // Let fps discard negative timestamps while keeping the last frame
+      // before the cut. A VFR screen recording may hold that frame for
+      // several seconds, even if its average frame rate is high.
       graph.push(
-        `[${index}:V:0]trim=start=${lead}:end=${seconds(clip.out)},settb=AVTB,setpts=(PTS-${seconds(clip.in)}/TB)/${clip.speed},` +
+        `[${index}:V:0]trim=end=${seconds(clip.out)},settb=AVTB,setpts=(PTS-${seconds(clip.in)}/TB)/${clip.speed},` +
           `tpad=stop_mode=clone:stop=-1,fps=${FPS}:start_time=0:round=up,trim=end_frame=${frames},` +
           fit(
             asset,

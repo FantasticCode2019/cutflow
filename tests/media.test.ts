@@ -103,6 +103,43 @@ test('silence detector leaves margins at both ends of a quiet gap', async (t) =>
   assert.ok(Math.abs(gaps[0].end - 1.4) < 0.04)
 })
 
+test('cuts retain the frame on screen across sparse CFR and variable frame-rate gaps', async (t) => {
+  const dir = await workdir(t)
+  for (const rate of ['1/3', '10']) {
+    const vfr = rate === '10'
+    const src = join(dir, vfr ? 'recording.mp4' : 'slides.mp4')
+    const filter =
+      "drawbox=color=white:t=fill:enable='gte(t,3)'" + (vfr ? ",select='not(between(t,0.5,2.99))'" : '')
+    ff(
+      '-f',
+      'lavfi',
+      '-i',
+      `color=black:s=240x160:r=${rate}:d=6`,
+      '-vf',
+      filter,
+      '-fps_mode',
+      'vfr',
+      '-c:v',
+      'libx264',
+      src,
+    )
+    const p = project(await probe(src))
+    p.operations = [
+      { id: 'head', kind: 'cut', start: 0, end: 1.5, status: 'applied' },
+      { id: 'skip', kind: 'cut', start: 2.5, end: 2.8, status: 'applied' },
+      { id: 'tail', kind: 'cut', start: 3.5, end: p.assets[0].duration, status: 'applied' },
+    ]
+    const dest = src + '.out.mp4'
+    await render(p, compile(p), dest, size, {}, () => {}, AbortSignal.timeout(30_000))
+    const pixels = ff('-i', dest, '-vf', 'scale=2:2,format=gray', '-f', 'rawvideo', '-')
+    assert.equal(pixels.length, 51 * 4)
+    // First cut sits entirely within a held frame. The next cut crosses
+    // the change from black to white at 1.2 seconds of output time.
+    assert.ok(pixels.subarray(0, 36 * 4).every((v) => v < 10))
+    assert.ok(pixels.subarray(36 * 4).every((v) => v > 240))
+  }
+})
+
 test('render maps cuts, retiming, silence, caption boundaries and looping music to output time', async (t) => {
   const dir = await workdir(t)
   const src = join(dir, '黑场.mp4')
