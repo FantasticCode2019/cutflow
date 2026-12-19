@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowUpFromLine, FilePlus2, FolderOpen, HelpCircle, Loader, Pencil, Save, X } from 'lucide-react'
+import {
+  ArrowUpFromLine,
+  FilePlus2,
+  FolderOpen,
+  History,
+  HelpCircle,
+  Loader,
+  Pencil,
+  Save,
+  X,
+} from 'lucide-react'
 import type { Asset, Clip, Operation, Project, Cue, Variant } from './core/types'
-import type { Capability } from './core/bridge'
+import type { Capability, RecentFile } from './core/bridge'
 import { captionOps } from './core/transcript'
 import { blank, sample, checkProject, checkAssetCount } from './core/document'
 import { outputSpan, clipAt, compile, toOutput, toSource, validate } from './core/timeline'
@@ -15,6 +25,7 @@ import Variants from './ui/Variants'
 import { withTranscript } from './core/scriptEdits'
 import { parseBrief, roughCut, type Brief } from './core/roughCut'
 import { finishingOps } from './core/finishing'
+import { Recent } from './ui/Recent'
 import { Library } from './ui/Library'
 import { Preview } from './ui/Preview'
 import { Tracks, type Range } from './ui/Tracks'
@@ -77,7 +88,7 @@ function App() {
   const [range, mark] = useState<Range>()
   const [selected, select] = useState<Clip>()
   const [op, highlight] = useState<Operation>()
-  const [dialog, show] = useState<'export' | 'help' | 'proof' | Operation>()
+  const [dialog, show] = useState<'export' | 'recent' | 'help' | 'proof' | Operation>()
   const [exporting, setExporting] = useState(false)
   const [running, run] = useState(false)
   const [busy, work] = useState('')
@@ -97,6 +108,58 @@ function App() {
     voice = useRef(false),
     revision = useRef(0)
   const unsaved = clean !== p
+  const [recents, setRecents] = useState<RecentFile[]>([])
+  const [draftKey, setDraftKey] = useState<string>(() => crypto.randomUUID())
+  const [backupState, setBackupState] = useState('')
+  const firstEdit = useRef(0)
+  async function showRecents(startup = false) {
+    try {
+      const items = await api.recent()
+      setRecents(items)
+      if (!startup || (items.some((item) => item.draft) && !importId.current && !revision.current)) {
+        clock.pause()
+        pause()
+        show('recent')
+      }
+    } catch (e) {
+      report(e)
+    }
+  }
+  useEffect(() => {
+    void showRecents(true)
+  }, [])
+  useEffect(() => {
+    if (!unsaved) {
+      firstEdit.current = 0
+      setBackupState('')
+      void api.forget(draftKey).catch(report)
+      return
+    }
+    let active = true
+    firstEdit.current ||= Date.now()
+    setBackupState('待自动保存')
+    const timer = setTimeout(
+      () => {
+        firstEdit.current = 0
+        api.backup(draftKey, p).then(
+          () => {
+            if (active) setBackupState('已自动保存')
+          },
+          (e) => {
+            if (active) {
+              setBackupState('自动保存失败')
+              report(e)
+            }
+          },
+        )
+      },
+      Math.max(0, Math.min(1200, firstEdit.current + 5000 - Date.now())),
+    )
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [draftKey, p, unsaved])
   function report(e: unknown) {
     notify(
       String(e instanceof Error ? e.message : e)
@@ -144,7 +207,10 @@ function App() {
     select(undefined)
     highlight(undefined)
   }
-  function reset(next: Project, action: string) {
+  function reset(next: Project, action: string, recovery?: string) {
+    if (unsaved && recovery !== draftKey) void api.forget(draftKey).catch(report)
+    firstEdit.current = 0
+    setDraftKey(recovery ?? crypto.randomUUID())
     pause()
     clear()
     clock.pause()
@@ -160,7 +226,7 @@ function App() {
     share(false)
     revision.current = next.revision
     setHistory([{ project: next, action }])
-    saved(next)
+    saved(recovery ? blank() : next)
     setFuture([])
     type('')
   }
@@ -201,7 +267,10 @@ function App() {
     api.cancel('import')
     load('')
   }
-  async function importMedia(kind: 'open' | 'demo' | 'pick' | 'speech' | 'extra' | File[]) {
+  async function importMedia(
+    kind: 'open' | 'demo' | 'pick' | 'speech' | 'extra' | File[],
+    recent?: RecentFile,
+  ) {
     if (loading || ((kind === 'open' || kind === 'demo' || kind === 'speech') && !canReplace())) return
     const id = ++importId.current
     clock.pause()
@@ -212,8 +281,9 @@ function App() {
     })
     try {
       if (kind === 'open') {
-        const doc = await api.open()
-        if (doc && id === importId.current) reset(doc, '打开工程')
+        const doc = await api.open(recent?.key)
+        if (doc && id === importId.current)
+          reset(doc, recent?.draft ? '恢复自动保存' : '打开工程', recent?.draft ? recent.key : undefined)
         return
       }
       const files = await (kind === 'demo'
@@ -754,6 +824,9 @@ function App() {
         <Icon title="保存工程 ⌘/Ctrl S" onClick={save}>
           <Save />
         </Icon>
+        <Icon title="最近工程与自动保存" onClick={() => void showRecents()}>
+          <History />
+        </Icon>
         <div className="project-name">
           {renaming ? (
             <input
@@ -783,6 +856,14 @@ function App() {
           )}
         </div>
         <div className="spacer" />
+        {unsaved && (
+          <small
+            className={'backup-status' + (backupState.includes('失败') ? ' failed' : '')}
+            title="草稿保存在本机。使用保存工程创建独立文件"
+          >
+            {backupState}
+          </small>
+        )}
         <Icon title="快捷键与帮助" onClick={help}>
           <HelpCircle />
         </Icon>
@@ -908,6 +989,27 @@ function App() {
         strips={strips}
         pause={pause}
       />
+      {dialog === 'recent' && (
+        <Recent
+          items={recents}
+          close={close}
+          active={draftKey}
+          open={(item) => {
+            close()
+            void importMedia('open', item)
+          }}
+          forget={async (item) => {
+            if (item.draft && !window.confirm('确认删除此自动保存副本？原片与手动保存的工程不受影响。'))
+              return
+            try {
+              await api.forget(item.key)
+              setRecents(await api.recent())
+            } catch (e) {
+              report(e)
+            }
+          }}
+        />
+      )}
       {dialog === 'help' && <Help caps={caps} close={close} />}
       {dialog === 'proof' && (
         <Proof project={displayed} timeline={t} close={close} busy={setExporting} time={clock.time} />

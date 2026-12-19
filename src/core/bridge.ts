@@ -1,6 +1,7 @@
 import type { Asset, Clip, Operation, Project, Cue } from './types'
 export type Capability = { asr: 'local' | 'remote' | null; llm: string | null }
 export type Quality = 720 | 1080
+export type RecentFile = { key: string; name: string; draft: boolean; modified?: number }
 export interface Bridge {
   retain(ids: string[]): void
   settings(): Promise<void>
@@ -9,7 +10,10 @@ export interface Bridge {
   drop(files: File[], currentCount: number): Promise<Asset[]>
   speechSample(): Promise<Asset[]>
   demo(): Promise<Asset[]>
-  open(): Promise<Project | null>
+  open(key?: string): Promise<Project | null>
+  recent(): Promise<RecentFile[]>
+  backup(key: string, p: Project): Promise<void>
+  forget(key: string): Promise<void>
   save(project: Project): Promise<boolean>
   exportVideo(
     project: Project,

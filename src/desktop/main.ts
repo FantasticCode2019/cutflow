@@ -17,7 +17,8 @@ import { readSettings, showSettings } from './settings'
 import { mediaResponse } from './streams'
 import type { Asset, Clip, Project, Operation } from '../core/types'
 import { frameSize, type Quality } from '../core/bridge'
-import { checkProject, serialize, checkAssetCount } from '../core/document'
+import { ProjectStore, maxFileBytes, projectText, atomicWrite } from './projectStore'
+import { checkProject, checkAssetCount } from '../core/document'
 
 const dev = !app.isPackaged && process.env.CUTFLOW_DEV === '1'
 const page = dev ? 'http://127.0.0.1:5179/' : pathToFileURL(join(__dirname, 'ui/index.html')).href
@@ -208,14 +209,32 @@ handle('speech-sample', () =>
     ),
   ),
 )
-handle('open', async () => {
-  const { filePaths } = await dialog.showOpenDialog(win, {
-    properties: ['openFile'],
-    filters: [{ name: 'Cutflow 或 ffmpeg-skill 工程', extensions: ['cutflow', 'json'] }],
-  })
-  if (!filePaths.length) return null
-  const file = filePaths[0]
-  if ((await stat(file)).size > 16 * 1024 * 1024) throw Error('工程文件过大')
+const store = new ProjectStore(app.getPath('userData'))
+handle('recent', () => store.list())
+handle('forget', (key: string) => store.forget(key))
+handle('backup', (key: string, p: Project) => {
+  hydrate(p)
+  return store.backup(key, p)
+})
+handle('open', async (key?: string) => {
+  const entry = key ? await store.resolve(key) : null
+  const file =
+    entry?.file ??
+    (
+      await dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: [{ name: 'Cutflow 或 ffmpeg-skill 工程', extensions: ['cutflow', 'json'] }],
+      })
+    ).filePaths[0]
+  if (!file) return null
+  const doc = await openProject(file)
+  if (doc && !entry?.draft) await store.remember(file).catch(() => {})
+  return doc
+})
+async function openProject(file: string) {
+  const info = await stat(file).catch(() => null)
+  if (!info?.isFile()) throw Error('找不到工程文件，请重新选择工程')
+  if (info.size > maxFileBytes) throw Error('工程文件过大')
   let p: Project
   try {
     p = JSON.parse(await readFile(file, 'utf8'))
@@ -279,7 +298,7 @@ handle('open', async () => {
   }
   p.assets = loaded
   return p
-})
+}
 handle('save', async (p: Project) => {
   hydrate(p)
   const { filePath } = await dialog.showSaveDialog(win, {
@@ -288,15 +307,8 @@ handle('save', async (p: Project) => {
   })
   if (!filePath) return false
   checkDestination(filePath, '.cutflow')
-  const data = serialize(p)
-  if (Buffer.byteLength(data) > 16 * 1024 * 1024) throw Error('工程文件超过 16 MB，请精简保存的方案再试')
-  const tmp = filePath + '.' + randomUUID() + '.tmp'
-  try {
-    await writeFile(tmp, data, { flag: 'wx' })
-    await rename(tmp, filePath)
-  } finally {
-    await unlink(tmp).catch(() => {})
-  }
+  await atomicWrite(filePath, projectText(p))
+  await store.remember(filePath).catch(() => {})
   return true
 })
 handle('transcribe', (data: Uint8Array) => job('assistant', (s) => transcribe(data, s)))

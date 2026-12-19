@@ -1228,3 +1228,50 @@ dialog .emphasis-field input[type='checkbox'] {
     gap: 3px;
   }
 }
+
+.recent-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.recent-list h3 {
+  font-size: 12px;
+  color: var(--accent);
+  margin: 12px 0 6px;
+}
+.recent-file {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.recent-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  gap: 10px;
+  padding: 9px;
+  justify-content: flex-start;
+}
+.recent-open span,
+.recent-open small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-open small {
+  margin-top: 4px;
+  color: var(--muted);
+  direction: rtl;
+  text-align: left;
+}
+.recent-open svg {
+  flex-shrink: 0;
+}
+.backup-status {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 8px;
+}
+.backup-status.failed {
+  color: #f8b784;
+}
