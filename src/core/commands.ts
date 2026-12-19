@@ -1,5 +1,5 @@
 import { checkAppliedEffects, definition, effectMatch, effectPrompt, parameterFragment } from './effects'
-import { matchesMood } from './finishing'
+import { matchesMood, soundtrackAssets } from './finishing'
 import {
   clipAt,
   compile,
@@ -133,7 +133,7 @@ function action(command: string, project: Project, literal?: string): Action {
   }
   if (/音乐|配乐|bgm/.test(command)) {
     if (/删除|去掉|移除|取消|关闭/.test(command)) throw new Error('请在指令列表中禁用对应的音乐')
-    const audio = project.assets.filter((a) => a.kind === 'audio')
+    const audio = soundtrackAssets(project)
     const asset = literal ? audio.find((a) => a.name.includes(literal)) : audio.at(-1)
     if (!asset) throw new Error('请先导入要使用的背景音乐')
     return { kind: 'music', assetId: asset.id, value: volume(command) ?? 0.25 }
@@ -359,14 +359,16 @@ export function correctPlan(prompt: string, project: Project) {
       if (count) changed = true
     }
     if (c?.type === 'music') {
-      const tracks = operations.filter((op) => op.kind === 'music' && op.status !== 'disabled')
+      const tracks = operations.filter(
+        (op) => op.kind === 'music' && !op.detached && op.status !== 'disabled',
+      )
       if (tracks.length !== 1) {
         messages.push(tracks.length ? '请在音乐轨中选择要替换的配乐' : '尚未添加配乐')
         continue
       }
       const track = tracks[0]
-      const choices = project.assets.filter(
-        (a) => a.id !== track.assetId && a.kind === 'audio' && a.hasAudio && matchesMood(a.name, c.mood),
+      const choices = soundtrackAssets(project).filter(
+        (a) => a.id !== track.assetId && matchesMood(a.name, c.mood),
       )
       if (!choices.length) {
         messages.push('请先导入文件名标有「' + c.mood + '」风格的配乐')

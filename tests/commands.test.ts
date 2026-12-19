@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseCommands, correctPlan } from '../src/core/commands'
 import { compile } from '../src/core/timeline'
+import { finishingOps } from '../src/core/finishing'
 import type { Asset, Project } from '../src/core/types'
 
 const video: Asset = {
@@ -32,6 +33,35 @@ const parse = (s: string, time = 6, p = project) =>
     assert.equal(prompt, s)
     return op
   })
+
+test('automatic music and replacements leave the detached source alone', () => {
+  const p: Project = {
+    ...project,
+    assets: [...project.assets, { ...project.assets[1], id: 'vox', name: '轻快-原声.flac' }],
+    operations: [
+      {
+        id: 'sep',
+        start: 0,
+        end: 5,
+        kind: 'music',
+        status: 'applied',
+        detached: true,
+        assetId: 'vox',
+        value: 1,
+      },
+    ],
+  }
+  assert.equal(parse('添加配乐', 0, p)[0].assetId, 'm')
+  assert.equal(finishingOps(p, compile(p), 'music', '轻快')[0].assetId, 'm')
+  assert.equal(correctPlan('背景音乐换成舒缓的', p)?.changed, false)
+  p.operations.push({ id: 'bgm', start: 0, end: 10, kind: 'music', status: 'applied', assetId: 'm' })
+  assert.equal(correctPlan('背景音乐换成轻快的', p)?.changed, false)
+  p.assets.push({ ...p.assets[1], id: 'calm', name: '舒缓.mp3' })
+  assert.deepEqual(
+    correctPlan('背景音乐换成舒缓的', p)?.operations.map((o) => o.assetId),
+    ['vox', 'calm'],
+  )
+})
 
 test('voice commands use the playhead or the explicitly selected range', () => {
   assert.deepEqual(parse('这里往前两秒剪掉。'), [{ kind: 'cut', start: 4, end: 6 }])

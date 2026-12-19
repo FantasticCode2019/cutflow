@@ -86,8 +86,21 @@ function namedAssets(assets: Asset[], prompt: string) {
   })
 }
 
+// Never choose a detached recording as background music. The source can
+// include dialogue the editor has deliberately cut out of the timeline.
+export function soundtrackAssets(project: Project) {
+  const recordings = new Set(
+    [project, ...(project.versions ?? [])].flatMap((edit) =>
+      edit.operations.filter((o) => o.detached).map((o) => o.assetId),
+    ),
+  )
+  return project.assets.filter(
+    (a) => a.kind === 'audio' && a.hasAudio && a.duration > 0 && !recordings.has(a.id),
+  )
+}
+
 function soundtrack(project: Project, t: Timeline, prompt: string) {
-  const audio = project.assets.filter((a) => a.kind === 'audio' && a.hasAudio && a.duration > 0)
+  const audio = soundtrackAssets(project)
   if (!audio.length) throw new Error('请先导入音频素材，可在文件名中标注轻快或舒缓等风格')
   const ranked = namedAssets(audio, prompt).map(({ asset, priority }) => {
     const mood = matchesMood(asset.name, prompt)
@@ -189,7 +202,7 @@ export function finishingOps(
   if (!timeline.duration || !timeline.clips.length) throw new Error('请先在时间线上保留一段视频')
   const t = timeline
   const existing = project.operations
-    .filter((o) => o.kind === kind && o.status !== 'disabled')
+    .filter((o) => o.kind === kind && !o.detached && o.status !== 'disabled')
     .map((o) => ({
       ...outputSpan(t, o.start, o.end),
       assetId: o.assetId,
