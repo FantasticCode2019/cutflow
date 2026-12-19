@@ -56,6 +56,7 @@ import { withTranscript } from './core/scriptEdits'
 import { parseBrief, roughCut, type Brief } from './core/roughCut'
 import { finishingOps, isOverlayRequest } from './core/finishing'
 import { Recent } from './ui/Recent'
+import { useDraftBackup } from './ui/useDraftBackup'
 import { Library } from './ui/Library'
 import { LayerInspector } from './ui/LayerInspector'
 import { Preview } from './ui/Preview'
@@ -147,9 +148,6 @@ function App() {
     revision = useRef(0)
   const unsaved = clean !== p || savedSession !== sessionKey
   const [recents, setRecents] = useState<RecentFile[]>([])
-  const [draftKey, setDraftKey] = useState<string>(() => crypto.randomUUID())
-  const [backupState, setBackupState] = useState('')
-  const firstEdit = useRef(0)
   async function showRecents(startup = false) {
     try {
       const items = await api.recent()
@@ -166,38 +164,13 @@ function App() {
   useEffect(() => {
     void showRecents(true)
   }, [])
-  useEffect(() => {
-    if (!unsaved) {
-      firstEdit.current = 0
-      setBackupState('')
-      void api.forget(draftKey).catch(report)
-      return
-    }
-    let active = true
-    firstEdit.current ||= Date.now()
-    setBackupState('待自动保存')
-    const timer = setTimeout(
-      () => {
-        firstEdit.current = 0
-        api.backup(draftKey, projectFile, priorSteps(history)).then(
-          () => {
-            if (active) setBackupState('已自动保存')
-          },
-          (e) => {
-            if (active) {
-              setBackupState('自动保存失败')
-              report(e)
-            }
-          },
-        )
-      },
-      Math.max(0, Math.min(1200, firstEdit.current + 5000 - Date.now())),
-    )
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [draftKey, projectFile, unsaved, history])
+  const { draftKey, backupState, switchDraft } = useDraftBackup({
+    api,
+    projectFile,
+    history,
+    unsaved,
+    report,
+  })
   function report(e: unknown) {
     notify(
       String(e instanceof Error ? e.message : e)
@@ -252,9 +225,7 @@ function App() {
     // Conversation is project-level. Undo rows, named cuts and portable
     // exports contain only the edit, never a copy of the chat or checkpoint.
     const { assistant, ...edit } = next
-    if (unsaved && recovery !== draftKey) void api.forget(draftKey).catch(report)
-    firstEdit.current = 0
-    setDraftKey(recovery ?? crypto.randomUUID())
+    switchDraft(recovery)
     checkpoint(restored)
     setTurns(turns)
     pin(undefined)
