@@ -63,6 +63,8 @@ jobs:
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             npm run test:mac-offline
             npm run test:layer-playback
+            npm run test:desktop-skills
+            npm run test:studio
           fi
           npm run test:recovery
           npm run test:arrange
