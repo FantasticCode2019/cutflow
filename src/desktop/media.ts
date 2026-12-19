@@ -683,7 +683,16 @@ export async function render(
   captions: Record<string, string>,
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
-  options: { lufs?: number; wave?: boolean; crop?: boolean; preview?: { scale: number } } = {},
+  options: {
+    lufs?: number
+    wave?: boolean
+    crop?: boolean
+    preview?: {
+      scale: number
+      window?: { fromFrame: number; toFrame: number }
+      intermediate?: boolean
+    }
+  } = {},
 ): Promise<void> {
   signal.throwIfAborted()
   const { width, height } = size
@@ -692,6 +701,20 @@ export async function render(
   }
   if (!timeline.clips.length || !Number.isFinite(timeline.duration) || timeline.duration <= 0)
     throw new Error('没有可导出的视频')
+  const intermediate = options.preview?.intermediate
+  const totalFrames = Math.round(timeline.duration * FPS)
+  const window =
+    options.preview?.window ?? (intermediate ? { fromFrame: 0, toFrame: totalFrames } : undefined)
+  if (
+    window &&
+    (!Number.isSafeInteger(window.fromFrame) ||
+      !Number.isSafeInteger(window.toFrame) ||
+      window.fromFrame < 0 ||
+      window.toFrame <= window.fromFrame ||
+      window.toFrame > totalFrames)
+  )
+    throw Error('预览帧范围无效')
+  const duration = window ? (window.toFrame - window.fromFrame) / FPS : timeline.duration
   await protectSources(project.assets, destination)
   const assets = new Map(project.assets.map((a) => [a.id, a]))
   const inputs: string[] = []
@@ -905,6 +928,20 @@ export async function render(
       graph.push(`[graphicClock][${slot}:v:0]overlay[drawn]`)
       picture = '[drawn]'
     }
+    let sound = layers.sound
+    if (window) {
+      // Slice only the final composite. Transitions, animated captions, audio
+      // filters and music must see the same history as a full project export.
+      const { fromFrame, toFrame } = window
+      const first = fromFrame * (HZ / FPS)
+      const after = toFrame * (HZ / FPS)
+      graph.push(
+        `${picture}trim=start_frame=${fromFrame}:end_frame=${toFrame},settb=1/${FPS},setpts=N[windowVideo]`,
+        `${sound}${stereo},apad=whole_len=${after},atrim=start_sample=${first}:end_sample=${after},asetpts=N/SR/TB[windowAudio]`,
+      )
+      picture = '[windowVideo]'
+      sound = '[windowAudio]'
+    }
     // Large silence-cut plans exceed Windows' command-line length limit.
     const script = join(staging, 'edit.ffgraph')
     await writeFile(script, graph.join(';\n'))
@@ -924,7 +961,7 @@ export async function render(
         '-map',
         picture,
         '-map',
-        layers.sound,
+        sound,
         '-map_metadata',
         '-1',
         '-map_chapters',
@@ -943,14 +980,11 @@ export async function render(
         'yuv420p',
         '-r',
         String(FPS),
-        '-c:a',
-        'aac',
-        '-b:a',
-        '192k',
+        ...(intermediate ? ['-c:a', 'alac'] : ['-c:a', 'aac', '-b:a', '192k']),
+        ...(window ? ['-movie_timescale', String(HZ), '-video_track_timescale', String(HZ)] : []),
         '-movflags',
         '+faststart',
-        '-t',
-        seconds(timeline.duration),
+        ...(window ? [] : ['-t', seconds(duration)]),
         temp,
       ],
       {
@@ -958,14 +992,18 @@ export async function render(
         cwd: staging,
         data: lines((line) => {
           if (!line.startsWith('out_time_us=')) return
-          const fraction = Math.min(0.99, Number(line.slice(12)) / 1e6 / timeline.duration)
+          const fraction = Math.min(0.99, Number(line.slice(12)) / 1e6 / duration)
           if (fraction > progress) onProgress((progress = fraction))
         }),
       },
     )
     signal.throwIfAborted()
     const result = await probe(temp)
-    if (result.kind !== 'video' || !result.hasAudio || Math.abs(result.duration - timeline.duration) > 0.1) {
+    if (
+      result.kind !== 'video' ||
+      !result.hasAudio ||
+      Math.abs(result.duration - duration) > (window ? 1e-6 : 0.1)
+    ) {
       throw new Error('导出文件校验失败，请检查素材时长与轨道')
     }
     signal.throwIfAborted()
