@@ -1,5 +1,6 @@
 import { app, dialog, shell } from 'electron'
 import { extname, isAbsolute } from 'node:path'
+import { registerPreferences } from './preferences'
 import { showSettings } from '../settings'
 import { capabilities } from '../intelligence'
 import { checkUpdate, releasePage } from '../updates'
@@ -7,7 +8,9 @@ import type { Installer } from '../../core/updates'
 import { verifyInstaller } from '../installer'
 import type { DesktopContext } from './context'
 
-export function registerApplication({ router, jobs, win }: DesktopContext) {
+export function registerApplication(context: DesktopContext) {
+  registerPreferences(context)
+  const { router, jobs, win } = context
   const { handle } = router
   const { run: job } = jobs
   handle('settings', showSettings)

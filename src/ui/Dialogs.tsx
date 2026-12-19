@@ -579,7 +579,8 @@ export function Help({ caps, close, cleared }: { caps: Capability; close: () => 
     <Modal title="剪辑快捷键与指令" close={close}>
       <Updates />
       <p>
-        空格播放或暂停，左右方向键步进。拖动轨道选取范围，按 S 分割，T 加字幕，Delete 删除。按 Esc 暂停助手。
+        空格播放或暂停，左右方向键步进。拖动轨道选取范围，按 S 分割，T 加字幕，Delete 删除。按 Esc
+        暂停助手。按住 ⌘ / Ctrl 点击可跨轨多选，按住 Shift 拖动边缘可联动调整相邻切点。
       </p>
       <p>
         本地指令可连续执行，例如「删除第 2 秒到第 4 秒，然后把这段放慢到 0.8
@@ -624,15 +625,13 @@ export function Help({ caps, close, cleared }: { caps: Capability; close: () => 
           ? '本地 Whisper'
           : caps.asr
             ? '录音将发送至已配置的语音服务'
-            : '尚未配置。请设置 CUTFLOW_WHISPER_MODEL 或 CUTFLOW_ASR_URL，重启生效。'}
+            : '请到「设置中心 → 语音识别」配置本地模型或远程服务。'}
       </p>
-      <p>
-        模型规划 · {caps.llm || '可选。在环境变量中配置 CUTFLOW_LLM_URL 和 CUTFLOW_LLM_MODEL，详见 README。'}
-      </p>
+      <p>模型规划 · {caps.llm || '可在「设置中心 → 剪辑模型」配置并测试连接。'}</p>
       <p>
         时间线「效果」提供交叠转场、调色、多机位、打码和音频处理。试试「全片添加溶解转场」「开头两秒加马赛克」。快速播放用于定位和检查图文，点「合成预览」查看完整效果与混音。
       </p>
-      <p>点击下方按钮找到 cutflow.env。编辑并保存后重启应用，密钥仅保存在本机配置中。</p>
+      <p>在「设置中心」保存后立即生效。手动编辑 cutflow.env 后需重启应用。配置文件为明文，请妥善保管。</p>
       <p>本机缓存识别文字和静音区间，7 天后过期。清理缓存不会删除工程里的逐字稿和对话记录。</p>
       {message && <small role="status">{message}</small>}
       <footer>

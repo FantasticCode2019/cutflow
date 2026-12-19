@@ -1,0 +1,123 @@
+dialog:has(.prefs) {
+  width: min(780px, 94vw);
+  padding: 0;
+  overflow: hidden;
+}
+dialog:has(.prefs) > header {
+  padding: 12px 18px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.prefs {
+  display: grid;
+  grid-template-columns: 164px 1fr;
+  height: min(602px, calc(100vh - 190px));
+}
+.prefs nav {
+  background: var(--stage);
+  border-right: 1px solid var(--line);
+  padding: 14px 10px;
+}
+.prefs nav button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 10px 13px;
+  gap: 10px;
+  margin-bottom: 3px;
+}
+.prefs nav [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.prefs svg,
+.pref-footer svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.pref-pane {
+  overflow: auto;
+  padding: 18px 25px 12px;
+}
+.pref-pane h3 {
+  font-size: 17px;
+  margin: 4px 0;
+  color: var(--ink);
+}
+.prefs fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.pref-line,
+.pref-row,
+.pref-footer div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pref-line {
+  justify-content: space-between;
+}
+.pref-row {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pref-row span {
+  width: 108px;
+  flex: none;
+}
+.pref-row small {
+  flex: 1;
+  text-align: right;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.prefs .pref-model {
+  color: var(--ink);
+  user-select: text;
+  font-family: var(--time);
+}
+.prefs small,
+.prefs .pref-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.prefs .pref-warning,
+.prefs .pref-bad,
+.pref-footer .pref-bad {
+  color: var(--danger);
+}
+.pref-ok,
+.prefs .pref-link {
+  color: var(--accent);
+}
+.prefs .pref-link {
+  padding: 4px 0;
+}
+.prefs .pref-box {
+  margin: 14px 0;
+  border-radius: var(--radius);
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--stage);
+}
+.prefs label {
+  margin: 12px 0 0;
+}
+.pref-box p {
+  margin: 8px 0 12px;
+  color: var(--muted);
+}
+.pref-footer {
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 13px 18px;
+}
+.pref-footer div {
+  flex: 1;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  max-height: 60px;
+  overflow: auto;
+}

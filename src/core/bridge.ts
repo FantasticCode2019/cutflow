@@ -1,3 +1,12 @@
+import type {
+  ServiceName,
+  ServiceDraft,
+  ModelDraft,
+  ModelSettings,
+  LocalCheck,
+  CacheType,
+  CacheUsage,
+} from './preferences'
 import type { Entry, SavedStep } from './history'
 import type { Encoding } from './encoding'
 import type { QueueAction, QueueItem, QueueRequest } from './exportQueue'
@@ -20,6 +29,7 @@ export const jobChannels = [
   'scenes',
   'skill',
   'installer',
+  'diagnostics',
 ] as const
 export type JobChannel = (typeof jobChannels)[number]
 
@@ -32,6 +42,13 @@ export interface Bridge {
   checkInstaller(version: string): Promise<'matched' | 'mismatch' | null>
   retain(ids: string[]): void
   settings(): Promise<void>
+  modelSettings(): Promise<ModelSettings>
+  saveModels(revision: string, draft: ModelDraft): Promise<ModelSettings>
+  chooseWhisper(): Promise<string | null>
+  testService(revision: string, name: ServiceName, service: ServiceDraft): Promise<string>
+  inspectRuntime(): Promise<LocalCheck[]>
+  cacheUsage(): Promise<CacheUsage[]>
+  cleanCache(kind: CacheType): Promise<CacheUsage[]>
   capabilities(): Promise<Capability>
   pick(currentCount: number): Promise<Asset[]>
   runSkill(

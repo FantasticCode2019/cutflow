@@ -106,6 +106,21 @@ const update: Check = (v) => {
   )
 }
 
+const short: Check = (v) => typeof v === 'string' && v.length <= 4096 && !/[\0-\x1f\x7f]/.test(v)
+const serviceDraft = fields({ url: short, model: short, key: optional(nullable(short)) })
+const serviceView = fields({ url: text, model: text, key: none })
+const modelFields = { speech: oneOf('off', 'local', 'remote'), localModel: short, useLLM: flag }
+const serviceState = fields({ locked: flag, hasKey: flag })
+const modelSettings = fields({
+  revision: id,
+  draft: fields({ ...modelFields, asr: serviceView, llm: serviceView }),
+  asr: serviceState,
+  llm: serviceState,
+  bundled: flag,
+})
+const cacheType = oneOf('proxies', 'proofs', 'analysis')
+const usage = list(fields({ kind: cacheType, bytes: count, retained: count, files: count, busy: flag }), 3)
+
 // Each method must specify a check for every positional argument (including
 // optional arguments) and its return value. Deeper rules live in the domain.
 type Checks<T extends unknown[]> = { [I in keyof T]-?: Check }
@@ -116,6 +131,13 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   checkInstaller: [[id], oneOf('matched', 'mismatch', null)],
   openReleases: [[], none],
   settings: [[], none],
+  modelSettings: [[], modelSettings],
+  saveModels: [[id, fields({ ...modelFields, asr: serviceDraft, llm: serviceDraft })], modelSettings],
+  chooseWhisper: [[], nullable(short)],
+  testService: [[id, oneOf('asr', 'llm'), serviceDraft], id],
+  inspectRuntime: [[], list(fields({ label: id, ok: flag, detail: id }))],
+  cacheUsage: [[], usage],
+  cleanCache: [[cacheType], usage],
   capabilities: [[], fields({ asr: oneOf('local', 'remote', null), llm: nullable(text) })],
 
   pick: [[count], list(asset)],

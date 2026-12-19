@@ -1,22 +1,18 @@
-import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { app, shell } from 'electron'
+import { ModelConfig, bundledFiles, loadConfig } from './modelSettings'
 
 const settings = () => join(app.getPath('userData'), 'cutflow.env')
+let external: NodeJS.ProcessEnv
+export let modelConfig: ModelConfig
 export async function readSettings() {
-  const files = app.isPackaged ? [settings()] : [join(app.getAppPath(), '.env'), settings()]
-  for (const path of files) {
-    const source = await readFile(path, 'utf8').catch(() => undefined)
-    if (!source) continue
-    for (const [key, value] of Object.entries(parseEnv(source))) {
-      if (
-        /^CUTFLOW_(FFMPEG|FFPROBE|WHISPER_(BIN|MODEL)|(LLM|ASR)_(URL|MODEL|KEY))$/.test(key) &&
-        value &&
-        !process.env[key]
-      )
-        process.env[key] = value
+  if (!external) {
+    const dev = app.isPackaged ? '' : await readFile(join(app.getAppPath(), '.env'), 'utf8').catch(() => '')
+    external = parseEnv(dev)
+    for (const [key, value] of Object.entries(process.env)) {
+      if (key.startsWith('CUTFLOW_') && value) external[key] = value
     }
   }
   const root = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'bin')
@@ -26,14 +22,8 @@ export async function readSettings() {
     process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli',
   )
   const model = join(root, 'models', 'ggml-base.bin')
-  if (!process.env.CUTFLOW_WHISPER_BIN && existsSync(cli)) process.env.CUTFLOW_WHISPER_BIN = cli
-  if (
-    !process.env.CUTFLOW_ASR_URL &&
-    !process.env.CUTFLOW_WHISPER_MODEL &&
-    process.env.CUTFLOW_WHISPER_BIN &&
-    existsSync(model)
-  )
-    process.env.CUTFLOW_WHISPER_MODEL = model
+  const source = await loadConfig(settings()).catch(() => '')
+  modelConfig = new ModelConfig(settings(), source, external, bundledFiles(cli, model), process.env)
 }
 
 export async function showSettings() {
@@ -43,6 +33,7 @@ export async function showSettings() {
     : join(app.getAppPath(), '.env.example')
   try {
     await writeFile(path, await readFile(template), { flag: 'wx', mode: 0o600 })
+    await readSettings()
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
   }

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import {
   ArrowUpFromLine,
   Wrench,
+  Settings,
   FilePlus2,
   FolderOpen,
   History,
@@ -60,6 +61,7 @@ const Proof = lazy(() => loadDialogs().then((m) => ({ default: m.Proof })))
 const Help = lazy(() => loadDialogs().then((m) => ({ default: m.Help })))
 const Bilingual = lazy(() => import('./ui/Bilingual').then((m) => ({ default: m.Bilingual })))
 const SkillPanel = lazy(() => import('./ui/SkillPanel').then((m) => ({ default: m.SkillPanel })))
+const SettingsCenter = lazy(() => import('./ui/SettingsCenter').then((m) => ({ default: m.SettingsCenter })))
 const EffectPanel = lazy(() => import('./ui/EffectPanel').then((m) => ({ default: m.EffectPanel })))
 
 function App() {
@@ -69,6 +71,7 @@ function App() {
     | 'export'
     | 'recent'
     | 'help'
+    | 'settings'
     | 'proof'
     | 'queue'
     | 'speakers'
@@ -604,6 +607,16 @@ function App() {
             show('queue')
           }}
         />
+        <Icon
+          title="设置中心"
+          onClick={() => {
+            pause()
+            clock.pause()
+            show('settings')
+          }}
+        >
+          <Settings />
+        </Icon>
         <Icon title="快捷键与帮助" onClick={help}>
           <HelpCircle />
         </Icon>
@@ -902,6 +915,15 @@ function App() {
           <Speakers project={p} selection={speakerSelection} close={close} commit={commit} />
         )}
 
+        {dialog === 'settings' && (
+          <SettingsCenter
+            close={close}
+            changed={setCaps}
+            cleared={() => {
+              if (analysis?.kind === 'brief' && analysis.cues) checkpoint({ ...analysis, cues: undefined })
+            }}
+          />
+        )}
         {dialog === 'help' && (
           <Help
             caps={caps}

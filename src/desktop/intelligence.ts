@@ -26,8 +26,7 @@ export function capabilities(): { asr: 'local' | 'remote' | null; llm: string | 
 }
 
 // Never follow redirects with recorded audio, prompts or credentials.
-export function endpoint(service: 'LLM' | 'ASR') {
-  const raw = env(service + '_URL') || ''
+export function endpoint(service: 'LLM' | 'ASR', raw = env(service + '_URL') || '') {
   const invalid = new Error('服务地址需使用 HTTPS 或本机 HTTP 地址')
   if (!URL.canParse(raw)) throw invalid
   const url = new URL(raw)
@@ -46,8 +45,17 @@ export async function post(
   signal: AbortSignal,
   timeoutMs = 60_000,
 ) {
-  const url = endpoint(service)
-  const key = env(service + '_KEY')
+  return postTo(service, endpoint(service), env(service + '_KEY'), body, signal, timeoutMs)
+}
+
+export async function postTo(
+  service: 'LLM' | 'ASR',
+  url: URL,
+  key: string | undefined,
+  body: FormData | string,
+  signal: AbortSignal,
+  timeoutMs: number,
+) {
   const headers = new Headers()
   if (typeof body === 'string') headers.set('Content-Type', 'application/json')
   const timeout = AbortSignal.timeout(timeoutMs)

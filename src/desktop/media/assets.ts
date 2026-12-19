@@ -180,7 +180,7 @@ async function writeCache(path: string, data: Buffer | string, signal?: AbortSig
 
 type Preview = { path: string; poster?: string; peaks?: number[] }
 
-async function cacheKey(path: string) {
+export async function cacheKey(path: string) {
   const { size, mtimeMs } = await stat(path)
   return createHash('sha256')
     .update(JSON.stringify([stillFormat(path) ? 2 : 1, path, size, mtimeMs]))

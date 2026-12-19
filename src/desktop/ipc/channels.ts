@@ -16,6 +16,13 @@ export const requests = {
   downloadInstaller: 'download-installer',
   checkInstaller: 'check-installer',
   settings: 'settings',
+  modelSettings: 'model-settings',
+  saveModels: 'save-models',
+  chooseWhisper: 'choose-whisper',
+  testService: 'test-service',
+  inspectRuntime: 'inspect-runtime',
+  cacheUsage: 'cache-usage',
+  cleanCache: 'clean-cache',
   capabilities: 'capabilities',
 
   pick: 'pick',
