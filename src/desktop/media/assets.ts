@@ -140,6 +140,8 @@ async function waveform(path: string, duration: number, signal?: AbortSignal) {
   let count = 0
   await run('ffmpeg', [...input(path), '-map', '0:a:0', '-ac', '1', '-ar', '8000', '-f', 'u8', 'pipe:1'], {
     signal,
+    // On Apple Silicon, let interactive seeks run ahead of this optional scan.
+    background: appleSilicon,
     data(chunk) {
       for (let i = 0; i < chunk.length; i++) {
         const bin = Math.min(peaks.length - 1, Math.floor(count++ / samplesPerBin))
@@ -292,7 +294,7 @@ export async function filmstrip(
           'rawvideo',
           'pipe:1',
         ],
-        { signal },
+        { signal, background: appleSilicon },
       )
       // On very short clips the last seek can land after the last frame's PTS.
       if (!frame.length && !frames.length) return
@@ -325,7 +327,7 @@ export async function filmstrip(
         'image2pipe',
         'pipe:1',
       ],
-      { signal, stdin: Buffer.concat(frames) },
+      { signal, background: appleSilicon, stdin: Buffer.concat(frames) },
     )
     if (!jpeg.length) return
     await mkdir(cacheDir, { recursive: true })
