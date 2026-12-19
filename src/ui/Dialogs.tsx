@@ -498,7 +498,7 @@ export function Proof({
             style={{ maxHeight: 'min(60vh, calc(100vh - 315px))' }}
             onLoadedMetadata={(e) => {
               e.currentTarget.currentTime =
-                position.current >= result.end - 0.05 ? 0 : Math.max(0, position.current - result.start)
+                position.current >= result.end ? 0 : Math.max(0, position.current - result.start)
             }}
             onTimeUpdate={(e) => {
               position.current = result.start + e.currentTarget.currentTime

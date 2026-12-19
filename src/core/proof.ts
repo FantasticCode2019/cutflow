@@ -76,17 +76,27 @@ function slice(t: Timeline, first: number, after: number): Timeline {
   const from = first / fps,
     to = after === Math.round(t.duration * fps) ? t.duration : after / fps
   if (!first && to === t.duration) return t
+  // Subtraction can turn an exact half frame into a value just below it,
+  // e.g. (10.35 - 10) * 30. Match the full render's frame and sample indices.
+  const rebase = (time: number) => {
+    const local = time - from
+    for (const rate of [fps, 48_000]) {
+      const delta = Math.round(time * rate) - first * (rate / fps) - Math.round(local * rate)
+      if (delta) return local + delta * 1e-10
+    }
+    return local
+  }
   const overlaps = (span: Span) => span.end > from + 1e-9 && span.start < to - 1e-9
   const local = <T extends Span>(span: T) => ({
     ...span,
-    start: Math.max(0, span.start - from),
-    end: Math.min(span.end, to) - from,
+    start: Math.max(0, rebase(span.start)),
+    end: rebase(Math.min(span.end, to)),
   })
   const layer = <T extends Span & { mediaOffset?: number }>(span: T) => ({
     ...local(span),
     mediaOffset: (span.mediaOffset ?? 0) + Math.max(0, from - span.start),
   })
-  const shift = (span: Span) => ({ start: span.start - from, end: span.end - from })
+  const shift = (span: Span) => ({ start: rebase(span.start), end: rebase(span.end) })
   const index = t.clips.findIndex(overlaps)
   const clips = t.clips.filter(overlaps).map((c) => {
     const lead = Math.max(0, from - c.start) * c.speed
@@ -105,7 +115,7 @@ function slice(t: Timeline, first: number, after: number): Timeline {
     }
   })
   return {
-    duration: to - from,
+    duration: rebase(to),
     sourceDuration: t.sourceDuration,
     clips,
     transitions: t.transitions?.filter(overlaps).map((tr) => ({ ...local(tr), index: tr.index - index })),

@@ -105,3 +105,18 @@ test('preserve state across overlapping fades, entrances, and temporal audio or 
   assert.ok(proofPlan(t, [1, 2], { lufs: -14 }).continuous)
   assert.ok(proofPlan(t, [1, 2], { wave: true }).continuous)
 })
+
+test('rebasing a half-frame or half-sample never changes the absolute rounded clock', () => {
+  for (const duration of [10.35, 10.45, 10.85, 11.35, 20.15, 10 + 0.5 / 48000 + 0.3]) {
+    const t = sample()
+    t.duration = duration
+    t.clips[0].end = duration
+    const { parts } = proofPlan(t)
+    const part = parts.at(-1)!
+    const start = Math.floor(duration / 10) * 10
+    assert.equal(part.window.toFrame, Math.round(part.timeline.duration * 30))
+    for (const rate of [30, 48_000]) {
+      assert.equal(Math.round(part.timeline.clips[0].end * rate), Math.round(duration * rate) - start * rate)
+    }
+  }
+})

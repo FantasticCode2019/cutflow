@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { utimesSync } from 'node:fs'
 import { mkdtemp, rm, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -114,4 +115,37 @@ test('segment reuse is local in both directions, including a single selected seg
     /abort/i,
   )
   assert.equal((await get()).hit, true)
+})
+
+test('half-frame tails render and changed inputs cannot publish under an earlier cache key', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cutflow-revision-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const file = join(dir, 'video.mp4')
+  ff('-f', 'lavfi', '-i', 'color=blue:s=160x90:r=30:d=11', '-c:v', 'libx264', file)
+  const a = await probe(file)
+  const p = { ...blank(), assets: [a], sequence: [a.id], ranges: [{ in: 0, out: 10.35 }] }
+  const signal = AbortSignal.timeout(30_000)
+  const cache = join(dir, 'cache')
+  const path = await proof(p, cache, {}, () => {}, signal)
+  assert.equal(Math.round((await probe(path)).duration * 30), 311)
+  let changed = false
+  const other = join(dir, 'other')
+  await assert.rejects(
+    proof(
+      p,
+      other,
+      {},
+      (v) => {
+        if (!changed && v === 0) {
+          changed = true
+          const future = new Date(Date.now() + 10000)
+          utimesSync(file, future, future)
+        }
+      },
+      signal,
+    ),
+    /合成期间素材发生变化/,
+  )
+  assert.ok(changed)
+  assert.equal((await readdir(other)).length, 0)
 })

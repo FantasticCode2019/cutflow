@@ -702,6 +702,7 @@ export async function render(
       scale: number
       window?: { fromFrame: number; toFrame: number }
       intermediate?: boolean
+      beforePublish?: () => Promise<void>
     }
   } = {},
 ): Promise<void> {
@@ -1018,6 +1019,7 @@ export async function render(
     ) {
       throw new Error('导出文件校验失败，请检查素材时长与轨道')
     }
+    await options.preview?.beforePublish?.()
     signal.throwIfAborted()
     await rename(temp, destination)
     onProgress(1)

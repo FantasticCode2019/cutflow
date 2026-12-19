@@ -74,6 +74,11 @@ function inputs(t: Timeline) {
   return ids
 }
 
+async function sourceVersion(file: string) {
+  const { dev, ino, size, mtimeNs, ctimeNs } = await stat(file, { bigint: true })
+  return [dev, ino, size, mtimeNs, ctimeNs].join(':')
+}
+
 async function cached(
   path: string,
   size: { width: number; height: number },
@@ -145,11 +150,12 @@ export async function proof(
   const ids = plan.parts.map((part) => inputs(part.timeline))
   const used = new Set(ids.flatMap((set) => [...set]))
   const assets = project.assets.filter((a) => used.has(a.id))
-  await checkSources({ ...project, assets }, true, signal)
+  const versions = new Map<string, { path: string; version: string }>()
   const sources = new Map<string, string>()
   for (const a of assets) {
     signal.throwIfAborted()
-    const { size, mtimeMs } = await stat(a.path)
+    const version = await sourceVersion(a.path)
+    versions.set(a.id, { path: a.path, version })
     sources.set(
       a.id,
       JSON.stringify([
@@ -161,10 +167,20 @@ export async function proof(
         a.duration,
         a.still,
         a.hasAudio,
-        size,
-        mtimeMs,
+        version,
       ]),
     )
+  }
+  await checkSources({ ...project, assets }, true, signal)
+  // Every part reopens its inputs. A replacement between renders must
+  // never publish another file's frames under an earlier cache key.
+  const verify = async (ids: Set<string>) => {
+    for (const id of ids) {
+      signal.throwIfAborted()
+      const source = versions.get(id)!
+      if ((await sourceVersion(source.path).catch(() => null)) !== source.version)
+        throw Error('合成期间素材发生变化，请重新关联原片')
+    }
   }
   // Only local rendering inputs belong to a part. Editing a subtitle near
   // the end should not invalidate the opening, even across project saves.
@@ -185,7 +201,7 @@ export async function proof(
     }
     for (const cue of graphicCues(timeline)) bitmap(cue.id)
     const key = hash.digest('hex')
-    return { timeline, window, count, key, path: join(dir, key + '.mp4') }
+    return { timeline, window, count, key, path: join(dir, key + '.mp4'), sources: ids[i] }
   })
   await mkdir(dir, { recursive: true })
   for (const { key } of parts) base.update(key)
@@ -200,6 +216,7 @@ export async function proof(
     continuous: plan.continuous,
   }
   if (await cached(path, size, total, false, signal)) {
+    await verify(used)
     progress(1)
     report?.({ ...stats, reused: parts.length, hit: true })
     return path
@@ -219,19 +236,29 @@ export async function proof(
         frames,
         (v) => progress(((finished + v * part.count) / total) * (multi ? 0.95 : 1)),
         signal,
-        { ...template, preview: { scale, window: part.window, intermediate: multi } },
+        {
+          ...template,
+          preview: {
+            scale,
+            window: part.window,
+            intermediate: multi,
+            beforePublish: () => verify(part.sources),
+          },
+        },
       )
     }
     finished += part.count
     if (multi) progress((finished / total) * 0.95)
   }
   if (multi || stats.reused) {
+    await verify(used)
     await joinProofs(
       parts.map((part) => part.path),
       path,
       total,
       signal,
     )
+    await verify(used)
     progress(1)
   }
   signal.throwIfAborted()
