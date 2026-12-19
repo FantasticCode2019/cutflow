@@ -432,3 +432,30 @@ test('model effects are resolved against the local registry and reject unsafe or
     await assert.rejects(request)
   }
 })
+
+test('conversation context is opt-in, bounded and independent of transcript sharing', async (t) => {
+  configure()
+  const sent: string[] = []
+  t.mock.method(globalThis, 'fetch', (_url: URL, init: RequestInit) => {
+    sent.push(String(init.body))
+    return chat([{ kind: 'caption', start: 0, end: 1, text: 'ok' }])
+  })
+  const p: Project = {
+    ...project,
+    assistant: {
+      turns: [{ id: 'private-id', prompt: 'private-command', reply: 'private-reply', ids: ['secret-op'] }],
+    },
+  }
+  const call = (history?: string[]) =>
+    plan('处理', p, timeline, 1, undefined, controller.signal, false, history)
+  await call()
+  await call(['第一条指令', '第二条指令'])
+  assert.doesNotMatch(sent.join(''), /private-|secret-op|movie.mp4/)
+  const contexts = sent.map((body) => JSON.parse(JSON.parse(body).messages[1].content))
+  assert.equal(contexts[0].previousPrompts, undefined)
+  assert.deepEqual(contexts[1].previousPrompts, ['第一条指令', '第二条指令'])
+  assert.equal(contexts[1].transcript, undefined)
+  await assert.rejects(call(['a', 'b', 'c', 'd']), /历史指令/)
+  await assert.rejects(call(['a'.repeat(501)]), /历史指令/)
+  assert.equal(sent.length, 2)
+})

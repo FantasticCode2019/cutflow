@@ -44,6 +44,7 @@ export interface Bridge {
   onQueue(callback: (items: QueueItem[]) => void): () => void
   cancel(channel: 'assistant' | 'export' | 'import' | 'sync' | 'proof'): void
   transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
+  clearAnalysisCache(): Promise<void>
   importSrt(): Promise<Cue[] | null>
   exportSrt(project: Project): Promise<boolean>
   onTranscript(callback: (value: string) => void): () => void
@@ -55,6 +56,7 @@ export interface Bridge {
     time: number,
     selected?: Clip,
     includeText?: boolean,
+    previousPrompts?: string[],
   ): Promise<Operation[]>
   onStatus(callback: (value: string) => void): () => void
   onProgress(callback: (value: number) => void): () => void

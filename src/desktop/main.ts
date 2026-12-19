@@ -17,7 +17,8 @@ import { pathToFileURL } from 'node:url'
 import { analyzeSilence } from './silence'
 import { probe, prepare, render, filmstrip } from './media'
 import { capabilities, plan, transcribe } from './intelligence'
-import { transcribeTimeline } from './transcription'
+import { transcribeTimeline, clearTranscriptCache } from './transcription'
+import { pruneAnalysisCache } from './transcriptCache'
 import { parseSrt, serializeSrt } from '../core/transcript'
 import { readSettings, showSettings } from './settings'
 import { mediaResponse } from './streams'
@@ -358,6 +359,11 @@ handle('save', async (p: Project, steps: SavedStep[]) => {
   return true
 })
 handle('transcribe', (data: Uint8Array) => job('assistant', (s) => transcribe(data, s)))
+const analysisDir = () => join(app.getPath('userData'), 'transcripts-v1')
+handle('clear-analysis-cache', async () => {
+  if (jobs.has('assistant')) throw Error('请先暂停剪辑助手，再清理缓存')
+  await clearTranscriptCache(analysisDir())
+})
 handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en') =>
   job('assistant', async (signal) => {
     hydrate(p)
@@ -374,7 +380,7 @@ handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en') =>
       })
       if (choice.response !== 1) throw Error('已取消转录')
     }
-    return transcribeTimeline(p, language, signal, (msg) => send('transcript-progress', msg))
+    return transcribeTimeline(p, language, signal, (msg) => send('transcript-progress', msg), analysisDir())
   }),
 )
 handle('import-srt', async () => {
@@ -406,13 +412,17 @@ handle('export-srt', async (p: Project) => {
   }
   return true
 })
-handle('plan', (prompt: string, p: Project, time: number, selected?: Clip, includeText = false) =>
-  job('assistant', (s) => plan(prompt, p, hydrate(p), time, selected, s, includeText === true)),
+handle(
+  'plan',
+  (prompt: string, p: Project, time: number, selected?: Clip, includeText = false, previous?: string[]) =>
+    job('assistant', (s) => plan(prompt, p, hydrate(p), time, selected, s, includeText === true, previous)),
 )
 handle('silence', (p: Project) =>
   job('assistant', async (signal) => {
     hydrate(p)
-    return analyzeSilence(p, signal)
+    return analyzeSilence(p, signal, analysisDir(), (msg) => {
+      if (!signal.aborted) send('transcript-progress', msg)
+    })
   }),
 )
 async function writeRecipe(file: string, doc: unknown) {
@@ -613,6 +623,7 @@ handle(
 )
 app.whenReady().then(async () => {
   await readSettings()
+  void pruneAnalysisCache(analysisDir())
   protocol.handle('cutmedia', (request) => mediaResponse(request, paths))
   win = new BrowserWindow({
     width: 1480,
