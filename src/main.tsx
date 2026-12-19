@@ -15,7 +15,15 @@ import type { Asset, Clip, Operation, Project, Cue, Variant } from './core/types
 import type { Capability, RecentFile } from './core/bridge'
 import { captionOps } from './core/transcript'
 import { blank, sample, checkProject, checkAssetCount } from './core/document'
-import { outputSpan, clipAt, compile, toOutput, toSource, validate } from './core/timeline'
+import {
+  outputSpan,
+  clipAt,
+  compile,
+  toOutput,
+  toSource,
+  validate,
+  validateOutputCuts,
+} from './core/timeline'
 import { parseCommands, correctPlan } from './core/commands'
 import { record } from './ui/recorder'
 import { describe, Icon, Transport } from './ui/common'
@@ -426,8 +434,28 @@ function App() {
       report(e)
     }
   }
+  function trimRange([a, b]: Range) {
+    if (original || !t.duration) return
+    clock.pause()
+    pause()
+    if (b - a >= t.duration - 0.001) return notify('请保留至少一段画面，可拖动选择部分片段')
+    const cut: Operation = {
+      id: crypto.randomUUID(),
+      kind: 'cut',
+      start: toSource(t, a),
+      end: toSource(t, b, 'left'),
+      status: 'applied',
+    }
+    try {
+      validateOutputCuts(p, t, [{ start: a, end: b, op: cut }])
+      apply(cut)
+    } catch (e) {
+      report(e)
+    }
+  }
   function modify(kind: Operation['kind']) {
     if (original || !t.duration) return
+    if (kind === 'cut' && range) return trimRange(range)
     const current = selected ?? t.clips[clipAt(t, clock.time)]
     const [a, b] =
       range ??
