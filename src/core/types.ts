@@ -30,6 +30,7 @@ export type OpKind =
 export interface Operation {
   id: string
   batchId?: string
+  detached?: boolean
   /** Playback in-point for a timed music or B-roll layer. */
   mediaOffset?: number
   kind: OpKind

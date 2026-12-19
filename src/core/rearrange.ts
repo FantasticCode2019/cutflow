@@ -51,7 +51,7 @@ function remap(p: Project, t: Timeline, blocks: Block[], duration: number) {
     }
     const full = op.start <= epsilon && op.end >= t.sourceDuration - epsilon
     const globalEffect = op.kind === 'effect' && definition(op.effect).whole
-    if (globalEffect || (full && (op.kind === 'music' || op.effect === 'transition'))) {
+    if (globalEffect || (full && ((op.kind === 'music' && !op.detached) || op.effect === 'transition'))) {
       operations.push({ ...op, start: 0, end: duration })
       continue
     }

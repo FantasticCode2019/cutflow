@@ -26,6 +26,8 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
   ) {
     throw new Error('指令编号或状态无效')
   }
+  if (op.detached !== undefined && (op.kind !== 'music' || typeof op.detached !== 'boolean'))
+    throw Error('分离音频标记无效')
   if (op.mediaOffset !== undefined) {
     const media = assets.get(op.assetId ?? '')
     if (
