@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session } from 'electron'
 import { extname, join, resolve, isAbsolute, basename, dirname } from 'node:path'
 import { lstat, readFile, rename, writeFile, stat, unlink } from 'node:fs/promises'
+import { mediaFingerprint, locateMedia, verifyLoaded, checkSources, type Relink } from './projectMedia'
 import { alignCamera } from './sync'
 import { trimProxyCache } from './proxyCache'
 import { delivery } from '../core/delivery'
@@ -42,6 +43,29 @@ const extensions = [
   'opus',
   'flac',
 ]
+
+const validMedia = (path: string) =>
+  isAbsolute(path) && !/^[\\/]{2}/.test(path) && extensions.includes(extname(path).slice(1).toLowerCase())
+const chooseOriginal: Relink = async (path, changed, required) => {
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning',
+    message: changed ? '素材内容已变更，请重新关联原片' : '找不到原始素材',
+    detail:
+      path +
+      '\n选择原片后，同目录下内容匹配的其他素材会自动关联。' +
+      (required ? '' : '\n当前工程和所有方案均未使用此素材，可以跳过。'),
+    buttons: required ? ['选择原片', '取消打开'] : ['选择原片', '取消打开', '跳过此素材'],
+    cancelId: 1,
+  })
+  if (response === 2) return 'skip'
+  if (response !== 0) return null
+  const { filePaths } = await dialog.showOpenDialog(win, {
+    title: '重新关联素材',
+    properties: ['openFile'],
+    filters: [{ name: '视频和音频', extensions }],
+  })
+  return filePaths[0] ?? null
+}
 const projects = [{ name: 'Cutflow 工程', extensions: ['cutflow'] }]
 let win: BrowserWindow
 protocol.registerSchemesAsPrivileged([
@@ -72,9 +96,7 @@ async function ingest(files: string[], signal: AbortSignal) {
     signal.throwIfAborted()
     if (
       typeof file !== 'string' ||
-      !isAbsolute(file) ||
-      /^[\\/]{2}/.test(file) ||
-      !extensions.includes(extname(file).slice(1).toLowerCase()) ||
+      !validMedia(file) ||
       !(await stat(file).then(
         (s) => s.isFile(),
         () => false,
@@ -83,6 +105,7 @@ async function ingest(files: string[], signal: AbortSignal) {
       throw Error('找不到本地素材或格式不支持：' + file)
     send('status', `正在读取素材 ${results.length + 1} / ${files.length}`)
     const asset = await probe(file)
+    asset.fingerprint = await mediaFingerprint(file)
     signal.throwIfAborted()
     const cache = join(app.getPath('userData'), 'proxies')
     send('status', '准备预览 · ' + asset.name)
@@ -238,12 +261,15 @@ handle('open', async () => {
     !Array.isArray(p.operations)
   )
     throw Error('工程素材或指令格式错误')
-  const loaded = await job('import', (s) =>
-    ingest(
-      p.assets.map((a) => a.path),
-      s,
-    ),
-  )
+  const loaded = await job('import', async (signal) => {
+    const found = await locateMedia(p, validMedia, chooseOriginal, signal)
+    if (!found) return null
+    const result = await ingest(found.files, signal)
+    verifyLoaded(found.kept, result)
+    p.assets = found.kept
+    return result
+  })
+  if (!loaded) return null
   // Verify all saved references and snapshots before replacing their session IDs.
   checkProject({ ...p, assets: loaded.map((asset, i) => ({ ...asset, id: p.assets[i].id })) })
   const ids = new Map(p.assets.map((a, i) => [a.id, loaded[i].id]))
@@ -358,6 +384,7 @@ async function writeRecipe(file: string, doc: unknown) {
 }
 handle('recipe', async (p: Project) => {
   hydrate(p)
+  await checkSources(p)
   const srt = recipeSrt(p)
   const sub = srt ? 'captions-' + randomUUID() + '.srt' : undefined
   const json = toRecipe(p, sub)
@@ -389,6 +416,7 @@ let proofId: string | undefined
 handle('proof', (p: Project, frames: Record<string, string>) =>
   job('export', async (signal) => {
     hydrate(p)
+    await checkSources(p, false, signal)
     const path = await proof(
       p,
       join(app.getPath('userData'), 'proofs-v1'),
@@ -412,6 +440,7 @@ handle('batch', (p: Project, q: Quality, id: string) =>
       title: '选择批量导出目录',
     })
     if (!filePaths.length) return null
+    await checkSources(p, true, signal)
     return batchExport(p, filePaths[0], q, id, (v) => send('progress', v), signal)
   }),
 )
@@ -435,6 +464,7 @@ handle(
       if (!filePath) return null
       checkDestination(filePath, '.mp4')
       signal.throwIfAborted()
+      await checkSources(project, false, signal)
       await render(
         project,
         timeline,

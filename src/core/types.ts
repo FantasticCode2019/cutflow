@@ -1,6 +1,7 @@
 export interface Asset {
   id: string
   path: string
+  fingerprint?: string
   name: string
   duration: number
   width: number

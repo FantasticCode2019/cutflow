@@ -39,7 +39,16 @@ export function sample(assets: Asset[]): Project {
 
 export function serialize(project: Project) {
   checkAssetCount(project.assets.length)
-  return JSON.stringify({ ...project, assets: project.assets.map(({ id, path }) => ({ id, path })) }, null, 2)
+  return JSON.stringify(
+    {
+      ...project,
+      assets: project.assets.map(({ id, path, fingerprint, duration }) =>
+        fingerprint ? { id, path, fingerprint, duration } : { id, path },
+      ),
+    },
+    null,
+    2,
+  )
 }
 export function checkProject(p: Project) {
   if (
