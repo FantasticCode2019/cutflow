@@ -42,6 +42,7 @@ import { nearestSnap, snapPoints } from '../core/snapping'
 import { edgeTrim, frame, type TrimEdge } from '../core/edgeTrim'
 import { checkDetach } from '../core/detach'
 import { useTrackDrop } from './useTrackDrop'
+import { LayerBlocks, type LayerCue } from './LayerBlocks'
 import './effects.css'
 import './trackEditing.css'
 import './silenceMarkers.css'
@@ -63,6 +64,7 @@ type Props = {
   moveClip?: (from: number, before: number) => void
   insertClip?: (assetId: string, before: number) => void
   detach?: (clip: Clip) => void
+  moveLayer?: (op: Operation, start: number, track: number) => void
   focus: (o: Operation, edit?: boolean) => void
   modify: (kind: Operation['kind']) => void
   undo?: () => void
@@ -77,6 +79,7 @@ type Trim = { clip: Clip; edge: TrimEdge; initialTime: number }
 
 function effectLayout(t: Timeline, operations: Map<string, Operation>) {
   const cues: Effect[] = []
+  const layers: LayerCue[] = []
   for (const clip of t.clips) {
     if (clip.motion == null) continue
     const id = clip.opIds.find((id) => operations.get(id)?.kind === 'motion')
@@ -93,17 +96,20 @@ function effectLayout(t: Timeline, operations: Map<string, Operation>) {
     ...(t.transitions ?? []),
   ]) {
     const op = operations.get(id)
-    if (op) cues.push({ op, start, end, row: 0 })
+    if (op?.layer) layers.push({ op, start, end, track: op.layer.track })
+    else if (op) cues.push({ op, start, end, row: 0 })
   }
 
+  const tracks = [...new Set(layers.map((cue) => cue.track))].sort((a, b) => b - a)
   // Stack overlapping cues so even short fades remain selectable over a long overlay.
   const ends: number[] = []
   for (const cue of cues.sort((a, b) => a.start - b.start || b.end - a.end)) {
     const free = ends.findIndex((end) => end <= cue.start)
-    cue.row = free === -1 ? ends.length : free
-    ends[cue.row] = cue.end
+    const row = free === -1 ? ends.length : free
+    ends[row] = cue.end
+    cue.row = tracks.length + row
   }
-  return { cues, depth: ends.length }
+  return { cues, layers, tracks, depth: tracks.length + ends.length }
 }
 
 const Thumbnails = memo(function Thumbnails({
@@ -189,6 +195,7 @@ export function Tracks({
   moveClip,
   insertClip,
   detach,
+  moveLayer,
   focus,
   modify,
   undo,
@@ -199,6 +206,8 @@ export function Tracks({
 }: Props) {
   const scroll = useRef<HTMLDivElement>(null),
     content = useRef<HTMLDivElement>(null),
+    effectsLane = useRef<HTMLDivElement>(null),
+    effectLabels = useRef<HTMLDivElement>(null),
     head = useRef<HTMLDivElement>(null),
     guide = useRef<HTMLDivElement>(null),
     preview = useRef<HTMLDivElement>(null)
@@ -268,6 +277,7 @@ export function Tracks({
         if (
           !drag.current &&
           !drop.active.current &&
+          !effectsLane.current?.hasAttribute('data-layer-drag') &&
           (x > el.scrollLeft + el.clientWidth - 4 || x < el.scrollLeft)
         )
           el.scrollLeft = Math.max(0, x - el.clientWidth * 0.25)
@@ -428,14 +438,20 @@ export function Tracks({
   }, [t.music, opById])
   const effects = useMemo(() => effectLayout(t, opById), [t, opById])
   const showEffects = effects.depth > 0
+  const hasLayers = effects.tracks.length > 0
+  function syncLabels() {
+    if (effectLabels.current && effectsLane.current)
+      effectLabels.current.scrollTop = effectsLane.current.scrollTop
+  }
   useLayoutEffect(() => {
-    if (!showEffects || !op || effects.depth < 3) return
-    const cue = content.current?.querySelector<HTMLButtonElement>('.effects-lane .active')
-    const lane = cue?.parentElement
-    if (!cue || !lane) return
-    if (cue.offsetTop < lane.scrollTop) lane.scrollTop = cue.offsetTop
-    else if (cue.offsetTop + cue.offsetHeight > lane.scrollTop + lane.clientHeight)
-      lane.scrollTop = cue.offsetTop + cue.offsetHeight - lane.clientHeight
+    const lane = effectsLane.current
+    const cue = lane?.querySelector<HTMLButtonElement>('.active')
+    if (lane && cue) {
+      if (cue.offsetTop < lane.scrollTop) lane.scrollTop = cue.offsetTop
+      else if (cue.offsetTop + cue.offsetHeight > lane.scrollTop + lane.clientHeight)
+        lane.scrollTop = cue.offsetTop + cue.offsetHeight - lane.clientHeight
+    }
+    syncLabels()
   }, [showEffects, effects, op, soundRows.length])
   const cuts = useMemo(
     () => cutMarkers(p.operations, t, batchId, original),
@@ -464,7 +480,7 @@ export function Tracks({
           <Icon
             key={kind}
             title={title}
-            disabled={!canEdit || (kind === 'cut' && !range && !selected)}
+            disabled={!canEdit || (kind === 'cut' && !range && !selected && !op?.layer)}
             onClick={() => modify(kind)}
           >
             <Symbol />
@@ -555,7 +571,10 @@ export function Tracks({
       </div>
       <div
         className={
-          'lanes' + (showEffects ? ' has-effects' : '') + (soundRows.length > 1 ? ' split-audio' : '')
+          'lanes' +
+          (showEffects ? ' has-effects' : '') +
+          (hasLayers ? ' has-layers' : '') +
+          (soundRows.length > 1 ? ' split-audio' : '')
         }
         style={showEffects ? ({ '--effect-depth': effects.depth } as CSSProperties) : undefined}
       >
@@ -565,11 +584,31 @@ export function Tracks({
             <Captions />
             字幕
           </span>
-          {showEffects && (
-            <span>
-              <Layers />
-              效果
-            </span>
+          {hasLayers ? (
+            <div
+              ref={effectLabels}
+              className="layer-labels"
+              onWheel={(e) => {
+                if (effectsLane.current) effectsLane.current.scrollTop += e.deltaY
+              }}
+            >
+              {Array.from({ length: effects.depth }, (_, row) => {
+                const track = effects.tracks[row]
+                return (
+                  <span key={row}>
+                    {track ? <Film /> : <Layers />}
+                    {track ? '叠加 ' + track : '效果'}
+                  </span>
+                )
+              })}
+            </div>
+          ) : (
+            showEffects && (
+              <span>
+                <Layers />
+                效果
+              </span>
+            )
           )}
           <span>
             <Film />
@@ -620,7 +659,33 @@ export function Tracks({
               ))}
             </div>
             {showEffects && (
-              <div className="lane effects-lane" role="group" aria-label="效果与补充画面">
+              <div
+                ref={effectsLane}
+                onScroll={syncLabels}
+                className="lane effects-lane"
+                role="group"
+                aria-label="效果与补充画面"
+              >
+                {hasLayers && (
+                  <LayerBlocks
+                    layers={effects.layers}
+                    tracks={effects.tracks}
+                    assets={assetById}
+                    active={op?.id}
+                    lane={effectsLane}
+                    scroll={scroll}
+                    pps={pps}
+                    duration={t.duration}
+                    targets={targets}
+                    snapping={snapping}
+                    clock={clock}
+                    guide={guide}
+                    showGuide={showGuide}
+                    focus={focus}
+                    readOnly={readOnly}
+                    moveLayer={readOnly ? undefined : moveLayer}
+                  />
+                )}
                 {effects.cues.map(({ op: effect, start, end, row }) => {
                   const Symbol =
                     effect.kind === 'fade' ? Blend : effect.kind === 'motion' ? ZoomIn : Clapperboard

@@ -191,3 +191,77 @@
   color: var(--teal);
   background: var(--wave);
 }
+
+/* Layer rows and the fixed names scroll together inside the effects area.
+   At compact heights reserve room for both audio lanes and the main video. */
+.tracks .lanes.has-effects.has-layers .rows {
+  --effects-min: max(25px, calc(min(var(--visible-rows, 3), var(--effect-depth)) * 19px));
+}
+.tracks .lanes.has-layers.split-audio .rows {
+  --visible-rows: 2;
+}
+@media (min-height: 900px) {
+  .tracks .lanes.has-layers .rows {
+    --visible-rows: 4;
+  }
+  .tracks .lanes.has-layers.split-audio .rows {
+    --visible-rows: 3;
+  }
+}
+@media (min-height: 1000px) {
+  .tracks .lanes.has-layers .rows,
+  .tracks .lanes.has-layers.split-audio .rows {
+    --visible-rows: 5;
+  }
+}
+.tracks .has-layers .effects-lane,
+.tracks .track-names .layer-labels {
+  --effect-height: max(19px, calc(100% / var(--effect-depth)));
+}
+.tracks .track-names .layer-labels {
+  display: block;
+  overflow: hidden;
+  font-size: 11px;
+}
+.tracks .layer-labels > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: var(--effect-height);
+}
+.tracks .layer-labels svg {
+  height: 13px;
+}
+.tracks .effects-lane [data-layer-track] {
+  height: var(--effect-height);
+  inset-inline: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--blue) 12%, var(--stage));
+}
+.tracks .effects-lane .layer-block {
+  --fill: #274869;
+  --label: #cae6ff;
+}
+.tracks .effects-lane .layer-block.movable {
+  cursor: grab;
+}
+.tracks .effects-lane .layer-block[data-moving] {
+  cursor: grabbing;
+  opacity: 0.45;
+}
+.tracks .effects-lane .layer-ghost {
+  z-index: 2;
+  height: var(--effect-height);
+  pointer-events: none;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+  color: var(--accent);
+  white-space: nowrap;
+  text-align: center;
+  font: 11px/17px var(--time);
+}
+.tracks .effects-lane .layer-ghost.conflict {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 22%, var(--panel));
+  color: var(--danger);
+}
