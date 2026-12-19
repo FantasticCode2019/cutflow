@@ -221,6 +221,8 @@ export function Tracks({
     start: number
     mode: 'range' | 'seek' | Trim
     x: number
+    latestX: number
+    alt: boolean
     moved?: boolean
     frame?: number
   } | null>(null)
@@ -347,10 +349,11 @@ export function Tracks({
     const seek = readOnly || !!target.closest('.ruler,.head')
     pauseEditing()
     e.currentTarget.setPointerCapture(e.pointerId)
+    const pointer = { pointer: e.pointerId, x: e.clientX, latestX: e.clientX, alt: e.altKey }
     if (!seek && trimRange && current && (edge === 'start' || edge === 'end')) {
       const start = current[edge]
       const mode = { clip: current, edge, initialTime: clock.time } satisfies Trim
-      drag.current = { pointer: e.pointerId, start, mode, x: e.clientX }
+      drag.current = { ...pointer, start, mode }
       showGuide(start, edge === 'start' ? '向右拖动裁剪片头' : '向左拖动裁剪片尾', true)
       return
     }
@@ -359,19 +362,22 @@ export function Tracks({
       select(current)
       mark()
     }
-    drag.current = { pointer: e.pointerId, start, mode: seek ? 'seek' : 'range', x: e.clientX }
+    drag.current = { ...pointer, start, mode: seek ? 'seek' : 'range' }
     clock.seek(start)
   }
   function move(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
-    const x = e.clientX
-    const alt = e.altKey
-    d.moved ||= Math.abs(x - d.x) > 3
-    if (d.frame) cancelAnimationFrame(d.frame)
+    // Keep one scheduled frame even if input arrives faster than display refresh.
+    d.latestX = e.clientX
+    d.alt = e.altKey
+    d.moved ||= Math.abs(e.clientX - d.x) > 3
+    if (d.frame !== undefined) return
     d.frame = requestAnimationFrame(() => {
       if (d !== drag.current) return
-      const time = at(x, alt)
+      d.frame = undefined
+      const x = d.latestX
+      const time = at(x, d.alt)
       if (typeof d.mode === 'object') {
         const result = edgeTrim(t, d.mode.clip, d.mode.edge, time, x - d.x)
         const el = preview.current!
@@ -385,7 +391,8 @@ export function Tracks({
       }
       if (d.mode === 'range' && d.moved)
         mark(time === d.start ? undefined : [Math.min(time, d.start), Math.max(time, d.start)])
-      clock.seek(time)
+      // Snap holds and motion along the same X must not resync every decoder.
+      if (clock.time !== time) clock.seek(time)
     })
   }
   function up(e: PointerEvent<HTMLDivElement>) {
@@ -420,7 +427,8 @@ export function Tracks({
         select()
       }
     }
-    clock.seek(time)
+    // Apply the release immediately if it overtook the pending frame.
+    if (clock.time !== time) clock.seek(time)
     finishDrag()
   }
   const opById = useMemo(() => new Map(p.operations.map((o) => [o.id, o])), [p.operations])
