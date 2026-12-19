@@ -18,6 +18,7 @@ export async function batchExport(
   id: string,
   progress: (v: number) => void,
   signal: AbortSignal,
+  background = false,
 ) {
   const jobs = batchProjects(delivery(p, id).project)
   if (!jobs.length) throw Error('请先导入视频')
@@ -38,7 +39,7 @@ export async function batchExport(
         {},
         (v) => progress((i + v) / jobs.length),
         signal,
-        delivery(doc, id).template,
+        { ...delivery(doc, id).template, background },
       )
     } catch (e) {
       signal.throwIfAborted()

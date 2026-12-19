@@ -97,7 +97,7 @@ async function execute(job: Job, signal: AbortSignal, progress: (fraction: numbe
   signal.throwIfAborted()
   if (mode === 'batch') {
     verifyDestination(job)
-    return batchExport(project, path, quality, platform, progress, signal)
+    return batchExport(project, path, quality, platform, progress, signal, true)
   }
 
   // render() protects its own output, which here is a staging file. Check the
@@ -123,7 +123,7 @@ async function execute(job: Job, signal: AbortSignal, progress: (fraction: numbe
       images,
       progress,
       signal,
-      template,
+      { ...template, background: true },
     )
     signal.throwIfAborted()
     await checkSources(project, false, signal)

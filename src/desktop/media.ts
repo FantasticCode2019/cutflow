@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { constants, setPriority } from 'node:os'
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Asset, Cue, Project, Timeline } from '../core/types'
@@ -31,6 +32,7 @@ export function binary(name: Tool): string {
 
 interface IO {
   cwd?: string
+  background?: boolean
   signal?: AbortSignal
   stdin?: Buffer
   data?: (chunk: Buffer) => void
@@ -55,6 +57,14 @@ export async function run(tool: Tool, args: string[], io: IO = {}): Promise<Buff
   if (tool === 'ffmpeg') common.push('-nostdin', '-nostats')
   return new Promise((accept, reject) => {
     const child = spawn(binary(tool), [...common, ...args], { windowsHide: true, cwd: io.cwd })
+    if (io.background && child.pid) {
+      // Give interactive playback priority over the queue on busy machines.
+      try {
+        setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL)
+      } catch {
+        // Some managed hosts disallow priority changes. Encoding can continue.
+      }
+    }
     child.stdin.on('error', () => {
       /* FFmpeg can close its input early on failure or cancellation. */
     })
@@ -685,6 +695,7 @@ export async function render(
   signal: AbortSignal,
   options: {
     lufs?: number
+    background?: boolean
     wave?: boolean
     crop?: boolean
     preview?: {
@@ -990,6 +1001,7 @@ export async function render(
       {
         signal,
         cwd: staging,
+        background: options.background,
         data: lines((line) => {
           if (!line.startsWith('out_time_us=')) return
           const fraction = Math.min(0.99, Number(line.slice(12)) / 1e6 / duration)

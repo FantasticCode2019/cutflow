@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Ban, CircleAlert, CircleCheck, Clock3, ListVideo, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import { templates } from '../core/delivery'
 import type { QueueAction, QueueItem } from '../core/exportQueue'
@@ -18,7 +19,51 @@ function percent(item: QueueItem) {
   return Math.round(100 * Math.max(0, Math.min(1, item.progress)))
 }
 
-export function QueueButton({ items, open }: { items: QueueItem[]; open: () => void }) {
+// Keep progress notifications out of the main editor and timeline render path.
+export function QueueControls({
+  visible,
+  open,
+  close,
+}: {
+  visible: boolean
+  open: () => void
+  close: () => void
+}) {
+  const api = window.cutflow
+  const [queue, setQueue] = useState<QueueItem[]>([])
+  const queueActive = queue.some((item) => item.status === 'waiting' || item.status === 'running')
+  useEffect(() => {
+    let initial = true
+    const stop = api.onQueue((items) => {
+      initial = false
+      setQueue(items)
+    })
+    void api.exportQueue().then((items) => {
+      if (initial) setQueue(items)
+    })
+    return () => {
+      initial = false
+      stop()
+    }
+  }, [])
+  useEffect(() => {
+    if (!queueActive) return
+    const confirm = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', confirm)
+    return () => window.removeEventListener('beforeunload', confirm)
+  }, [queueActive])
+  return (
+    <>
+      <QueueButton items={queue} open={open} />
+      {visible && createPortal(<QueuePanel items={queue} close={close} />, document.body)}
+    </>
+  )
+}
+
+function QueueButton({ items, open }: { items: QueueItem[]; open: () => void }) {
   const current = items.find((item) => item.status === 'running')
   const waiting = items.filter((item) => item.status === 'waiting').length
   const failed = items.filter((item) => item.status === 'failed').length
@@ -48,7 +93,7 @@ export function QueueButton({ items, open }: { items: QueueItem[]; open: () => v
   )
 }
 
-export function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void }) {
+function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void }) {
   const [pending, setPending] = useState<QueueAction>()
   const [error, setError] = useState('')
   const running = items.filter((item) => item.status === 'running')

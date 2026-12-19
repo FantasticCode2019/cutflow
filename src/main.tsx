@@ -47,8 +47,7 @@ import { Tracks, type Range } from './ui/Tracks'
 import { EffectPanel } from './ui/EffectPanel'
 import { effectDraft } from './core/effects'
 import { Edit, Delivery, Help, Proof } from './ui/Dialogs'
-import type { QueueItem } from './core/exportQueue'
-import { QueueButton, QueuePanel } from './ui/ExportQueue'
+import { QueueControls } from './ui/ExportQueue'
 import './ui/style.css'
 
 const api = window.cutflow
@@ -99,22 +98,6 @@ function App() {
   const [op, highlight] = useState<Operation>()
   const layer = !original && !candidate && isLayer(op) ? op : undefined
   const [dialog, show] = useState<'export' | 'recent' | 'help' | 'proof' | 'queue' | Operation>()
-  const [queue, setQueue] = useState<QueueItem[]>([])
-  const queueActive = queue.some((item) => item.status === 'waiting' || item.status === 'running')
-  useEffect(() => {
-    let initial = true
-    const stop = api.onQueue((items) => {
-      initial = false
-      setQueue(items)
-    })
-    void api.exportQueue().then((items) => {
-      if (initial) setQueue(items)
-    })
-    return () => {
-      initial = false
-      stop()
-    }
-  }, [])
   const [exporting, setExporting] = useState(false)
   const [running, run] = useState(false)
   const [busy, work] = useState('')
@@ -210,14 +193,14 @@ function App() {
   }, [toast])
   useEffect(() => {
     function confirm(e: BeforeUnloadEvent) {
-      if (unsaved || exporting || loading || queueActive) {
+      if (unsaved || exporting || loading) {
         e.preventDefault()
         e.returnValue = true
       }
     }
     window.addEventListener('beforeunload', confirm)
     return () => window.removeEventListener('beforeunload', confirm)
-  }, [unsaved, exporting, loading, queueActive])
+  }, [unsaved, exporting, loading])
 
   function pause() {
     epoch.current++
@@ -1074,8 +1057,9 @@ function App() {
             {backupState}
           </small>
         )}
-        <QueueButton
-          items={queue}
+        <QueueControls
+          visible={dialog === 'queue'}
+          close={close}
           open={() => {
             pause()
             clock.pause()
@@ -1303,7 +1287,6 @@ function App() {
         />
       )}
       {dialog === 'help' && <Help caps={caps} close={close} />}
-      {dialog === 'queue' && <QueuePanel items={queue} close={close} />}
       {dialog === 'proof' && (
         <Proof
           project={displayed}
