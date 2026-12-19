@@ -1,0 +1,19 @@
+{
+  "name": "傍晚的两种天气",
+  "fps": 30,
+  "ratio": "16:9",
+  "inputs": [
+    { "path": "../samples/veo_sea.mp4", "in": 0.5, "out": 5.5 },
+    { "path": "../samples/veo_rain.mp4", "in": 0, "out": 5 }
+  ],
+  "steps": [
+    { "kind": "cut", "start": 0, "end": 0.5 },
+    { "kind": "motion", "start": 0.5, "end": 5, "value": 1.08 },
+    { "kind": "speed", "start": 5, "end": 10, "value": 1.25 },
+    { "kind": "effect", "effect": "graphic", "start": 0.7, "end": 3.6, "text": "海边的傍晚", "params": { "style": "chapter" } },
+    { "kind": "caption", "clock": "output", "start": 4.9, "end": 8.1, "text": "雨声接过了海浪的节奏。" }
+  ],
+  "project": "cutflow-demo.cutflow",
+  "output": "cutflow-demo.mp4",
+  "export": { "height": 720, "codec": "h264" }
+}

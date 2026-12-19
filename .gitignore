@@ -13,3 +13,6 @@ bin/models/*
 build/icon.png
 
 .tools/
+
+/examples/cutflow-demo.cutflow
+/examples/cutflow-demo.mp4

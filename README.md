@@ -2,7 +2,7 @@
 
 面向 macOS 和 Windows 的非破坏性视频剪辑工作台。手动剪辑、中文指令和语音操作共用一条时间线。你可以随时暂停助手，修改或撤销其中一步，再继续执行。原始素材保持不变。
 
-[交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [Mac 性能实测](docs/mac-layer-playback.md) · [技能矩阵](docs/mac-skill-matrix.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
+[命令行剪辑](docs/cli.md) · [交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [Mac 性能实测](docs/mac-layer-playback.md) · [技能矩阵](docs/mac-skill-matrix.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
 
 ## 打开应用
 
@@ -14,6 +14,19 @@
 - **Windows x64**　解压整个目录后打开 `Cutflow.exe`，保留相邻文件。当前为未签名测试构建。参见 [Windows 说明](docs/Windows-使用说明.txt)。
 
 体验包内置 FFmpeg、FFprobe、whisper.cpp 和多语言 Base 模型，可离线剪辑。详见[来源与分发说明](docs/runtime.md)。
+
+## 用命令行剪辑
+
+Mac 包内有独立入口 `Cutflow.app/Contents/Resources/cutflow`。把应用放到“应用程序”后，在终端执行 `export PATH="/Applications/Cutflow.app/Contents/Resources:$PATH"` 即可使用 `cutflow --help`。CLI 与桌面端可轮流编辑同一个 .cutflow 工程，无需启动窗口。
+
+在仓库根目录安装依赖并准备好 FFmpeg 后，可运行以下示例。它会用两段样片合成含标题、变速和字幕的 8.5 秒视频，并保留工程。
+
+```sh
+npm run build:cli
+./dist/cli.cjs run examples/cli-quickstart.json --json
+```
+
+程序可用 `cutflow run - --json` 通过标准输入提交任务，或用 `cutflow schema --json` 查询命令和选项。外部服务需单独配置并显式传入 `--allow-remote`。参阅[命令行与程序调用指南](docs/cli.md)、[剪辑步骤](docs/cli-editing.md)和[示例任务](examples/cli-quickstart.json)。
 
 ## 接入模型和智能创作
 
@@ -251,7 +264,9 @@ npm start
 | `npm run dev` | 启动 Electron 与 Vite，界面支持热更新，主进程或 preload 修改后需重启 |
 | `npm run check` / `npm test` | 严格类型检查与自动化测试。媒体测试需要 FFmpeg 和 FFprobe |
 | `npm run test:asr` | 安装离线识别资源后，使用真实本地模型校验口播样例的分段、时间码和字幕映射，禁用网络请求 |
-| `npm run build` | 构建界面、主进程、preload 和应用图标 |
+| `npm run build` | 构建界面、主进程、preload、CLI 和应用图标 |
+| `npm run build:cli` / `npm run test:cli` | 单独构建命令行并验证工程、剪辑、导出与异常处理，可设置 CUTFLOW_CLI 指向包内入口 |
+| `npm run test:cli-interop` | 检查 CLI 与桌面端交替读写、撤销、重做和保存 |
 | `npm run smoke` | 构建后运行桌面集成测试，验证真实解码、剪辑和导出。可设置 `CUTFLOW_APP` 指向打包后的可执行文件 |
 | `npm run test:workflow` | 构建后运行逐字稿、语音和导出桌面流程，需先准备离线识别资源 |
 | `npm run test:voice` | 用模拟麦克风检查录音中的本地草稿、取消、失焦和原始输入恢复。可指定 `CUTFLOW_COMMAND_FIXTURE` 为说「请帮我删除开头两秒」的中文 WebM 样片，验证完整指令只执行一次 |

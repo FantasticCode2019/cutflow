@@ -7,6 +7,7 @@
 | 要改的行为 | 首选入口 | 验证重点 |
 | --- | --- | --- |
 | 工程、指令、撤销、时间映射 | [core/document](../src/core/document.ts)、[core/history](../src/core/history.ts)、[core/timeline](../src/core/timeline.ts) | 旧工程读回、原片与成片时间互转、修改后可撤销 |
+| 命令行与自动化 | [CLI 入口](../src/cli/main.ts)、[命令分发](../src/cli/commands.ts)、[任务文件](../src/cli/run.ts) | JSON 协议、版本冲突、退出码、桌面端互通和无窗口渲染 |
 | UI 交互与人工接管 | [编辑器](../src/main.tsx)、[ui](../src/ui) | 暂停后拒绝迟到结果，切换工程隔离历史 |
 | 草稿自动保存 | [useDraftBackup](../src/ui/useDraftBackup.ts)、[ProjectStore](../src/desktop/projectStore.ts) | 空闲 1.2 秒、连续编辑最长等待 5 秒触发写入，切换时清理计时器，恢复时保留草稿标识 |
 | 进程通信与窗口 | [Bridge](../src/core/bridge.ts)、[ipc](../src/desktop/ipc)、[主进程入口](../src/desktop/main.ts) | 接口清单、参数与响应、窗口来源、重复或遗漏注册 |
@@ -29,6 +30,9 @@ flowchart TD
   Preload -->|IPC| Router["ipc/router · 来源、校验与路由"]
   Main["desktop/main · 窗口与退出"] --> Router
   Router --> Handlers["应用 / 素材 / 工程 / 助手 / 交付"]
+  CLI["CLI · 参数、标准输入与文件"] --> Core
+  CLI --> Render
+  CLI --> AI
   Handlers --> Core
   Handlers --> AI["剪辑模型、语音与经确认的 API / MCP 调用"]
   Handlers --> Jobs["DesktopJobs · 取消与进度"]
@@ -48,6 +52,8 @@ flowchart TD
 ```
 
 `core` 不加载 UI、React、Electron 或 Node 系统模块。编辑器与主进程共享剪辑规则。原有 [media.ts](../src/desktop/media.ts) 仍导出媒体工具，内部实现直接依赖所需模块。
+
+[CLI](cli.md) 直接调用核心规则和桌面端的文件、媒体与服务模块，独立管理配置和信号。无窗口渲染用原生 Canvas 调用与预览共享的字幕、图形绘制函数。架构测试限制 CLI 对 UI 的依赖。工程写回时，[文件模块](../src/cli/io.ts) 使用 .cli.lock 协调多个 CLI 写入者，替换前复查原文件。桌面端不持有这把锁，交接前应保存并关闭旧窗口。
 
 ## A01 · 增加通信接口
 
