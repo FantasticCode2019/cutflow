@@ -172,7 +172,10 @@ test('cancel and restore form one atomic change without reviving previously disa
   assert.throws(() => change('恢复上一条', { ...off, kind: 'music', assetId: 'missing' }), /背景音乐/)
   const detached: Operation = { ...music, detached: true, status: 'applied', autoPlan: undefined }
   const slow: Operation = { ...off, kind: 'speed', value: 0.5 }
-  assert.throws(() => followUp('恢复上一条', project(detached, slow), [slow.id]), /分离/)
+  const restored = followUp('恢复上一条', project(detached, slow), [slow.id])!
+  assert.equal(compile(project(...restored.operations)).music[0].speed, 0.5)
+  const duplicate = { ...detached, id: 'duplicate', status: 'disabled' as const }
+  assert.throws(() => followUp('恢复上一条', project(detached, duplicate), [duplicate.id]), /多条分离/)
 })
 
 test('rejects stale, ambiguous, unsupported and compound references before any partial change', () => {

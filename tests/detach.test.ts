@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import test from 'node:test'
-import { checkDetach, detachAudio } from '../src/core/detach'
+import { checkDetach, detachAudio, recordingGain, recordingsByClip } from '../src/core/detach'
 import { blank, checkProject, serialize } from '../src/core/document'
 import { toRecipe } from '../src/core/interchange'
 import { insertClip, moveClip } from '../src/core/rearrange'
@@ -37,11 +37,12 @@ test('detach checks the active selection, audio and overlap before muting', () =
   assert.throws(() => checkDetach(project, t, { ...clip, volume: 0 }), /静音/)
   assert.throws(() => checkDetach({ ...project, assets: [{ ...video, hasAudio: false }] }, t, clip), /原声/)
   assert.throws(() => detachAudio(project, t, clip, { ...audio, duration: 3 }), /时长/)
-  const fast = checkProject({
+  const fastProject: Project = {
     ...project,
     operations: [{ id: 's', kind: 'speed', value: 2, start: 0, end: 4, status: 'applied' }],
-  })
-  assert.throws(() => detachAudio(project, fast, fast.clips[0], audio), /倍速/)
+  }
+  const fast = checkProject(fastProject)
+  assert.equal(detachAudio(fastProject, fast, fast.clips[0], audio)[1].end, 4)
   const crossed: Project = {
     ...project,
     sequence: ['a', 'a', 'a'],
@@ -58,8 +59,18 @@ test('detach checks the active selection, audio and overlap before muting', () =
     ],
   }
   const mix = checkProject(crossed)
-  for (const shot of mix.clips.slice(0, 2)) assert.throws(() => checkDetach(crossed, mix, shot), /转场/)
-  assert.equal(checkDetach(crossed, mix, mix.clips[2]), video)
+  for (const shot of mix.clips) assert.equal(checkDetach(crossed, mix, shot), video)
+  for (const i of [0, 1]) {
+    const once = {
+      ...crossed,
+      assets: [video, audio],
+      operations: [...crossed.operations, ...detachAudio(crossed, mix, mix.clips[i], audio)],
+    }
+    const t = checkProject(once)
+    assert.throws(() => checkDetach(once, t, t.clips[i]), /已分离/)
+    const both = detachAudio(once, t, t.clips[1 - i], audio)
+    assert.equal(checkProject({ ...once, operations: [...once.operations, ...both] }).music.length, 2)
+  }
   assert.deepEqual(project, original)
 })
 
@@ -135,29 +146,87 @@ test('visual changes keep audio continuous and a short recording never loops aft
   assert.deepEqual(segments(insertClip(p, video.id, { time: 1.5 }).project), [[0, 1, 3]])
 })
 
-test('reject retiming or crossfading only when the overlapping recording is active', () => {
-  for (const value of [0.5, 2]) {
+test('tempo changes scale recording playback but keep every source offset, including a partial trim', () => {
+  for (const value of [0.25, 0.5, 1.5, 2, 4]) {
     const speed: Operation = { ...cut, id: 'speed', kind: 'speed', value }
-    assert.throws(() => checkProject(separated(speed)), /分离音频与变速/)
+    const t = checkProject(separated(speed))
+    assert.deepEqual(
+      t.music.map((m) => [m.mediaOffset, m.sourceStart, m.speed, m.start]),
+      [
+        [0, 0, 1, 0],
+        [1, 1, value, 1],
+        [2, 2, 1, 1 + 1 / value],
+      ],
+    )
+    const trimmed = separated(speed)
+    trimmed.operations[1].start = 1.25
+    trimmed.operations[1].end = 1.75
+    trimmed.operations[1].mediaOffset = 3.75
+    const [m] = checkProject(trimmed).music
+    assert.ok(Math.abs(m.start - (1 + 0.25 / value)) < 1e-8)
+    assert.ok(Math.abs(m.end - (1 + 0.5 / value)) < 1e-8)
     assert.deepEqual(segments(separated(cut, speed)), [
       [0, 1, 0],
       [1, 3, 2],
     ])
   }
+})
+
+const transition: Operation = {
+  ...cut,
+  id: 'x',
+  kind: 'effect',
+  effect: 'transition',
+  params: { style: 'fade', duration: 0.5 },
+  start: 0,
+  end: 4,
+}
+
+test('split recordings crossfade once, keep independent gains and follow reordered mixed speeds', () => {
   const p = separated(
     { ...cut, id: 'split', kind: 'split', start: 2 },
-    {
-      ...cut,
-      kind: 'effect',
-      effect: 'transition',
-      params: { style: 'fade', duration: 0.5 },
-      start: 0,
-      end: 4,
-    },
+    { ...cut, id: 'fast', kind: 'speed', start: 0, value: 2 },
+    { ...cut, id: 'slow', kind: 'speed', start: 2, end: 4, value: 0.5 },
+    transition,
   )
-  assert.throws(() => checkProject(p), /分离音频与交叠转场/)
-  for (const op of p.operations.slice(0, 2)) op.status = 'disabled'
-  assert.equal(checkProject(p).transitions?.length, 1)
+  p.operations[1].value = 0.6
+  const t = checkProject(p)
+  const [a, b] = t.music
+  assert.equal(a.id, b.id)
+  assert.deepEqual(segments(p), [
+    [0, 1, 0],
+    [0.5, 4.5, 2],
+  ])
+  assert.equal(recordingGain(t, a, 0.25), 0.6)
+  assert.equal(recordingGain(t, a, 0.75), 0.3)
+  assert.equal(recordingGain(t, b, 0.75), 0.3)
+  assert.equal(recordingGain(t, a, 1), 0)
+  assert.equal(recordingGain(t, b, 1), 0.6)
+  const moved = moveClip(p, 1, 0)!.project
+  assert.deepEqual(segments(moved), [
+    [0, 4, 2],
+    [3.5, 4.5, 0],
+  ])
+  assert.deepEqual(
+    checkProject(moved).music.map((m) => m.speed),
+    [0.5, 2],
+  )
+  p.operations.push({ ...p.operations[1], id: 'duplicate', start: 1.75, end: 2.25 })
+  assert.throws(() => checkProject(p), /多条分离音轨/)
+})
+
+test('an incoming shot may start before the outgoing shot’s final speed change', () => {
+  const t = checkProject(
+    separated(cut, { ...cut, id: 'tail', kind: 'speed', value: 2, start: 0.75, end: 1 }, transition),
+  )
+  const sections = recordingsByClip(t)
+  assert.ok(t.music[1].start > t.music[2].start)
+  assert.deepEqual(
+    [...sections.values()].map((parts) => parts.map((part) => part.mediaOffset)),
+    [[0], [0.75], [2]],
+  )
+  assert.ok(recordingGain(t, t.music[1], 0.8) < 0.3)
+  assert.ok(recordingGain(t, t.music[2], 0.8) > 0.7)
 })
 
 test('restoring source volume or re-enabling an old batch cannot duplicate a recording', () => {
@@ -229,7 +298,17 @@ test('FLAC preserves delayed PCM, fills the short tail and realigns a repeated, 
     [1, 0],
   )
   assert.deepEqual(result.music, [
-    { id: ops[1].id, detached: true, assetId: detached.id, start: 1, end: 4, volume: 0.6, mediaOffset: 0.25 },
+    {
+      id: ops[1].id,
+      detached: true,
+      assetId: detached.id,
+      start: 1,
+      end: 4,
+      volume: 0.6,
+      mediaOffset: 0.25,
+      sourceStart: 1,
+      speed: 1,
+    },
   ])
   const dest = join(dir, 'result.mp4')
   await render(changed, result, dest, { width: 160, height: 90 }, {}, () => {}, signal)

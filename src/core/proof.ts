@@ -125,7 +125,15 @@ function slice(t: Timeline, first: number, after: number): Timeline {
       .map((c) => ({ ...local(c), emphasis: c.emphasis && c.start >= from - 1e-9 })),
     // Bitmap keys refer to the original project clock even after rebasing.
     graphicWindows: graphicCues(t).filter(overlaps).map(local),
-    music: t.music.filter(overlaps).map(layer),
+    music: t.music.filter(overlaps).map((m) => {
+      if (!m.detached) return layer(m)
+      const lead = Math.max(0, from - m.start) * (m.speed ?? 1)
+      return {
+        ...local(m),
+        sourceStart: m.sourceStart === undefined ? undefined : m.sourceStart + lead,
+        mediaOffset: (m.mediaOffset ?? 0) + lead,
+      }
+    }),
     overlays: t.overlays?.filter(overlaps).map(layer),
     effects: t.effects?.filter(overlaps).map(local),
   }
