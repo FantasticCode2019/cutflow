@@ -85,7 +85,14 @@ export async function encodeComposition(
           ? appleVideoArgs(encoding, clock)
           : videoArgs(encoding, clock, preview)),
         ...(intermediate ? ['-c:a', 'alac'] : ['-c:a', 'aac', '-b:a', '192k']),
-        ...(window ? ['-movie_timescale', String(HZ), '-video_track_timescale', String(HZ)] : []),
+        ...(window
+          ? [
+              '-movie_timescale',
+              String(HZ),
+              '-video_track_timescale',
+              preview ? String(HZ) : clock.rate.split('/')[0],
+            ]
+          : []),
         '-movflags',
         '+faststart',
         ...(window ? [] : ['-t', seconds(duration)]),

@@ -1,6 +1,6 @@
 import type { Asset, Timeline } from '../../core/types'
 import type { Output } from './output'
-import { HZ, stereo } from './format'
+import { stereo } from './format'
 import { input } from './runtime'
 
 export function checkRange(value: number, min: number, max: number) {
@@ -40,10 +40,9 @@ export type RenderGraph = ReturnType<typeof createRenderGraph>
 export function applyWindow({ graph, output }: RenderGraph, picture: string, sound: string) {
   const { window, clock } = output
   if (!window) return { picture, sound }
-  const { fps: FPS, timeBase } = clock
+  const { timeBase } = clock
   const { fromFrame, toFrame } = window
-  const first = fromFrame * (HZ / FPS)
-  const after = toFrame * (HZ / FPS)
+  const { first, after } = output.audioWindow!
   graph.push(
     `${picture}trim=start_frame=${fromFrame}:end_frame=${toFrame},settb=${timeBase},setpts=N[windowVideo]`,
     `${sound}${stereo},apad=whole_len=${after},atrim=start_sample=${first}:end_sample=${after},asetpts=N/SR/TB[windowAudio]`,

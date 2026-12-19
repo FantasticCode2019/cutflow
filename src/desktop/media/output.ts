@@ -1,8 +1,10 @@
 import { frameClock, validateEncoding, type Encoding } from '../../core/encoding'
 import type { Timeline } from '../../core/types'
-import { ratio, type Stream } from './format'
+import { exportWindow } from '../../core/exportRange'
+import { HZ, ratio, type Stream } from './format'
 
 export type RenderOptions = {
+  selection?: [number, number]
   encoding?: Encoding
   lufs?: number
   background?: boolean
@@ -36,8 +38,11 @@ export function resolveOutput(
   const intermediate = options.preview?.intermediate
   const totalFrames = clock.frame(timeline.duration)
   if (!totalFrames) throw Error('视频时长不足一帧，请延长片段或提高导出帧率')
+  if (options.preview && options.selection !== undefined) throw Error('选区导出不能使用预览设置')
   const window =
-    options.preview?.window ?? (intermediate ? { fromFrame: 0, toFrame: totalFrames } : undefined)
+    options.selection !== undefined
+      ? exportWindow(timeline.duration, encoding.fps, options.selection)
+      : (options.preview?.window ?? (intermediate ? { fromFrame: 0, toFrame: totalFrames } : undefined))
   if (
     window &&
     (!Number.isSafeInteger(window.fromFrame) ||
@@ -49,7 +54,12 @@ export function resolveOutput(
     throw Error('预览帧范围无效')
   const duration = window ? (window.toFrame - window.fromFrame) / clock.fps : timeline.duration
 
+  const audioWindow = window && {
+    first: Math.round((window.fromFrame * HZ) / clock.fps),
+    after: Math.round((window.toFrame * HZ) / clock.fps),
+  }
   return {
+    audioWindow,
     width,
     height,
     encoding,
@@ -68,6 +78,9 @@ export class InvalidMovie extends Error {}
 
 export function verifyTracks(streams: Stream[], output: Output) {
   const { width, height, encoding, clock, expectedFrames, window, duration, intermediate } = output
+  const expectedAudio = output.audioWindow
+    ? (output.audioWindow.after - output.audioWindow.first) / HZ
+    : duration
   const videoStream = streams.find((s) => s.codec_type === 'video')
   const audioStream = streams.find((s) => s.codec_type === 'audio')
   if (
@@ -79,7 +92,7 @@ export function verifyTracks(streams: Stream[], output: Output) {
     Math.abs(ratio(videoStream.avg_frame_rate) - clock.fps) > 1e-6 ||
     Number(videoStream.nb_frames) !== expectedFrames ||
     audioStream.codec_name !== (intermediate ? 'alac' : 'aac') ||
-    !(Math.abs(Number(audioStream.duration) - duration) <= (window ? 1e-6 : 0.1))
+    !(Math.abs(Number(audioStream.duration) - expectedAudio) <= (window ? 1e-6 : 0.1))
   )
     throw new InvalidMovie('导出文件校验失败，请检查编码、帧数与音视频轨道')
 }
