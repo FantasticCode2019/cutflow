@@ -24,7 +24,12 @@ export interface Bridge {
     flatten?: boolean,
   ): Promise<string | null>
   align(main: string, other: string): Promise<number>
-  proof(project: Project, frames: Record<string, string>): Promise<string>
+  proof(
+    project: Project,
+    frames: Record<string, string>,
+    platform?: string,
+    quality?: Quality,
+  ): Promise<string>
   packageProject(project: Project): Promise<string | null>
   saveRecipe(project: Project): Promise<string | null>
   batch(project: Project, quality: Quality, platform: string): Promise<string | null>
