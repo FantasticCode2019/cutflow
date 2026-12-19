@@ -8,6 +8,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { RotateCw } from 'lucide-react'
+import { editFps } from '../core/editClock'
 import { layerPose, layerSize, layerTracks, layerValues } from '../core/layers'
 import { layerSources } from '../core/layerPlayback'
 import { PreviewFrames } from './previewFrames'
@@ -178,6 +179,7 @@ function SharedPicture({
 function Track({
   shots,
   output,
+  rate,
   clock,
   playing,
   frame,
@@ -185,7 +187,7 @@ function Track({
   pickLayer,
   transformLayer,
   error,
-}: Options & { shots: Shot[]; output: PreviewFrames }) {
+}: Options & { shots: Shot[]; output: PreviewFrames; rate: number }) {
   const [shot, show] = useState<Shot>()
   const [independent, setIndependent] = useState(false)
   const fallback = useCallback(() => setIndependent(true), [])
@@ -324,7 +326,7 @@ function Track({
 
   function pose(time: number, patch: Patch) {
     try {
-      return layerPose(shot!.layer, time, patch)
+      return layerPose(shot!.layer, time, patch, rate)
     } catch (e) {
       finish()
       error((e as Error).message)
@@ -472,6 +474,8 @@ export function LayerCanvas({
     return { tracks: groups, feeds }
   }, [timeline, mainFrames, assets])
   return tracks.map((shots, i) =>
-    shots.length ? <Track key={i} shots={shots} output={feeds[i + 1]} {...options} /> : null,
+    shots.length ? (
+      <Track key={i} shots={shots} output={feeds[i + 1]} rate={editFps(timeline.fps)} {...options} />
+    ) : null,
   )
 }

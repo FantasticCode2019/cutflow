@@ -538,3 +538,42 @@ test(
     assert.equal((await stat(log)).size, 3)
   },
 )
+
+test('remote ASR maps both top-level words and segment-level words, rejects misaligned or incomplete words', async (t) => {
+  const { asset, project } = await fixture(t, 4)
+  project.sequence.push(asset.id)
+  process.env.CUTFLOW_ASR_URL = service
+  t.mock.method(globalThis, 'fetch', (_: URL, init: RequestInit) => {
+    assert.deepEqual((init.body as FormData).getAll('timestamp_granularities[]'), ['segment', 'word'])
+    return Response.json({
+      words: [
+        { word: 'Here', start: 0.2, end: 0.5 },
+        { word: 'now', start: 0.7, end: 1 },
+      ],
+      segments: [
+        { text: 'Here now.', start: 0, end: 1.1 },
+        {
+          text: '测试',
+          start: 1.5,
+          end: 2.5,
+          words: [
+            { word: '测', start: 1.5, end: 2 },
+            { word: '试', start: 2, end: 2.5 },
+          ],
+        },
+        { text: 'not a match', start: 3, end: 4, words: [{ word: 'not', start: 3, end: 3.5 }] },
+      ],
+    })
+  })
+  const result = await transcribeTimeline(project, 'auto', signal(), quiet)
+  assert.deepEqual(result[0].words, [
+    { text: 'Here', start: 0.2, end: 0.5 },
+    { text: 'now', start: 0.7, end: 1 },
+  ])
+  assert.deepEqual(result[1].words, [
+    { text: '测', start: 0, end: 0.5 },
+    { text: '试', start: 0.5, end: 1 },
+  ])
+  assert.equal(result[2].words, undefined)
+  assert.deepEqual(result[4].words, result[1].words)
+})

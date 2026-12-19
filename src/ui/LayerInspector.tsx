@@ -22,6 +22,7 @@ import {
   setLayerEasing,
   setLayerKey,
 } from '../core/layers'
+import { editFps } from '../core/editClock'
 import type { Asset, LayerEasing, Timeline, VideoLayer } from '../core/types'
 import { listenLayerDraft, previewLayer } from './LayerCanvas'
 import { Icon, stamp, type Transport } from './common'
@@ -152,7 +153,8 @@ export function LayerInspector({
   const time = offset + Math.max(0, Math.min(length, now - start))
   const pose = layerValues(draft ?? layer, time)
   const keys = (layer.keys ?? []).filter((k) => k.time >= offset - 1e-8 && k.time < offset + length - 1e-8)
-  const current = inside ? keyAt(layer, time) : undefined
+  const rate = editFps(t.fps)
+  const current = inside ? keyAt(layer, time, rate) : undefined
   const animated = !!layer.keys?.length
   const locked = animated && (!inside || hidden)
   const cursor = current?.time ?? (inside ? time : now < start ? -Infinity : Infinity)
@@ -172,7 +174,7 @@ export function LayerInspector({
   }
   function preview(prop: Property, n?: number) {
     try {
-      previewLayer(clock, op.id, n === undefined ? undefined : layerPose(layer, time, { [prop]: n }))
+      previewLayer(clock, op.id, n === undefined ? undefined : layerPose(layer, time, { [prop]: n }, rate))
     } catch {
       // No partial pose when the key limit is reached. Commit reports the
       // validation error once, not on every drag or keystroke.
@@ -186,7 +188,7 @@ export function LayerInspector({
     previewLayer(clock, op.id)
     const opacity = gesture.value
     if (commit && !gesture.cancelled && opacity !== undefined && opacity !== gesture.initial)
-      update(() => layerPose(layer, time, { opacity }))
+      update(() => layerPose(layer, time, { opacity }, rate))
   }
   function field(name: string, prop: Property) {
     return (
@@ -198,7 +200,7 @@ export function LayerInspector({
         pause={clock.pause}
         unit={prop === 'rotation' ? '°' : '%'}
         preview={(n) => preview(prop, n)}
-        set={(n) => update(() => layerPose(layer, time, { [prop]: n }))}
+        set={(n) => update(() => layerPose(layer, time, { [prop]: n }, rate))}
       />
     )
   }
@@ -269,7 +271,7 @@ export function LayerInspector({
           <strong>位置与变换</strong>
           <button
             className="layer-center"
-            onClick={() => update(() => layerPose(layer, time, { x: 50, y: 50 }))}
+            onClick={() => update(() => layerPose(layer, time, { x: 50, y: 50 }, rate))}
             disabled={locked}
           >
             画面居中
@@ -308,7 +310,7 @@ export function LayerInspector({
             }}
             onChange={(e) => {
               const opacity = e.currentTarget.valueAsNumber
-              if (!slider.current) return update(() => layerPose(layer, time, { opacity }))
+              if (!slider.current) return update(() => layerPose(layer, time, { opacity }, rate))
               if (slider.current.cancelled) return
               slider.current.value = opacity
               preview('opacity', opacity)
@@ -346,7 +348,9 @@ export function LayerInspector({
             title={current ? '移除关键帧' : '添加关键帧'}
             disabled={!inside || hidden}
             className={current ? 'key-on' : ''}
-            onClick={() => update(() => (current ? removeLayerKey(layer, time) : setLayerKey(layer, time)))}
+            onClick={() =>
+              update(() => (current ? removeLayerKey(layer, time, rate) : setLayerKey(layer, time, {}, rate)))
+            }
           >
             <Diamond />
           </Icon>
@@ -365,7 +369,7 @@ export function LayerInspector({
             disabled={!length}
             value={length ? (time - offset) / length : 0}
             onChange={(e) =>
-              seek(start + Math.min(Math.max(0, length - 1 / 30), Number(e.target.value) * length))
+              seek(start + Math.min(Math.max(0, length - 1 / rate), Number(e.target.value) * length))
             }
           />
           {keys.map((k) => (
@@ -391,7 +395,7 @@ export function LayerInspector({
               aria-pressed={!!current && (current.easing ?? 'linear') === easing}
               onClick={() => {
                 if (current && (current.easing ?? 'linear') !== easing)
-                  update(() => setLayerEasing(layer, time, easing))
+                  update(() => setLayerEasing(layer, time, easing, rate))
               }}
             >
               <svg aria-hidden="true" viewBox="0 0 28 16">
@@ -416,7 +420,7 @@ export function LayerInspector({
           <strong>时间</strong>
           <button
             className="layer-split"
-            disabled={hidden || now - start < 1 / 30 - 1e-7 || end - now < 1 / 30 - 1e-7}
+            disabled={hidden || now - start < 1 / rate - 1e-7 || end - now < 1 / rate - 1e-7}
             onClick={split}
           >
             <Scissors />

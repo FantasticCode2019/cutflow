@@ -15,6 +15,7 @@ export function registerAssistant({ router, jobs, win, registry, analysisDir }: 
   const { handle } = router
   const { run: job } = jobs
   handle('previewSpeech', (data: Uint8Array) => job('voice-preview', (s) => previewSpeech(data, s)))
+  handle('dictate', (data) => job('dictation', (s) => transcribe(data, s)))
   handle('transcribe', (data: Uint8Array) => {
     jobs.cancel('voice-preview')
     return job('assistant', (s) => transcribe(data, s))
@@ -76,7 +77,7 @@ export function registerAssistant({ router, jobs, win, registry, analysisDir }: 
       )
     }),
   )
-  handle('identifySpeakers', (p: Project, mode?: 'stereo' | 'mixed') =>
+  handle('identifySpeakers', (p: Project, mode?: 'stereo' | 'mixed' | 'cross') =>
     job('assistant', (signal) => {
       registry.hydrate(p)
       return identifySpeakers(p, signal, mode)

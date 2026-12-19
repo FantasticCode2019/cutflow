@@ -99,6 +99,7 @@ try {
   await click('暂停')
   assert.equal(await page.locator('.pending').count(), 2)
   await click('继续')
+  await click('确认并继续')
   await page.waitForFunction(() => document.querySelectorAll('.task.applied').length === 7)
   await page.locator('.cut-point').last().click()
   await click('恢复这段')

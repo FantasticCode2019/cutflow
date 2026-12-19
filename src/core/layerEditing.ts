@@ -1,9 +1,10 @@
+import { editFps } from './editClock'
 import { layerTracks } from './layers'
 import { outputSpan, toSource } from './timeline'
 import type { Asset, Operation, Timeline, VideoLayer } from './types'
 
 const epsilon = 1e-7
-const frame = 1 / 30
+
 export type LayerOp = Operation & { kind: 'overlay'; layer: VideoLayer; assetId: string }
 export const isLayer = (op?: Operation): op is LayerOp => !!op?.layer && op.kind === 'overlay' && !!op.assetId
 
@@ -24,7 +25,7 @@ function anchors(t: Timeline, start: number, length: number) {
     start + length > t.duration + epsilon
   )
     throw Error('叠加画面超出成片范围，请调整开始时间或时长')
-  if (length < frame - epsilon) throw Error('请至少保留一帧叠加画面')
+  if (length < 1 / editFps(t.fps) - epsilon) throw Error('请至少保留一帧叠加画面')
   const a = toSource(t, start)
   const b = toSource(t, start + length, 'left')
   const span = outputSpan(t, a, b)
@@ -70,6 +71,7 @@ export function newLayer(t: Timeline, asset: Asset, start: number, until?: numbe
 
 export function splitLayer(t: Timeline, op: LayerOp, asset: Asset, time: number): [LayerOp, LayerOp] {
   const { start, end, offset } = layerSpan(t, op, asset)
+  const frame = 1 / editFps(t.fps)
   if (time - start < frame - epsilon || end - time < frame - epsilon)
     throw Error('请将播放头放在叠加画面内，两边至少各留一帧')
   const left = placeLayer(t, op, asset, start, time - start, offset)

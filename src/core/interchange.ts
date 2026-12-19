@@ -8,6 +8,8 @@ import { graphicStyles, subtitleStyles, countdownFrom } from './graphics'
 import { transitionStyles } from './transitions'
 import { parseSrt, serializeSrt } from './transcript'
 import { frameSize } from './frameSize'
+import { editFps } from './editClock'
+import { isFrameRate } from './encoding'
 
 type Row = Record<string, unknown>
 const eps = 1e-7
@@ -82,11 +84,15 @@ export function recipeCaptionPath(doc: unknown): string | undefined {
   return read(doc).srt
 }
 
-function aspect(root: Row): Project['ratio'] {
+function projectFrame(root: Row): Pick<Project, 'ratio' | 'fps'> {
   const fields = 'aspect width height fps fit'
   const frame = { ...row(root.frame ?? {}, 'frame', fields), ...row(root.fit ?? {}, 'fit', fields) }
   if (frame.fit != null && frame.fit !== 'pad') throw Error('frame.fit 只支持 pad 留边模式')
-  if (frame.fps != null) number(frame.fps, 'frame.fps', 30, 30)
+  const fps = number(frame.fps ?? 30, 'frame.fps', 23.976, 60)
+  if (!isFrameRate(fps)) throw Error('frame.fps 需要 24 至 60 的整数或 23.976、29.97、59.94')
+  return { ratio: aspect(frame), ...(fps === 30 ? {} : { fps }) }
+}
+function aspect(frame: Row): Project['ratio'] {
   const w = frame.width != null ? number(frame.width, 'frame.width', 2, 16384) : undefined
   const h = frame.height != null ? number(frame.height, 'frame.height', 2, 16384) : undefined
   if (!Number.isInteger(w ?? 2) || !Number.isInteger(h ?? 2)) throw Error('frame 尺寸需要整数')
@@ -163,7 +169,8 @@ export function fromRecipe(doc: unknown, assets: Asset[], name: string, srt?: st
       throw Error('工程素材编号冲突')
     library.set(a.id, a)
   }
-  const p: Project = { ...blank(), name, ratio: aspect(root), assets: [...library.values()] }
+  const p: Project = { ...blank(), name, ...projectFrame(root), assets: [...library.values()] }
+  const rate = editFps(p.fps)
   function add(fields: Pick<Operation, 'kind' | 'start' | 'end'> & Partial<Operation>) {
     p.operations.push({ ...fields, status: 'applied', id: crypto.randomUUID() })
   }
@@ -195,9 +202,9 @@ export function fromRecipe(doc: unknown, assets: Asset[], name: string, srt?: st
   if (style !== 'none') {
     if (!Object.hasOwn(transitionStyles, style)) throw Error('未知转场 transition.type ' + style)
     // Python's round() in join.py resolves half-frame ties to an even frame.
-    const frames = number(tr.duration ?? 0.5, 'transition.duration', 0.05, 3) * 30
+    const frames = number(tr.duration ?? 0.5, 'transition.duration', 0.05, 3) * rate
     overlap = frames % 2 === 0.5 ? Math.floor(frames) : Math.round(frames)
-    const duration = Math.max(0.07, overlap / 30)
+    const duration = Math.min(3, Math.max(0.07, overlap / rate))
     if (clips.length > 1) add({ kind: 'effect', effect: 'transition', params: { style, duration }, ...full })
   }
   if (audio.gain != null)
@@ -254,8 +261,8 @@ export function fromRecipe(doc: unknown, assets: Asset[], name: string, srt?: st
   if (!Array.isArray(graphics)) throw Error('graphics 应为数组')
   graphics.forEach((item, i) => {
     const { g, params, value, path } = graphicParams(item, i)
-    const start = seconds(g.start ?? 0, path + '.start')
-    let end = seconds(g.end ?? t.duration, path + '.end')
+    const start = seconds(g.start ?? 0, path + '.start', rate)
+    let end = seconds(g.end ?? t.duration, path + '.end', rate)
     if (params.style === 'hook')
       end = Math.min(end, start + number(g.duration ?? 3, path + '.duration', eps, Number.MAX_SAFE_INTEGER))
     add({ kind: 'effect', effect: 'graphic', params, text: value, ...anchors(t, start, end, path) })
@@ -268,8 +275,8 @@ export function fromRecipe(doc: unknown, assets: Asset[], name: string, srt?: st
     if (item.position !== 'bottom') throw Error(label + ' 仅支持 bottom 文字字幕')
     const range = anchors(
       t,
-      seconds(item.start ?? 0, label + '.start'),
-      seconds(item.end ?? t.duration, label + '.end'),
+      seconds(item.start ?? 0, label + '.start', rate),
+      seconds(item.end ?? t.duration, label + '.end', rate),
       label,
     )
     add({ kind: 'caption', text: text(item.text, label + '.text'), ...range })
@@ -279,14 +286,15 @@ export function fromRecipe(doc: unknown, assets: Asset[], name: string, srt?: st
 }
 
 function checkTransitions(t: Timeline, frames: number) {
+  const rate = editFps(t.fps)
   const tx = t.transitions ?? []
   // join.py needs more than twice the transition length on every shot.
-  if (t.clips.some((c) => Math.round((c.end - c.start) * 30) <= frames * 2))
+  if (t.clips.some((c) => Math.round((c.end - c.start) * rate) <= frames * 2))
     throw Error('外部转场要求每个镜头时长超过转场时长的两倍')
   if (
     tx.length !== t.clips.length - 1 ||
     tx.some(
-      (tr, i) => tr.index !== i + 1 || tr.style !== tx[0].style || Math.round(tr.duration * 30) !== frames,
+      (tr, i) => tr.index !== i + 1 || tr.style !== tx[0].style || Math.round(tr.duration * rate) !== frames,
     )
   ) {
     throw Error('外部工程只支持在所有片段间使用相同样式和时长的转场')
@@ -403,14 +411,14 @@ function buildRecipe(project: Project, t: Timeline, srtFile?: string) {
   const tr = t.transitions?.[0]
   let transition: Row = { type: 'none' }
   if (tr) {
-    const frames = Math.round(tr.duration * 30)
+    const frames = Math.round(tr.duration * editFps(t.fps))
     inspect(
       () => checkTransitions(t, frames),
       t.transitions!.map((step) => step.id),
     )
-    transition = { type: tr.style, duration: Math.max(0.07, tr.duration) }
+    transition = { type: tr.style, duration: Math.min(3, Math.max(0.07, tr.duration)) }
   }
-  const frame: Row = { fps: 30 }
+  const frame: Row = { fps: project.fps ?? 30 }
   if (project.ratio !== 'original')
     Object.assign(frame, frameSize(project, 1080), { aspect: project.ratio, fit: 'pad' })
   else {

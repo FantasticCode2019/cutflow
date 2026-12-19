@@ -1,6 +1,20 @@
 import type { Operation, Project, Timeline } from './types'
 
 export type TrackId = 'video' | 'sound' | 'caption' | 'effect' | 'music' | 'recording' | `layer-${number}`
+export function validateTrackLocks(locks: unknown) {
+  if (locks === undefined) return
+  if (
+    !Array.isArray(locks) ||
+    locks.length > 10 ||
+    new Set(locks).size !== locks.length ||
+    Array.from(locks).some(
+      (id) =>
+        typeof id !== 'string' || !/^(video|sound|caption|effect|music|recording|layer-[1-4])$/.test(id),
+    )
+  ) {
+    throw Error('无效的锁定轨道')
+  }
+}
 export const layerTrack = (n: number): TrackId => `layer-${n}`
 export const trackLabel = (id: TrackId) =>
   id.startsWith('layer-')

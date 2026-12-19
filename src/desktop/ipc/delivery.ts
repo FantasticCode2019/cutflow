@@ -7,8 +7,9 @@ import type { ProofStats } from '../../core/proof'
 import type { QueueAction, QueueRequest } from '../../core/exportQueue'
 import { exportWindow } from '../../core/exportRange'
 import { delivery } from '../../core/delivery'
-import { validateEncoding, type Encoding } from '../../core/encoding'
+import { projectEncoding, type Encoding } from '../../core/encoding'
 import { checkQuality, frameSize, type Quality } from '../../core/frameSize'
+import { exportWarning } from '../exportSpace'
 import { render } from '../media/render'
 import { packageProject } from '../portable'
 import { batchExport, proof } from '../delivery'
@@ -100,6 +101,35 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
     })
     return filePaths[0]
   }
+  async function location(
+    p: Project,
+    quality: number,
+    platform: string,
+    encoding: Encoding | undefined,
+    batch: boolean,
+    signal: AbortSignal,
+    selection?: [number, number],
+  ) {
+    for (;;) {
+      const path = batch ? await chooseBatch() : await chooseVideo(p, platform, selection)
+      signal.throwIfAborted()
+      if (!path) return
+      const detail = await exportWarning(path, batch, p, quality, encoding, selection)
+      signal.throwIfAborted()
+      if (!detail) return path
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        message: '目标磁盘可能没有足够的空间',
+        detail,
+        buttons: ['取消', '重新选择位置', '仍要导出'],
+        cancelId: 0,
+        defaultId: 1,
+      })
+      signal.throwIfAborted()
+      if (response === 2) return path
+      if (!response) return
+    }
+  }
   handle('exportQueue', async () => {
     await queue.ready
     return queue.list()
@@ -119,13 +149,20 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
       const { project, mode, quality, platform } = request
       const timeline = registry.hydrate(project)
       checkQuality(quality)
-      const encoding = validateEncoding(request.encoding)
+      const encoding = projectEncoding(project, request.encoding)
       if (request.selection !== undefined)
         exportWindow(timeline.duration, encoding.fps, request.selection, mode)
       if (!timeline.duration || !['movie', 'batch', 'flat'].includes(mode)) throw Error('无效的导出设置')
       delivery(project, platform)
-      const path =
-        mode === 'batch' ? await chooseBatch() : await chooseVideo(project, platform, request.selection)
+      const path = await location(
+        project,
+        quality,
+        platform,
+        encoding,
+        mode === 'batch',
+        signal,
+        request.selection,
+      )
       signal.throwIfAborted()
       if (!path) return null
       return mode === 'batch'
@@ -137,8 +174,8 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
     job('export', async (signal, send) => {
       registry.hydrate(p)
       checkQuality(q)
-      validateEncoding(encoding)
-      const dir = await chooseBatch()
+      encoding = projectEncoding(p, encoding)
+      const dir = await location(p, q, id, encoding, true, signal)
       if (!dir) return null
       await checkSources(p, true, signal)
       return batchExport(p, dir, q, id, (v) => send('progress', v), signal, false, encoding)
@@ -159,10 +196,10 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
         const timeline = registry.hydrate(p)
         const { template, project } = delivery(p, platform)
         checkQuality(quality)
-        const settings = validateEncoding(encoding)
+        const settings = projectEncoding(p, encoding)
         if (selection !== undefined) exportWindow(timeline.duration, settings.fps, selection)
         if (!timeline.duration) throw Error('无效的导出设置')
-        const filePath = await chooseVideo(p, platform, selection)
+        const filePath = await location(p, quality, platform, settings, false, signal, selection)
         if (!filePath) return null
         signal.throwIfAborted()
         return withDestination(filePath, async () => {
@@ -175,7 +212,7 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
             captions,
             (v) => send('progress', v),
             signal,
-            { ...template, encoding, selection },
+            { ...template, encoding: settings, selection },
           )
           if (flatten) {
             const path = filePath + '.' + randomUUID().slice(0, 8) + '.json'

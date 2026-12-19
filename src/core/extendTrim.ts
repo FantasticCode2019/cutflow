@@ -1,5 +1,6 @@
 import { checkProject } from './document'
-import { frame, type TrimEdge } from './edgeTrim'
+import { editFps } from './editClock'
+import type { TrimEdge } from './edgeTrim'
 import { remap, type Arrangement } from './rearrange'
 import { sourceSpans, type SourceSpan } from './sequence'
 import { compile, toOutput, toSource, validateOutputCuts } from './timeline'
@@ -108,6 +109,7 @@ function roll(p: Project, t: Timeline, join: number, amount: number) {
     b = t.clips[join]
   if (!a || !b) throw Error('请选择两个相邻片段之间的切点')
   if (!near(a.end, b.start)) throw conflict()
+  const frame = 1 / editFps(t.fps)
   if (a.end - a.start + amount < frame - eps || b.end - b.start - amount < frame - eps)
     throw Error('切点两侧至少各留一帧')
   const spans = sourceSpans(p)
@@ -167,7 +169,7 @@ export type EdgeChange = { index: number; edge: TrimEdge; delta: number; roll: b
 export function changeEdge(p: Project, edit: EdgeChange): Arrangement {
   const { index, edge, delta } = edit
   const t = compile(p)
-  if (!Number.isFinite(delta) || Math.abs(delta) < frame - eps) throw Error('请至少调整一帧')
+  if (!Number.isFinite(delta) || Math.abs(delta) < 1 / editFps(t.fps) - eps) throw Error('请至少调整一帧')
   if (!Number.isInteger(index) || !t.clips[index]) throw Error('请重新选择片段')
   const before = t.clips[index][edge]
   const left = edge === 'start'

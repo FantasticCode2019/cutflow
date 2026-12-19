@@ -17,3 +17,41 @@
   z-index: 3;
   pointer-events: none;
 }
+
+.preview-title .seg {
+  position: static;
+  transform: none;
+  flex-shrink: 0;
+}
+.preview-title .preview-selects {
+  display: flex;
+  gap: 4px;
+}
+.preview-title .preview-selects select {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  padding: 4px;
+}
+.controls .preview-health {
+  position: absolute;
+  bottom: 0;
+  left: 12px;
+  max-width: calc(50% - 62px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--muted);
+}
+@media (max-width: 1100px) {
+  .preview-title {
+    padding: 0 6px;
+  }
+  .preview-title .preview-selects {
+    gap: 2px;
+  }
+  .preview-title .preview-selects select {
+    font-size: 11px;
+    padding: 3px 0;
+  }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   Bot,
+  Plug,
   CheckCircle2,
   CircleAlert,
   FolderOpen,
@@ -22,11 +23,14 @@ import type {
   ServiceName,
 } from '../core/preferences'
 import { Modal } from './common'
+import { Connections } from './Connections'
+import type { Asset } from '../core/types'
 import './settingsCenter.css'
 
 const sections = {
   asr: { title: '语音识别', icon: Mic },
   llm: { title: '剪辑模型', icon: Bot },
+  connections: { title: 'API 与 MCP', icon: Plug },
   runtime: { title: '环境检测', icon: Monitor },
   cache: { title: '缓存管理', icon: HardDrive },
 }
@@ -35,7 +39,7 @@ const cacheLabels = { proxies: '媒体代理与缩略图', proofs: '合成预览
 const cacheHints = {
   proxies: '代理视频、缩略图和音频波形',
   proofs: '分段画面和已合成的预览视频',
-  analysis: '本机转录文本和静音区间，保留 7 天',
+  analysis: '本机转录文本、静音区间和镜头索引，最多保留 7 天',
 }
 
 export function fileSize(n: number) {
@@ -119,8 +123,14 @@ function RemoteService({ name, value, patch, saved, test }: RemoteProps) {
   )
 }
 
-type Props = { close: () => void; changed: (caps: Capability) => void; cleared: () => void }
-export function SettingsCenter({ close, changed, cleared }: Props) {
+type Props = {
+  add: (asset: Asset) => boolean
+  close: () => void
+  changed: (caps: Capability) => void
+  cleared: () => void
+}
+export function SettingsCenter({ add, close, changed, cleared }: Props) {
+  const [draftConnection, dirtyConnection] = useState(false)
   const [tab, select] = useState<Section>('asr')
   const [saved, loaded] = useState<ModelSettings>()
   const [draft, edit] = useState<ModelDraft>()
@@ -143,12 +153,15 @@ export function SettingsCenter({ close, changed, cleared }: Props) {
       await task()
     } catch (e) {
       const message = (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-      report({ error: true, message: message.includes('AbortError') ? '已取消检测。' : message })
+      report({ error: true, message: message.includes('AbortError') ? '已取消请求。' : message })
     } finally {
       setBusy('')
     }
   }
   function refresh(next: Section) {
+    if (next === tab && next === 'connections') return
+    if (draftConnection && !window.confirm('放弃未保存的连接修改？')) return
+    dirtyConnection(false)
     select(next)
     report(undefined)
     if (next === 'runtime') void perform('正在检查本机环境', async () => inspect(await api.inspectRuntime()))
@@ -159,16 +172,17 @@ export function SettingsCenter({ close, changed, cleared }: Props) {
   }, [])
 
   function leave() {
-    if (!busy && (!dirty || window.confirm('有尚未保存的模型设置，放弃更改并关闭？'))) close()
+    if (!busy && (!(dirty || draftConnection) || window.confirm('有尚未保存的设置，放弃更改并关闭？')))
+      close()
   }
   function patch(update: Partial<ModelDraft>) {
     if (draft) edit({ ...draft, ...update })
     report(undefined)
   }
-  function save() {
+  function save(migrate = false) {
     if (!draft || !saved) return
     void perform('正在保存', async () => {
-      apply(await api.saveModels(saved.revision, draft))
+      apply(await api.saveModels(saved.revision, draft, migrate))
       changed(await api.capabilities())
       report({ message: '设置已保存，新任务即刻生效。' })
     })
@@ -212,7 +226,7 @@ export function SettingsCenter({ close, changed, cleared }: Props) {
         }
       />
     )
-  const cancellable = busy === '正在测试连接' || busy === '正在检查本机环境'
+  const cancellable = ['正在测试连接', '正在检查本机环境', '正在调用服务', '正在生成工具参数'].includes(busy)
   return (
     <Modal title="设置中心" close={leave}>
       <div className="prefs">
@@ -241,6 +255,7 @@ export function SettingsCenter({ close, changed, cleared }: Props) {
             {locked && (
               <p className="pref-warning">此配置由系统环境变量或开发环境的 .env 管理。修改后请重启应用。</p>
             )}
+            {tab === 'connections' && <Connections add={add} perform={perform} dirty={dirtyConnection} />}
             {tab === 'asr' && draft && saved && (
               <>
                 <label>
@@ -306,14 +321,29 @@ export function SettingsCenter({ close, changed, cleared }: Props) {
                 </label>
                 <p>
                   {draft.useLLM
-                    ? '在助手中选择模型后会发送剪辑指令和匿名时间线信息。请使用 HTTPS 或本机 HTTP 地址。'
+                    ? '启用后助手默认使用此模型。智能规划、字幕翻译、图像理解和创作共用此地址。镜头理解需支持图片输入。'
                     : '关闭后仍可使用本地剪辑指令。模型服务可用于剪辑规划与字幕翻译，关闭会保留已存配置。'}
                 </p>
                 {draft.useLLM && remote('llm')}
               </>
             )}
             {(tab === 'asr' || tab === 'llm') && (
-              <p className="pref-note">配置与密钥保存在本机 cutflow.env 明文文件中。保存时不会请求服务。</p>
+              <>
+                <p className="pref-note">
+                  新密钥由系统加密后保存在本机。Mac 使用钥匙串保护加密密钥。保存时不会联网。
+                </p>
+                {saved?.plaintext && (
+                  <p className="pref-warning">
+                    检测到旧版明文密钥。
+                    <button className="pref-link" disabled={dirty} onClick={() => save(true)}>
+                      迁移至系统加密存储
+                    </button>
+                  </p>
+                )}
+                {saved?.unavailable && (
+                  <p className="pref-warning">有密钥不可读，请解锁钥匙串后重启，或重新填写密钥。</p>
+                )}
+              </>
             )}
             {tab === 'runtime' && (
               <>
@@ -376,15 +406,26 @@ export function SettingsCenter({ close, changed, cleared }: Props) {
           )}
         </div>
         {cancellable ? (
-          <button className="secondary" onClick={() => api.cancel('diagnostics')}>
-            取消检测
+          <button
+            className="secondary"
+            onClick={() =>
+              api.cancel(
+                busy === '正在调用服务'
+                  ? 'connector'
+                  : busy === '正在生成工具参数'
+                    ? 'intelligence'
+                    : 'diagnostics',
+              )
+            }
+          >
+            {busy.includes('检测') || busy.includes('测试') ? '取消检测' : '取消请求'}
           </button>
         ) : (
           <>
             <button className="secondary" disabled={!!busy} onClick={leave}>
               关闭
             </button>
-            <button className="primary" disabled={!!busy || !dirty} onClick={save}>
+            <button className="primary" disabled={!!busy || !dirty} onClick={() => save()}>
               保存设置
             </button>
           </>

@@ -1,4 +1,7 @@
 import type { Asset, Operation, Project, Variant } from './types'
+import { isFrameRate } from './encoding'
+import { validateTrackLocks } from './trackLocks'
+import { validateLibrary } from './subtitleLibrary'
 import { validateTranscript } from './transcript'
 import { validateSession, validateAutoPlan } from './assistantSession'
 import { compile, validateAll } from './timeline'
@@ -19,31 +22,49 @@ export const blank = (): Project => ({
 })
 
 // Explicitly clear optional fields when a full-source edit replaces a trim.
-type Edit = Pick<Variant, 'sequence' | 'ranges' | 'operations' | 'ratio' | 'transcript'>
-export function editSnapshot({ sequence, ranges, operations, ratio, transcript }: Edit): Edit {
-  return { sequence, ranges, operations, ratio, transcript }
+type Edit = Pick<
+  Variant,
+  'fps' | 'sequence' | 'ranges' | 'operations' | 'ratio' | 'transcript' | 'subtitleLibrary'
+>
+export function editSnapshot({
+  fps,
+  sequence,
+  ranges,
+  operations,
+  ratio,
+  transcript,
+  subtitleLibrary,
+}: Edit): Edit {
+  return { fps, sequence, ranges, operations, ratio, transcript, subtitleLibrary }
 }
 
 // Only the outer file carries the compatibility marker. In-memory edits
 // (including undo rows) continue to use the original Project schema version.
-export function editVersion(project: Pick<Project, 'ranges' | 'operations' | 'versions'>) {
+export function editVersion(
+  project: Pick<Project, 'fps' | 'trackLocks' | 'subtitleLibrary' | 'ranges' | 'operations' | 'versions'>,
+) {
+  const edits = [project, ...(project.versions ?? [])]
+  if (
+    project.trackLocks?.length ||
+    edits.some((edit) => edit.fps !== undefined || edit.subtitleLibrary !== undefined)
+  )
+    return 5
   let version = 1
-  for (const edit of [project, ...(project.versions ?? [])]) {
+  for (const edit of edits) {
     if (edit.ranges !== undefined) version = Math.max(2, version)
     for (const op of edit.operations) {
-      if (op.layer) {
+      if (op.wordCut) return 5
+      if (op.layer && version < 4) {
         // Older readers would silently export a fixed pose and linear motion.
-        if (
-          op.layer.keys?.some(
-            (k) =>
-              k.scale !== undefined ||
-              k.rotation !== undefined ||
-              k.opacity !== undefined ||
-              k.easing !== undefined,
-          )
+        const animated = op.layer.keys?.some(
+          (k) =>
+            k.scale !== undefined ||
+            k.rotation !== undefined ||
+            k.opacity !== undefined ||
+            k.easing !== undefined,
         )
-          return 4
-        version = 3
+        // Later instructions and saved variants may still require v5.
+        version = animated ? 4 : 3
       }
       if (op.mediaOffset || op.detached) version = Math.max(2, version)
     }
@@ -102,7 +123,10 @@ export function checkProject(p: Project) {
   )
     throw Error('不支持的 Cutflow 工程格式')
   checkAssetCount(p.assets.length)
+  if (p.fps !== undefined && !isFrameRate(p.fps)) throw Error('无效的工程帧率')
+  validateTrackLocks(p.trackLocks)
   validateSession(p.assistant)
+  validateLibrary(p.subtitleLibrary)
   if (
     new Set(p.assets.map((a) => a?.id)).size !== p.assets.length ||
     new Set(p.operations.map((o) => o?.id)).size !== p.operations.length

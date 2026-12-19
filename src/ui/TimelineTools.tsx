@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Lock, LockOpen, ListChecks, MoveHorizontal, BetweenVerticalStart } from 'lucide-react'
-import { frame, type TrimEdge } from '../core/edgeTrim'
+import { editFps } from '../core/editClock'
+import type { TrimEdge } from '../core/edgeTrim'
 import type { EdgeChange } from '../core/extendTrim'
 import type { TrackSelection, GroupMove } from '../core/groupEditing'
 import { trackLabel, type TrackId } from '../core/trackLocks'
@@ -49,7 +50,7 @@ function FineEdit({
   const join = index + (edge === 'end' ? 1 : 0)
   const rolling = action !== 'restore'
   const missingNeighbour = !group && rolling && (!join || join === t.clips.length)
-  const offset = frames * frame
+  const offset = frames / editFps(t.fps)
   return (
     <Modal title={group ? '移动所选' : '精调边缘'} close={close}>
       <form
@@ -123,7 +124,9 @@ function FineEdit({
                 onChange={(e) => setFrames(e.target.valueAsNumber)}
               />
             </label>
-            <small>{Number.isFinite(offset) ? offset.toFixed(3) : '—'} 秒 · 每秒 30 帧</small>
+            <small>
+              {Number.isFinite(offset) ? offset.toFixed(3) : '—'} 秒 · 每秒 {t.fps ?? 30} 帧
+            </small>
             {missingNeighbour && <p className="error">这一侧没有相邻片段</p>}
           </>
         )}

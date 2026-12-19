@@ -26,10 +26,13 @@ export const jobChannels = [
   'sync',
   'proof',
   'voice-preview',
+  'dictation',
   'scenes',
   'skill',
   'installer',
   'diagnostics',
+  'intelligence',
+  'connector',
 ] as const
 export type JobChannel = (typeof jobChannels)[number]
 
@@ -42,14 +45,20 @@ export interface Bridge {
   checkInstaller(version: string): Promise<'matched' | 'mismatch' | null>
   retain(ids: string[]): void
   settings(): Promise<void>
+  dictate(data: Uint8Array): Promise<string>
+  intelligence(task: string, input: Record<string, unknown>): Promise<unknown>
+  connections(
+    command: import('./connections').ConnectionCommand,
+  ): Promise<import('./connections').ConnectionResult>
   modelSettings(): Promise<ModelSettings>
-  saveModels(revision: string, draft: ModelDraft): Promise<ModelSettings>
+  saveModels(revision: string, draft: ModelDraft, migrate?: boolean): Promise<ModelSettings>
   chooseWhisper(): Promise<string | null>
   testService(revision: string, name: ServiceName, service: ServiceDraft): Promise<string>
   inspectRuntime(): Promise<LocalCheck[]>
   cacheUsage(): Promise<CacheUsage[]>
   cleanCache(kind: CacheType): Promise<CacheUsage[]>
   capabilities(): Promise<Capability>
+  smoothPreview(id: string, cancel?: boolean): Promise<string | null>
   pick(currentCount: number): Promise<Asset[]>
   runSkill(
     request: import('./skills/schema').SkillRequest,
@@ -91,9 +100,16 @@ export interface Bridge {
   queueAction(action: QueueAction, id?: string): Promise<void>
   onQueue(callback: (items: QueueItem[]) => void): () => void
   cancel(channel: JobChannel): void
+  storyboard(id: string, part: number): Promise<import('./creative').FrameWindow>
+  sceneIndex(
+    id: string,
+    part: number,
+    update?: import('./creative').IndexedWindow,
+  ): Promise<import('./creative').IndexedWindow>
+  musicBeats(id: string, offset: number, length: number): Promise<number[]>
   analyzeScenes(id: string, part?: number): Promise<import('./scenes').SceneAnalysis>
   transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
-  identifySpeakers(project: Project, mode?: 'stereo' | 'mixed'): Promise<Cue[]>
+  identifySpeakers(project: Project, mode?: 'stereo' | 'mixed' | 'cross'): Promise<Cue[]>
   translateCaptions(lines: string[], target: string): Promise<string[] | null>
   translateSpeech(project: Project): Promise<Cue[]>
   clearAnalysisCache(): Promise<void>

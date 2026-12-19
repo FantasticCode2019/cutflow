@@ -1,0 +1,39 @@
+dialog:has(.plan-review) {
+  width: min(590px, 86vw);
+  margin-right: 3vw;
+}
+.plan-counts {
+  display: flex;
+  gap: 16px;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 12px 0;
+}
+.plan-events {
+  max-height: 45vh;
+  overflow: auto;
+}
+.plan-events button {
+  display: flex;
+  width: 100%;
+  padding: 12px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  gap: 10px;
+}
+.plan-events button[aria-pressed='true'] {
+  background: var(--tint);
+}
+.plan-events strong {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.plan-events span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plan-events small {
+  font: 12px var(--time);
+  color: var(--muted);
+}

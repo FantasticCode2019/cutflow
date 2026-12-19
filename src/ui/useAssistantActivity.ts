@@ -20,7 +20,10 @@ export function useAssistantActivity(
 
   function pause() {
     epoch.current++
-    if (busy) api.cancel('assistant')
+    if (busy) {
+      api.cancel('assistant')
+      api.cancel('intelligence')
+    }
     voice.current = null
     recorder.current?.cancel()
     recorder.current = null

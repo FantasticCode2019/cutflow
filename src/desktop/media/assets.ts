@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
 import type { Asset } from '../../core/types'
 import { checkStillHeader, checkStillSize, holdStill, stillDuration, stillFormat, stillFps } from '../stills'
@@ -87,9 +87,9 @@ export async function probe(path: string, signal?: AbortSignal): Promise<Asset> 
   return asset
 }
 
-async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
+async function makeProxy(asset: Asset, path: string, signal?: AbortSignal, smooth = false) {
   if (existsSync(path)) return
-  const budget = asset.kind === 'video' && !asset.still ? macPreview?.threads : undefined
+  const budget = smooth ? 2 : asset.kind === 'video' && !asset.still ? macPreview?.threads : undefined
   const large = asset.width * asset.height > 1920 * 1080
   const decode = budget && large ? budget : Math.min(budget ?? 2, 2)
   const args = ['-threads', String(decode), ...input(asset.path)]
@@ -97,8 +97,8 @@ async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
   if (asset.kind === 'video') {
     const scale = Math.min(
       1,
-      1280 / Math.max(asset.width, asset.height),
-      720 / Math.min(asset.width, asset.height),
+      (smooth ? 640 : 1280) / Math.max(asset.width, asset.height),
+      (smooth ? 360 : 720) / Math.min(asset.width, asset.height),
     )
     const filter = `scale=${even(asset.width * scale)}:${even(asset.height * scale)},setsar=1`
     args.push(
@@ -115,7 +115,8 @@ async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
       '-preset',
       'veryfast',
       '-crf',
-      '25',
+      smooth ? '28' : '25',
+      ...(smooth ? ['-maxrate:v', '850k', '-bufsize:v', '1700k'] : []),
       '-g',
       '15',
       '-threads:v',
@@ -125,12 +126,33 @@ async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
   if (asset.hasAudio) args.push('-map', '0:a:0', '-c:a', 'aac', '-ac', '2', '-b:a', '128k')
   const temp = `${path}.${randomUUID()}${extname(path)}`
   try {
-    await run('ffmpeg', [...args, '-movflags', '+faststart', temp], { signal })
+    await run('ffmpeg', [...args, '-movflags', '+faststart', temp], { signal, background: smooth })
     signal?.throwIfAborted()
     await rename(temp, path)
   } finally {
     await rm(temp, { force: true })
   }
+}
+
+// Only the preview URL changes. The asset's original path stays in the
+// registry so exports and analysis never consume this lower resolution file.
+export async function smoothProxy(asset: Asset, source: string, dir: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const key = await cacheKey(asset.path)
+  const file = join(dir, key + '.smooth.mp4')
+  const cached = await lstat(file).catch(() => undefined)
+  if (cached && (!cached.isFile() || cached.nlink !== 1 || !cached.size)) throw Error('无效的流畅预览缓存')
+  if (!cached) {
+    // Leave room for other activity. Bound the video bitrate and process one
+    // asset at a time even when all five tracks request proxies together.
+    const disk = await statfs(dir)
+    if (disk.bavail * disk.bsize < asset.duration * 150000 + 128 * 1024 ** 2)
+      throw Error('缓存空间不足，继续使用清晰预览')
+    await makeProxy({ ...asset, path: source }, file, signal, true)
+    if ((await cacheKey(asset.path)) !== key) throw Error('生成代理时原片发生变化')
+  }
+  signal.throwIfAborted()
+  return file
 }
 
 // Bounded memory even for hours of PCM. Use max absolute amplitude per bucket

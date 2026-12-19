@@ -217,6 +217,7 @@ export function roughCut(
   p: Project,
   brief: Brief,
   gaps: Operation[] = [],
+  choice?: { cues: Set<string>; track?: string; overlays: Set<string> },
 ): { operations: Operation[]; warnings: string[] } {
   if (!p.transcript?.length) throw new Error('请先识别语音或导入逐字稿，再按目标时长粗剪')
   if (!Number.isFinite(brief.seconds) || brief.seconds <= 0) throw new Error('请指定有效的粗剪目标时长')
@@ -244,7 +245,14 @@ export function roughCut(
     })
     stage(visible)
   }
-  const { selected, missedDemo } = highlights(p.transcript, timeline, brief)
+  const { selected, missedDemo } = choice
+    ? {
+        selected: p.transcript
+          .filter((c) => choice.cues.has(c.id) && outputSpan(timeline, c.start, c.end).duration > 0.001)
+          .sort((a, b) => a.start - b.start),
+        missedDemo: false,
+      }
+    : highlights(p.transcript, timeline, brief)
   if (!selected.length)
     throw new Error(`当前成片中没有适合 ${brief.seconds} 秒预算的完整语句，请增加目标时长或检查逐字稿`)
   if (missedDemo) warnings.push('未匹配到时长合适的产品演示语句，已按其他文本重点选取')
@@ -271,8 +279,16 @@ export function roughCut(
         !soundtrackAssets(staged).some((a) => matchesMood(a.name, brief.musicMood!))
       )
         throw Error('未匹配到' + brief.musicMood + '配乐，已跳过自动配乐')
+      const pool =
+        choice && kind === 'music'
+          ? staged.assets.filter((a) => a.kind !== 'audio' || a.id === choice.track)
+          : choice && kind === 'overlay'
+            ? staged.assets.filter(
+                (a) => a.kind !== 'video' || staged.sequence.includes(a.id) || choice.overlays.has(a.id),
+              )
+            : staged.assets
       steps = finishingOps(
-        staged,
+        { ...staged, assets: pool },
         timeline,
         kind,
         kind === 'music' && brief.musicMood ? brief.musicMood + '的配乐' : brief.prompt,

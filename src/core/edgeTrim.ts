@@ -1,3 +1,4 @@
+import { editFps } from './editClock'
 import type { Clip, Timeline } from './types'
 import { transitionFps } from './transitions'
 
@@ -13,6 +14,7 @@ export function edgeTrim(
   time: number,
   deltaX: number,
 ): [number, number] | string {
+  const frame = 1 / editFps(t.fps)
   const left = edge === 'start'
   const inward = left ? deltaX : -deltaX
   if (!(inward >= 4)) return left ? '向右拖动裁剪片头' : '向左拖动裁剪片尾'

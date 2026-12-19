@@ -14,8 +14,8 @@ export type EditorHistory = {
   edited: Timeline
 }
 
-// Conversation and pending analysis belong to the document, not its undo rows.
-function editOnly({ assistant, ...edit }: Project): Project {
+// Locks, conversation and pending analysis belong to the document, not its undo rows.
+function editOnly({ assistant, trackLocks, ...edit }: Project): Project {
   return edit
 }
 

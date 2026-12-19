@@ -225,3 +225,9 @@ test('hands ordinary edits, briefs and prior correction forms to their original 
   ])
     assert.equal(followUp(command, p, ['m', 'v']), undefined, command)
 })
+
+test('the first standalone model request can set volume but cannot refer to a nonexistent edit', () => {
+  assert.equal(followUp('原声音量改为四成', project(volume), [], true), undefined)
+  assert.throws(() => followUp('把刚才的原声音量改为四成', project(volume), [], true), /上一条/)
+  assert.throws(() => followUp('改为四成', project(volume), [], true), /上一条/)
+})

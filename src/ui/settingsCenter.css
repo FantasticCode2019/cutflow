@@ -121,3 +121,41 @@ dialog:has(.prefs) > header {
   max-height: 60px;
   overflow: auto;
 }
+.prefs .connections {
+  overflow-wrap: anywhere;
+}
+.connections .pref-line,
+.connections details,
+.connections button {
+  margin-top: 10px;
+}
+.connection-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.connections input,
+.connections select,
+.connections textarea {
+  width: 100%;
+  min-width: 0;
+}
+.connections label,
+.prefs fieldset,
+.prefs .pref-pane {
+  min-width: 0;
+}
+.connections pre {
+  max-height: 180px;
+  white-space: pre-wrap;
+  overflow: auto;
+  user-select: text;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.connections summary {
+  cursor: pointer;
+}
+.prefs nav {
+  overflow: auto;
+}

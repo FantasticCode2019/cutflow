@@ -3,20 +3,25 @@ import { Loader, AudioLines } from 'lucide-react'
 import type { Cue, Project, Timeline } from '../core/types'
 import { speakerName } from '../core/transcript'
 import { labelFromRttm, maxRttmBytes } from '../core/speakerTurns'
+import { compile } from '../core/timeline'
+import { speakerGroups, reviewMatches, acceptMatch, type MergeSuggestion } from '../core/speakerReview'
 import { Modal, stamp } from './common'
 import './speakers.css'
 
 type Props = {
+  model: string | null
   project: Project
   selection: string[]
   commit: (change: Pick<Project, 'transcript'>, action: string) => Timeline | undefined
   close: () => void
 }
 
-export function Speakers({ project, selection, commit, close }: Props) {
+export function Speakers({ model, project, selection, commit, close }: Props) {
   const original = project.transcript!
   const [lines, setLines] = useState(original)
-  const [working, setWorking] = useState<'' | 'stereo' | 'mixed' | 'rttm'>('')
+  const [working, setWorking] = useState<'' | 'stereo' | 'mixed' | 'rttm' | 'cross'>('')
+  const [candidates, review] = useState<MergeSuggestion[]>([])
+  const multiple = new Set(project.sequence).size > 1
   const upload = useRef<HTMLInputElement>(null)
   const [offset, setOffset] = useState(0)
   const pageSize = 4
@@ -33,11 +38,44 @@ export function Speakers({ project, selection, commit, close }: Props) {
   const changed = lines.reduce((n, c, i) => n + Number(c.speaker !== original[i].speaker), 0)
   function cancel() {
     closed.current = true
-    if (working === 'mixed' || working === 'stereo') window.cutflow.cancel('assistant')
+    if (working === 'mixed' || working === 'stereo' || working === 'cross') window.cutflow.cancel('assistant')
+    if (working === 'cross') window.cutflow.cancel('intelligence')
     close()
+  }
+  async function compare() {
+    setWorking('cross')
+    review([])
+    report('正在本机对比不同录音的音高与音色…')
+    try {
+      const p = { ...project, transcript: lines }
+      const voices = await window.cutflow.identifySpeakers(p, 'cross')
+      if (closed.current) return
+      const { rows, skipped, payload } = speakerGroups(p, compile(p), voices)
+      if (new Set(rows.map((g) => g.source)).size < 2)
+        return report('缺少两份可比较的素材，请手动核对重叠、过短或不清晰的发言。')
+      const reply = model ? await window.cutflow.intelligence('speakers', payload) : undefined
+      if (closed.current) return
+      if (model && reply == null) return report('已取消跨片校对，未修改说话人')
+      const { suggestions, conflicts } = reviewMatches(rows, lines, reply)
+      review(suggestions)
+      report(
+        '建议 ' +
+          suggestions.length +
+          ' 组 · 姓名冲突 ' +
+          conflicts +
+          ' 组 · 音色不明或重叠 ' +
+          skipped +
+          ' 句。保留已有标注，请逐组核对。',
+      )
+    } catch (e) {
+      if (!closed.current) report((e as Error).message)
+    } finally {
+      if (!closed.current) setWorking('')
+    }
   }
   async function detect(source: 'mixed' | 'stereo' | File) {
     if (busy) return
+    review([])
     setWorking(typeof source === 'string' ? source : 'rttm')
     report('')
     try {
@@ -72,6 +110,7 @@ export function Speakers({ project, selection, commit, close }: Props) {
     }
   }
   function label() {
+    review([])
     const speaker = speakerName(name)
     if (name.trim() && !speaker) return report('请输入 1 至 40 个字符的名称')
     const ids = new Set(selection)
@@ -93,6 +132,11 @@ export function Speakers({ project, selection, commit, close }: Props) {
             {working === 'stereo' && <Loader className="spin" />}
             {working === 'stereo' ? '正在分析声道…' : '按左右声道区分'}
           </button>
+          {multiple && (
+            <button className="secondary" disabled={busy} onClick={compare}>
+              {working === 'cross' ? '校对中…' : '跨片校对'}
+            </button>
+          )}
           <input
             hidden
             ref={upload}
@@ -115,7 +159,37 @@ export function Speakers({ project, selection, commit, close }: Props) {
         <p>
           仅在本机补标空白语句。混合音轨按音高和音色初分，每人至少需要两句，音色相近或同时发言时可能分错。分轨采访可选左右声道。RTTM
           时间应与原片序列一致。
+          {multiple &&
+            (model
+              ? '跨片校对经确认后发送匿名分组和台词示例，不发送音频。'
+              : '跨片校对按音色推荐，音色相近请逐句确认。')}
         </p>
+        {!!candidates.length && (
+          <div className="speaker-review">
+            {candidates.map((item) => (
+              <div key={item.name}>
+                <small>
+                  {item.name} ·{' '}
+                  {item.groups
+                    .map((g) => '素材 ' + g.source + '「' + g.lines[0].text.slice(0, 20) + '」')
+                    .join(' / ')}
+                </small>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setLines(acceptMatch(lines, item))
+                    review(candidates.filter((c) => c !== item))
+                    setOffset(Math.floor(lines.indexOf(item.groups[0].lines[0]) / pageSize) * pageSize)
+                    report('已加入草稿。请核对后应用标注。')
+                  }}
+                >
+                  合并空白标注
+                </button>
+                <button onClick={() => review(candidates.filter((c) => c !== item))}>跳过</button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="speaker-groups">
           {[...groups].map(([speaker, count]) => (
             <button
@@ -194,6 +268,7 @@ export function Speakers({ project, selection, commit, close }: Props) {
               aria-label={'第 ' + (offset + index + 1) + ' 句说话人'}
               value={cue.speaker ?? ''}
               onChange={(e) => {
+                review([])
                 setLines(lines.with(offset + index, { ...cue, speaker: e.target.value || undefined }))
                 choose('')
                 setName('')
@@ -214,6 +289,7 @@ export function Speakers({ project, selection, commit, close }: Props) {
           <button
             disabled={!changed || busy}
             onClick={() => {
+              review([])
               setLines(original)
               choose('')
               setName('')

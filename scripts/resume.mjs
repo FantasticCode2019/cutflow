@@ -143,6 +143,13 @@ try {
   await input.press('Enter')
   await page.locator('#task-gap.disabled').waitFor()
   await click('继续')
+  const review = page.locator('dialog:has(.plan-review)')
+  await review.getByText('跳过 1', { exact: true }).waitFor()
+  await review.locator('.plan-events button').first().click()
+  await click('返回编辑')
+  await page.locator('#task-fade.pending').waitFor()
+  await click('继续')
+  await click('确认并继续')
   await page.locator('#task-fade.disabled').waitFor()
   const result = await save()
   assert.deepEqual(

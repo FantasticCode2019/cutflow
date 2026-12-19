@@ -84,10 +84,10 @@ export function layerPosition(layer: VideoLayer, time: number): Point {
   return { x, y }
 }
 
-// Treat adjustments within half a 30 fps frame as edits of the same point.
-export function keyAt(layer: VideoLayer, time: number) {
+// Only edits within half a project frame address the same key.
+export function keyAt(layer: VideoLayer, time: number, rate = 30) {
   let closest: LayerKey | undefined
-  let distance = 1 / 60 + epsilon
+  let distance = 0.5 / rate + epsilon
   for (const key of layer.keys ?? []) {
     const delta = Math.abs(key.time - time)
     if (delta <= distance) {
@@ -98,8 +98,13 @@ export function keyAt(layer: VideoLayer, time: number) {
   return closest
 }
 
-export function setLayerKey(layer: VideoLayer, time: number, patch: Partial<Pose> = {}): VideoLayer {
-  const existing = keyAt(layer, time)
+export function setLayerKey(
+  layer: VideoLayer,
+  time: number,
+  patch: Partial<Pose> = {},
+  rate = 30,
+): VideoLayer {
+  const existing = keyAt(layer, time, rate)
   const keys: LayerKey[] = (layer.keys ?? []).filter((k) => k !== existing)
   if (keys.length >= maxLayerKeys) throw Error('每个画面最多添加 ' + maxLayerKeys + ' 个关键帧')
   const at = existing?.time ?? time
@@ -114,12 +119,12 @@ export function setLayerKey(layer: VideoLayer, time: number, patch: Partial<Pose
   return { ...layer, keys: keys.sort((a, b) => a.time - b.time) }
 }
 
-export function layerPose(layer: VideoLayer, time: number, patch: Partial<Pose>): VideoLayer {
-  return layer.keys?.length ? setLayerKey(layer, time, patch) : { ...layer, ...patch }
+export function layerPose(layer: VideoLayer, time: number, patch: Partial<Pose>, rate = 30): VideoLayer {
+  return layer.keys?.length ? setLayerKey(layer, time, patch, rate) : { ...layer, ...patch }
 }
 
-export function setLayerEasing(layer: VideoLayer, time: number, easing: LayerEasing): VideoLayer {
-  const current = keyAt(layer, time)
+export function setLayerEasing(layer: VideoLayer, time: number, easing: LayerEasing, rate = 30): VideoLayer {
+  const current = keyAt(layer, time, rate)
   if (!current) throw Error('请先定位到要设置缓动的关键帧')
   if ((current.easing ?? 'linear') === easing) return layer
   const { easing: _, ...key } = current
@@ -127,8 +132,8 @@ export function setLayerEasing(layer: VideoLayer, time: number, easing: LayerEas
   return { ...layer, keys: layer.keys!.map((k) => (k === current ? next : k)) }
 }
 
-export function removeLayerKey(layer: VideoLayer, time: number): VideoLayer {
-  const current = keyAt(layer, time)
+export function removeLayerKey(layer: VideoLayer, time: number, rate = 30): VideoLayer {
+  const current = keyAt(layer, time, rate)
   if (!current) return layer
   const keys = layer.keys!.filter((k) => k !== current)
   if (keys.length) return { ...layer, keys }

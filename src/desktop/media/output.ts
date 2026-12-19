@@ -1,4 +1,4 @@
-import { frameClock, validateEncoding, type Encoding } from '../../core/encoding'
+import { frameClock, projectEncoding, type Encoding } from '../../core/encoding'
 import type { Timeline } from '../../core/types'
 import { exportWindow } from '../../core/exportRange'
 import { HZ, ratio, type Stream } from './format'
@@ -21,7 +21,7 @@ export type RenderOptions = {
 // Resolve the output clock once. Graph construction, both encoder attempts,
 // and the final track check must agree on the same frame and sample range.
 export function resolveOutput(
-  timeline: Pick<Timeline, 'duration' | 'clips'>,
+  timeline: Pick<Timeline, 'duration' | 'clips' | 'fps'>,
   size: { width: number; height: number },
   options: RenderOptions,
 ) {
@@ -31,7 +31,7 @@ export function resolveOutput(
   }
   if (!timeline.clips.length || !Number.isFinite(timeline.duration) || timeline.duration <= 0)
     throw new Error('没有可导出的视频')
-  const encoding = validateEncoding(options.preview ? undefined : options.encoding)
+  const encoding = projectEncoding(timeline, options.preview ? undefined : options.encoding)
   if (encoding.codec === 'hevc' && Math.min(width, height) < 16)
     throw Error('HEVC 导出宽高至少为 16 像素，请切换画幅或使用 H.264')
   const clock = frameClock(encoding.fps)

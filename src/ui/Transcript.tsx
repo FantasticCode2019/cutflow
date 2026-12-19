@@ -18,6 +18,8 @@ import type { Capability } from '../core/bridge'
 import { outputSpan, toSource } from '../core/timeline'
 import { playbackIndex } from '../core/playbackIndex'
 import { captionOps, fillerCues, suggestHighlights } from '../core/transcript'
+import { visibleCues } from '../core/captionTranslation'
+import { WordEditor } from './WordEditor'
 import { selectLines } from '../core/scriptEdits'
 import { Icon, Transport, stamp } from './common'
 import './transcript.css'
@@ -35,7 +37,7 @@ type Props = {
   bilingual: () => void
   seek: (cue: Cue) => void
   edit: (op: Operation) => void
-  commit: (change: Partial<Project>, action: string) => void
+  commit: (change: Partial<Project>, action: string) => Timeline | undefined
   notify: (message: string) => void
   help: () => void
   initial?: { type: 'fillers' | 'highlights'; seconds?: number }
@@ -57,6 +59,18 @@ export function Transcript({
   help,
   initial,
 }: Props) {
+  const [wordCue, openWords] = useState<Cue>()
+  const [thinking, think] = useState(false)
+  const active = useRef<symbol | undefined>(undefined)
+  useEffect(() => {
+    think(false)
+    return () => {
+      if (active.current) {
+        active.current = undefined
+        window.cutflow.cancel('intelligence')
+      }
+    }
+  }, [p])
   const [lang, language] = useState<Language>('auto')
   const [query, search] = useState('')
   const [speaker, filter] = useState('')
@@ -88,8 +102,49 @@ export function Transcript({
       (!selectedName || selectedName === ':' + (c.speaker ?? '')) &&
       c.text.toLowerCase().includes(query.toLowerCase()),
   )
-  function suggest(kind: 'fillers' | 'highlights', seconds = budget) {
-    const found = kind === 'fillers' ? fillerCues(usable) : suggestHighlights(usable, t, seconds)
+  async function suggest(kind: 'fillers' | 'highlights', seconds = budget) {
+    if (active.current) return
+    let found: Cue[]
+    if (caps.llm) {
+      const lines = visibleCues(p, t)
+      if (!lines.length) return notify('没有可发送的完整语句')
+      if (!Number.isFinite(seconds) || seconds <= 0) return notify('请输入有效的目标时长')
+      const token = Symbol()
+      active.current = token
+      think(true)
+      try {
+        const input = lines.map((c, id) => ({
+          id,
+          text: c.text,
+          duration: outputSpan(t, c.start, c.end).duration,
+        }))
+        const reply = (await window.cutflow.intelligence('retakes', {
+          mode: kind,
+          seconds,
+          lines: input,
+        })) as { ids?: unknown }
+        if (active.current !== token || !reply) return
+        const ids = reply.ids
+        if (
+          !Array.isArray(ids) ||
+          ids.some((id) => !Number.isSafeInteger(id) || !lines[id]) ||
+          new Set(ids).size !== ids.length
+        )
+          throw Error('模型返回了无效的语句编号')
+        const picks = new Set(ids)
+        found = lines.filter((_, index) => picks.has(index))
+        if (kind === 'highlights' && ids.reduce((sum, id) => sum + input[id].duration, 0) > seconds + 0.001)
+          throw Error('模型选择超出时长预算，请调整后再试')
+      } catch (error) {
+        if (active.current === token) notify((error as Error).message)
+        return
+      } finally {
+        if (active.current === token) {
+          active.current = undefined
+          think(false)
+        }
+      }
+    } else found = kind === 'fillers' ? fillerCues(usable) : suggestHighlights(usable, t, seconds)
     choose(new Set(found.map((c) => c.id)))
     search('')
     filter('')
@@ -228,12 +283,26 @@ export function Transcript({
             </button>
           </div>
           <div className="transcription-actions hints">
-            <button title="选中口头禅和紧邻的重复句" onClick={() => suggest('fillers')}>
-              查口误
-            </button>
-            <button title="按文本和时长推荐完整句段" onClick={() => suggest('highlights')}>
-              提取重点
-            </button>
+            {thinking ? (
+              <button
+                onClick={() => {
+                  active.current = undefined
+                  window.cutflow.cancel('intelligence')
+                  think(false)
+                }}
+              >
+                取消模型分析
+              </button>
+            ) : (
+              <>
+                <button title="选中口头禅和紧邻的重复句" onClick={() => suggest('fillers')}>
+                  查口误
+                </button>
+                <button title="按文本和时长推荐完整句段" onClick={() => suggest('highlights')}>
+                  提取重点
+                </button>
+              </>
+            )}
             <input
               type="number"
               aria-label="精简时长"
@@ -243,6 +312,9 @@ export function Transcript({
             />
             秒
           </div>
+          {wordCue && cues.includes(wordCue) && (
+            <WordEditor project={p} cue={wordCue} close={() => openWords(undefined)} commit={commit} />
+          )}
           <div className="lines" ref={rows}>
             {!present.length && <small>没有匹配的语句</small>}
             {present.map((c) => {
@@ -269,6 +341,18 @@ export function Transcript({
                     </small>
                     <span>{c.text}</span>
                   </button>
+                  {!gone && (
+                    <Icon
+                      title={c.words?.length ? '字词精剪' : '缺少字词时间，请使用整句剪辑'}
+                      disabled={!c.words?.length || !!busy || original}
+                      onClick={() => {
+                        clock.pause()
+                        openWords(c)
+                      }}
+                    >
+                      <Scissors />
+                    </Icon>
+                  )}
                   {gone && cut ? (
                     <Icon
                       title="恢复语句"

@@ -30,7 +30,12 @@ export function* projectAudio<T extends { start: number; end: number }>(
       if (segment.end <= run.in) continue
       const start = run.start + Math.max(0, segment.start - run.in)
       const end = Math.min(run.end, run.start + (segment.end - run.in))
-      if (end - start > EPS) yield { ...segment, start, end }
+      if (end - start > EPS) {
+        const next = { ...segment, start, end }
+        if ('words' in next && (segment.start < run.in - EPS || segment.end > run.out + EPS))
+          delete next.words
+        yield next
+      }
     }
   }
 }

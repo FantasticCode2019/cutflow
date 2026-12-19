@@ -1,3 +1,5 @@
+import { commonRates } from '../core/editClock'
+import { selectPackage, variantScope } from '../core/packageScope'
 import { Updates } from './Updates'
 import { templates, delivery, sharedProcessing } from '../core/delivery'
 import { useEffect, useRef, useState } from 'react'
@@ -203,8 +205,6 @@ function DeliveryOptions({
   )
 }
 
-const commonRates = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60]
-
 export function Delivery({
   project,
   timeline,
@@ -233,8 +233,9 @@ export function Delivery({
     initialTool === 'batch' ? 'batch' : initialTool === 'render' ? 'recipe' : 'movie',
   )
   const [platform, setPlatform] = useState(initialTool === 'waveform' ? 'audiogram' : 'current')
-  const [rate, setRate] = useState(String(defaultEncoding.fps))
-  const [customRate, setCustomRate] = useState('')
+  const projectRate = project.fps ?? defaultEncoding.fps
+  const [rate, setRate] = useState(commonRates.includes(projectRate) ? String(projectRate) : 'custom')
+  const [customRate, setCustomRate] = useState(commonRates.includes(projectRate) ? '' : String(projectRate))
   const [codec, setCodec] = useState(defaultEncoding.codec)
   const [macHardware, setMacHardware] = useState(window.cutflow.appleSilicon)
   const [preset, setPreset] = useState(defaultEncoding.quality)
@@ -245,6 +246,8 @@ export function Delivery({
   const batch = mode === 'batch',
     portable = mode === 'portable',
     recipe = mode === 'recipe'
+  const [packageScope, setPackageScope] = useState('all')
+  const bundle = portable ? selectPackage(project, packageScope) : project
   const video = !portable && !recipe
   const [onlyRange, setOnlyRange] = useState(false)
   const selectedRange = video && !batch && onlyRange ? selection : undefined
@@ -302,7 +305,7 @@ export function Delivery({
         return
       }
       const path = portable
-        ? await window.cutflow.packageProject(project)
+        ? await window.cutflow.packageProject(bundle)
         : recipe
           ? await window.cutflow.saveRecipe(project)
           : batch
@@ -340,7 +343,7 @@ export function Delivery({
               <option value="movie">成片视频 · MP4</option>
               <option value="batch">批量处理 · 每个视频素材单独导出</option>
               <option value="recipe">可编辑工程 · ffmpeg-skill JSON</option>
-              <option value="portable">打包工程 · 含全部原片</option>
+              <option value="portable">打包工程 · 选择原片范围</option>
               <option value="flat">合成工程 · MP4 与引用成片的 JSON</option>
             </select>
           </label>
@@ -383,10 +386,41 @@ export function Delivery({
             />
           )}
           {portable ? (
-            <p>
-              将工程、剪辑方案及素材库中全部 {project.assets.length}{' '}
-              个原始文件复制到新文件夹，包含未使用和已剪掉的内容。移动整个文件夹后可直接打开 project.cutflow。
-            </p>
+            <>
+              <label>
+                打包范围
+                <select
+                  value={packageScope}
+                  disabled={running}
+                  onChange={(e) => setPackageScope(e.target.value)}
+                >
+                  <option value="all">全部原片和方案</option>
+                  <option value="referenced">当前剪辑与所有方案引用的素材</option>
+                  <option value="current">仅当前剪辑引用的素材</option>
+                  {project.versions?.map((v) => (
+                    <option key={v.id} value={variantScope(v.id)}>
+                      仅方案 · {v.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                保留 {bundle.assets.length} / {project.assets.length} 份素材，{bundle.versions?.length ?? 0}{' '}
+                个命名方案。
+                {packageScope === 'all' ? '包括未使用的原片。' : '保留待执行和已停用指令引用的原片。'}
+                原片包含已剪掉的画面和声音。移动整个文件夹后可打开 project.cutflow。
+              </p>
+              <details>
+                <summary>核对将复制的原片</summary>
+                <ol style={{ maxHeight: 150, overflow: 'auto', overflowWrap: 'anywhere' }}>
+                  {bundle.assets.map((a) => (
+                    <li key={a.id} title={a.path}>
+                      {a.name}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            </>
           ) : recipe ? (
             <p>
               JSON 引用原片路径，字幕另存为同目录
@@ -765,7 +799,7 @@ export function Proof({
         )}
         <footer>
           <small>
-            360p 预览 · 30 fps · 目标 {size.width} × {size.height} ·{' '}
+            360p 预览 · {project.fps ?? 30} fps · 目标 {size.width} × {size.height} ·{' '}
             {template.crop ? '主轨居中裁切' : '主轨完整适配'}
             {lufs && ` · ${lufs} LUFS`}
             {template.wave && ' · 混音波形'}

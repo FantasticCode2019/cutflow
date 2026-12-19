@@ -52,3 +52,29 @@ dialog:has(.speakers) {
 .speakers [role='status'] {
   color: var(--accent);
 }
+.speaker-actions {
+  flex-wrap: wrap;
+}
+.speaker-actions button {
+  white-space: nowrap;
+}
+.speaker-review {
+  max-height: 145px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.speaker-review > div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 0;
+}
+.speaker-review small {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.speaker-review button {
+  font-size: 12px;
+  padding: 5px;
+  white-space: nowrap;
+}

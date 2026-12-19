@@ -16,6 +16,8 @@ export const requests = {
   downloadInstaller: 'download-installer',
   checkInstaller: 'check-installer',
   settings: 'settings',
+  intelligence: 'intelligence',
+  connections: 'connections',
   modelSettings: 'model-settings',
   saveModels: 'save-models',
   chooseWhisper: 'choose-whisper',
@@ -25,6 +27,7 @@ export const requests = {
   cleanCache: 'clean-cache',
   capabilities: 'capabilities',
 
+  smoothPreview: 'smooth-preview',
   pick: 'pick',
   runSkill: 'run-skill',
   extractAudio: 'extract-audio',
@@ -32,6 +35,9 @@ export const requests = {
   speechSample: 'speech-sample',
   demo: 'demo',
   align: 'align',
+  storyboard: 'creative-storyboard',
+  sceneIndex: 'creative-index',
+  musicBeats: 'music-beats',
   analyzeScenes: 'analyze-scenes',
 
   open: 'open',
@@ -50,6 +56,7 @@ export const requests = {
   silence: 'silence',
   previewSpeech: 'voice-preview',
   transcribe: 'transcribe',
+  dictate: 'dictate',
   plan: 'plan',
 
   exportVideo: 'export',

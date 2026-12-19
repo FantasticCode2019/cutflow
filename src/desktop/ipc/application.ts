@@ -1,5 +1,6 @@
 import { app, dialog, shell } from 'electron'
 import { extname, isAbsolute } from 'node:path'
+import { registerServices } from './services'
 import { registerPreferences } from './preferences'
 import { showSettings } from '../settings'
 import { capabilities } from '../intelligence'
@@ -10,6 +11,7 @@ import type { DesktopContext } from './context'
 
 export function registerApplication(context: DesktopContext) {
   registerPreferences(context)
+  registerServices(context)
   const { router, jobs, win } = context
   const { handle } = router
   const { run: job } = jobs

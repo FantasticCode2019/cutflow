@@ -1,3 +1,5 @@
+import { translationLanguages } from './captionTranslation'
+import { validTiming } from './wordTiming'
 import { outputSpan } from './timeline'
 import type { Cue, Operation, Timeline } from './types'
 
@@ -31,6 +33,19 @@ export function validateTranscript(cues: Cue[], duration: number): void {
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end - start <= 1e-8) {
       throw new Error(label + '时间无效，结束时间必须晚于开始时间')
     }
+    if (cue.words !== undefined && !validTiming(cue.words, cue.text, end - start))
+      throw Error(label + '字词时间无效')
+    if (
+      cue.translations !== undefined &&
+      (!cue.translations ||
+        Array.isArray(cue.translations) ||
+        typeof cue.translations !== 'object' ||
+        Object.entries(cue.translations).some(
+          ([k, v]) =>
+            !Object.hasOwn(translationLanguages, k) || typeof v !== 'string' || !v.trim() || v.includes('\0'),
+        ))
+    )
+      throw Error(label + '多语言译文无效')
     if (end > duration + 1e-8) throw new Error(label + '超出原片时长，请核对字幕与素材是否匹配')
   })
 }

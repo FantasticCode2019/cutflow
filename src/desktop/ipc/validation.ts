@@ -52,6 +52,7 @@ const encoding: Check = (v) => {
 }
 const selection: Check = (v) => Array.isArray(v) && v.length === 2 && number(v[0]) && number(v[1])
 const asset = fields({ id, path: id, name: text, kind: oneOf('video', 'audio'), duration: number })
+const shots = fields({ token: id, shots: list(fields({ start: number, end: number, text: id }), 40) })
 const cue = fields({ id, start: number, end: number, text })
 const operation = fields({
   id,
@@ -131,8 +132,53 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   checkInstaller: [[id], oneOf('matched', 'mismatch', null)],
   openReleases: [[], none],
   settings: [[], none],
+  intelligence: [[id, record], record],
+  connections: [
+    [
+      (v) =>
+        record(v) &&
+        (v.action === 'list' ||
+          (v.action === 'save' &&
+            fields({
+              id: short,
+              kind: oneOf('json', 'mcp', 'tts'),
+              title: short,
+              url: short,
+              model: short,
+              voice: short,
+              key: optional(nullable(short)),
+            })(v.value)) ||
+          ((v.action === 'remove' || v.action === 'tools') && id(v.id)) ||
+          (v.action === 'invoke' &&
+            id(v.id) &&
+            typeof v.input === 'string' &&
+            v.input.length <= 64000 &&
+            optional(short)(v.tool))),
+    ],
+    fields({
+      entries: list(
+        fields({
+          id,
+          title: id,
+          kind: oneOf('json', 'mcp', 'tts'),
+          url: id,
+          hasKey: flag,
+          key: none,
+          token: none,
+        }),
+        24,
+      ),
+      output: optional(text),
+      file: optional(id),
+      asset: optional(asset),
+      tools: optional(list(fields({ name: id, schema: text, description: text }), 256)),
+    }),
+  ],
   modelSettings: [[], modelSettings],
-  saveModels: [[id, fields({ ...modelFields, asr: serviceDraft, llm: serviceDraft })], modelSettings],
+  saveModels: [
+    [id, fields({ ...modelFields, asr: serviceDraft, llm: serviceDraft }), optional(flag)],
+    modelSettings,
+  ],
   chooseWhisper: [[], nullable(short)],
   testService: [[id, oneOf('asr', 'llm'), serviceDraft], id],
   inspectRuntime: [[], list(fields({ label: id, ok: flag, detail: id }))],
@@ -140,6 +186,7 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   cleanCache: [[cacheType], usage],
   capabilities: [[], fields({ asr: oneOf('local', 'remote', null), llm: nullable(text) })],
 
+  smoothPreview: [[id, optional(flag)], nullable(id)],
   pick: [[count], list(asset)],
   runSkill: [
     [
@@ -169,6 +216,15 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   speechSample: [[], list(asset)],
   extractAudio: [[id, count], nullable(asset)],
   align: [[id, id], number],
+  storyboard: [
+    [id, count],
+    fields({
+      token: id,
+      frames: list(fields({ start: number, end: number, time: number, pixels: recording }), 40),
+    }),
+  ],
+  sceneIndex: [[id, count, optional(shots)], shots],
+  musicBeats: [[id, number, number], list(number, 4000)],
   analyzeScenes: [
     [id, optional(count)],
     fields({
@@ -190,10 +246,11 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
 
   previewSpeech: [[recording], text],
   transcribe: [[recording], text],
+  dictate: [[recording], text],
   transcript: [[project, oneOf('auto', 'zh', 'en')], list(cue)],
   translateSpeech: [[project], list(cue)],
   translateCaptions: [[list(text), id], nullable(list(text))],
-  identifySpeakers: [[project, optional(oneOf('stereo', 'mixed'))], list(cue)],
+  identifySpeakers: [[project, optional(oneOf('stereo', 'mixed', 'cross'))], list(cue)],
   clearAnalysisCache: [[], none],
   importSrt: [[], nullable(list(cue))],
   exportSrt: [[project], flag],

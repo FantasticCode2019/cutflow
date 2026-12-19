@@ -1,3 +1,4 @@
+import { editFps } from './editClock'
 import type { Operation, Timeline } from './types'
 
 export const transitionStyles: Record<string, string> = {
@@ -38,6 +39,7 @@ export function applyTransitions(
   operations: Operation[],
   splits: ReadonlyMap<number, string[]>,
 ) {
+  const transitionFps = editFps(t.fps)
   const { clips } = t
   if (!operations.length || clips.length < 2) return
   const shots = [0]

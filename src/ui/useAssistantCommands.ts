@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { briefRequest } from '../core/modelBrief'
+import { useEffect, useState } from 'react'
 import type { Capability, Bridge } from '../core/bridge'
 import type { Operation, Project } from '../core/types'
 import { silenceRequest, type Analysis } from '../core/assistantSession'
@@ -8,7 +9,8 @@ import { checkProject } from '../core/document'
 import { parseBrief, roughCut, type Brief } from '../core/roughCut'
 import { finishingOps, isOverlayRequest } from '../core/finishing'
 import { followUp } from '../core/followUp'
-import { markPlan, replan } from '../core/replan'
+import { reviewPlan } from '../core/planReview'
+import { markPlan } from '../core/replan'
 import { syncCaption } from '../core/bilingual'
 import { withTranscript } from '../core/scriptEdits'
 import { captionOps } from '../core/transcript'
@@ -22,7 +24,7 @@ import type { useAssistantActivity } from './useAssistantActivity'
 export type Suggestion = { type: 'fillers' | 'highlights'; seconds?: number }
 
 interface Options {
-  api: Pick<Bridge, 'onTranscript' | 'transcript' | 'importSrt' | 'silence' | 'plan'>
+  api: Pick<Bridge, 'onTranscript' | 'transcript' | 'importSrt' | 'silence' | 'plan' | 'intelligence'>
   caps: Capability
   activity: ReturnType<typeof useAssistantActivity>
   assistant: ReturnType<typeof useAssistantSession>
@@ -79,6 +81,18 @@ export function useAssistantCommands({
     )
     return () => clearTimeout(timer)
   }, [running, p, pending])
+  const [review, setReview] = useState<{ source: Project; value: ReturnType<typeof reviewPlan> }>()
+  function confirmReview() {
+    if (!review || review.value.conflict) return
+    setReview(undefined)
+    if (p !== review.source) return notify('工程已变化，请重新审阅')
+    const { operations, changed } = review.value
+    if (changed) {
+      if (!commit({ operations }, '重新规划 · ' + changed + ' 项', true)) return
+      assistant.reconcile(operations)
+    }
+    run(true)
+  }
   function resume() {
     pause()
     stopBefore.current = undefined
@@ -88,24 +102,9 @@ export function useAssistantCommands({
       if (analysis.kind === 'silence') return void submit(analysis.prompt, false, analysis)
       return void submit(analysis.brief.prompt, false, analysis)
     }
-    try {
-      if (p.operations.some((o) => o.status === 'pending' && o.autoPlan)) {
-        const { operations, changed, messages } = replan(projectFile)
-        if (changed) {
-          checkProject({ ...p, operations })
-          if (!commit({ operations }, '重新规划 · ' + changed + ' 项', true)) return
-          assistant.reconcile(operations)
-        }
-        if (changed || messages.length)
-          notify(
-            [changed ? '按当前剪辑更新了 ' + changed + ' 项后续任务' : '', ...messages]
-              .filter(Boolean)
-              .join('。'),
-          )
-      }
-      run(true)
-    } catch (e) {
-      report(e)
+    if (pending) {
+      clock.pause()
+      setReview({ source: p, value: reviewPlan(projectFile) })
     }
   }
   async function loadScript(source: Language | 'file', request?: string) {
@@ -187,7 +186,15 @@ export function useAssistantCommands({
       gaps = await scanSilence(draft, id)
       if (id !== epoch.current) return
     }
-    const { operations: rawSteps, warnings } = roughCut(draft, brief, gaps)
+    let choice
+    if (model) {
+      work('正在由模型挑选粗剪内容')
+      const request = briefRequest(draft, brief)
+      const result = await api.intelligence('brief', request.payload)
+      if (id !== epoch.current) return
+      choice = request.decode(result)
+    }
+    const { operations: rawSteps, warnings } = roughCut(draft, brief, gaps, choice)
     const turnId = crypto.randomUUID()
     const steps = markPlan(rawSteps, turnId)
     const operations = draft.operations.slice()
@@ -262,7 +269,7 @@ export function useAssistantCommands({
     try {
       let ops: Operation[]
       if (!resumed) {
-        const update = followUp(text, p, reference?.ids ?? [])
+        const update = followUp(text, p, reference?.ids ?? [], model)
         if (update) {
           const target = new Set(update.ids)
           const captions = new Map(
@@ -372,7 +379,7 @@ export function useAssistantCommands({
               ? 'music'
               : null
       const turnId = crypto.randomUUID()
-      if (kind) ops = markPlan(finishingOps(p, t, kind, text), turnId)
+      if (kind && !model) ops = markPlan(finishingOps(p, t, kind, text), turnId)
       else if (silenceRequest.test(text)) {
         work('正在分析静音')
         checkpoint({ kind: 'silence', prompt: text })
@@ -418,5 +425,12 @@ export function useAssistantCommands({
     }
   }
 
-  return { submit, resume, loadScript }
+  return {
+    submit,
+    resume,
+    loadScript,
+    review: review?.source === p ? review.value : undefined,
+    confirmReview,
+    closeReview: () => setReview(undefined),
+  }
 }

@@ -112,7 +112,11 @@ export function moveSelection(p: Project, selection: TrackSelection, move: Group
   const transcript = standaloneCues?.length
     ? [
         ...(target.transcript ?? []),
-        ...standaloneCues.map((c) => ({ ...c, ...shift(after, outputSpan(t, c.start, c.end), delta) })),
+        ...standaloneCues.map((c) => ({
+          ...c,
+          words: undefined,
+          ...shift(after, outputSpan(t, c.start, c.end), delta),
+        })),
       ].sort((a, b) => a.start - b.start)
     : target.transcript
   const project = { ...target, operations, transcript }

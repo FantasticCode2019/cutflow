@@ -192,7 +192,10 @@ function placements(
     .concat(additions)
 }
 
-export function replan(p: Project): { operations: Operation[]; changed: number; messages: string[] } {
+export function replan(
+  p: Project,
+  inspect?: (op: Operation) => void,
+): { operations: Operation[]; changed: number; messages: string[] } {
   const operations: Operation[] = [],
     simulated: Operation[] = [],
     messages: string[] = []
@@ -202,6 +205,7 @@ export function replan(p: Project): { operations: Operation[]; changed: number; 
   for (const turn of p.assistant?.turns ?? []) for (const id of turn.ids) ids.add(id)
   for (let i = 0; i < p.operations.length;) {
     const op = p.operations[i]
+    if (op.status === 'pending') inspect?.(op)
     const tag = op.autoPlan
     if (op.status !== 'pending' || !tag) {
       operations.push(op)

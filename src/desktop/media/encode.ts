@@ -90,7 +90,7 @@ export async function encodeComposition(
               '-movie_timescale',
               String(HZ),
               '-video_track_timescale',
-              preview ? String(HZ) : clock.rate.split('/')[0],
+              preview && clock.fps === 30 ? String(HZ) : clock.rate.split('/')[0],
             ]
           : []),
         '-movflags',

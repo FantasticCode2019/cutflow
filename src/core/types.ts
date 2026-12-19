@@ -83,10 +83,13 @@ export interface Operation {
   status: 'pending' | 'applied' | 'disabled'
   prompt?: string
   cueId?: string
+  wordCut?: { text: string; from: number; until: number }
   emphasis?: boolean
 }
 export type SourceRange = { in: number; out: number }
 export interface Project {
+  fps?: number
+  trackLocks?: import('./trackLocks').TrackId[]
   version: 1
   /** Editor session metadata, omitted from snapshots of edits and final media. */
   assistant?: import('./assistantSession').AssistantSession
@@ -97,16 +100,19 @@ export interface Project {
   ranges?: SourceRange[]
   operations: Operation[]
   transcript?: Cue[]
+  subtitleLibrary?: import('./subtitleLibrary').SubtitleLibrary
   versions?: Variant[]
   ratio: '16:9' | '9:16' | '1:1' | 'original'
 }
 export interface Variant {
+  fps?: number
   id: string
   name: string
   sequence: string[]
   ranges?: SourceRange[]
   operations: Operation[]
   transcript?: Cue[]
+  subtitleLibrary?: import('./subtitleLibrary').SubtitleLibrary
   ratio: Project['ratio']
 }
 export interface Clip {
@@ -126,7 +132,11 @@ export interface Clip {
   zoom: number
   opIds: string[]
 }
+/** Seconds relative to this cue. No inferred or evenly spaced timestamps. */
+export type WordTiming = { text: string; start: number; end: number }
 export interface Cue {
+  words?: WordTiming[]
+  translations?: Partial<Record<import('./captionTranslation').TranslationLanguage, string>>
   emphasis?: boolean
   /** Transcript label only. Captions and dialogue keep their original text. */
   speaker?: string
@@ -148,6 +158,7 @@ export interface Music {
   volume: number
 }
 export interface Timeline {
+  fps?: number
   /** Preview-only slices keep bitmap IDs from the full project clock. */
   graphicWindows?: Cue[]
   effects?: Operation[]

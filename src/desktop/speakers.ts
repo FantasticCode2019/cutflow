@@ -1,4 +1,4 @@
-import { VoiceFeatures, groupVoices, profile, voiceRate } from './voiceGroups'
+import { VoiceFeatures, groupVoices, profile, voiceRate, type Profile } from './voiceGroups'
 import { resolve } from 'node:path'
 import { validateTranscript } from '../core/transcript'
 import type { Asset, Cue, Project } from '../core/types'
@@ -41,6 +41,7 @@ async function analyze(
   signal: AbortSignal,
   mixed: boolean,
   nextName: () => string,
+  across?: Profile[],
 ) {
   const input = ['-protocol_whitelist', 'file', '-i', resolve(asset.path)]
   if (!mixed) {
@@ -123,21 +124,26 @@ async function analyze(
     if (left >= 0.85 * audible && right < 3) cue.speaker = '左声道'
     if (right >= 0.85 * audible && left < 3) cue.speaker = '右声道'
   }
-  if (mixed) groupVoices(profiles, nextName)
+  if (across) across.push(...profiles)
+  else if (mixed) groupVoices(profiles, nextName)
 }
 
 /** Assign only unlabelled lines wholly within one continuous source recording. */
 export async function identifySpeakers(
   p: Project,
   signal: AbortSignal,
-  mode: 'stereo' | 'mixed' = 'stereo',
+  mode: 'stereo' | 'mixed' | 'cross' = 'stereo',
 ): Promise<Cue[]> {
   signal.throwIfAborted()
-  if (mode !== 'stereo' && mode !== 'mixed') throw Error('未知的说话人分析方式')
+  if (mode !== 'stereo' && mode !== 'mixed' && mode !== 'cross') throw Error('未知的说话人分析方式')
   if (!p.transcript?.length) throw Error('请先转录或导入逐字稿')
   const { runs } = audioSpans(p)
   validateTranscript(p.transcript, runs.at(-1)?.end ?? 0)
   const result = p.transcript.map((cue) => ({ ...cue }))
+  const across = mode === 'cross' ? ([] as Profile[]) : undefined
+  // A cross-source result carries temporary cluster labels, never names.
+  // They are reviewed in the renderer before anything goes into the edit.
+  if (across) for (const c of result) delete c.speaker
   const taken = new Set(result.map((c) => c.speaker))
   let speaker = 0
   const nextName = () => {
@@ -162,7 +168,7 @@ export async function identifySpeakers(
   for (const [asset, lines] of byAsset) {
     const source = await fileSignature(asset.path)
     try {
-      await analyze(asset, lines, signal, mode === 'mixed', nextName)
+      await analyze(asset, lines, signal, mode !== 'stereo', nextName, across)
     } catch {
       signal.throwIfAborted()
       throw Error('无法分析人声，请检查原片和 FFmpeg 配置')
@@ -171,5 +177,35 @@ export async function identifySpeakers(
       throw Error('分析期间素材发生变化，请重新关联原片')
   }
   signal.throwIfAborted()
+  if (across) {
+    const centers: { vector: number[]; count: number; label: string }[] = []
+    const unusable = new Set<Cue>()
+    const sorted = [...result].sort((a, b) => a.start - b.start)
+    let active: Cue | undefined
+    for (const line of sorted) {
+      if (active && active.end > line.start) {
+        unusable.add(active)
+        unusable.add(line)
+      }
+      if (!active || active.end < line.end) active = line
+    }
+    for (const { cue, vector } of across) {
+      if (unusable.has(cue)) continue
+      const [best, next] = centers
+        .map((g) => ({ g, d: Math.hypot(...vector.map((v, i) => v - g.vector[i])) }))
+        .sort((a, b) => a.d - b.d)
+      if (!best || best.d >= 4.5) {
+        if (centers.length >= 32) continue
+        const label = String(centers.length + 1)
+        centers.push({ vector: vector.slice(), count: 1, label })
+        cue.speaker = label
+      } else if (best.d <= 2.2 && (!next || next.d - best.d >= 1.5)) {
+        const g = best.g
+        cue.speaker = g.label
+        g.count++
+        g.vector = g.vector.map((v, i) => v + (vector[i] - v) / g.count)
+      }
+    }
+  }
   return result
 }

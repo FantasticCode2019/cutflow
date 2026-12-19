@@ -1,3 +1,4 @@
+import { useHandsFree } from './ui/useHandsFree'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { appendScene } from './core/scenes'
 import { createRoot } from 'react-dom/client'
@@ -14,6 +15,7 @@ import {
   Save,
   X,
 } from 'lucide-react'
+import { frameTime, stepFrame } from './core/editClock'
 import type { Asset, Operation } from './core/types'
 import type { Capability } from './core/bridge'
 import { changeEdge } from './core/extendTrim'
@@ -32,11 +34,9 @@ import {
 } from './core/timeline'
 import { describe, Icon } from './ui/common'
 import { Assistant } from './ui/Assistant'
-import { Transcript } from './ui/Transcript'
-import { Speakers } from './ui/Speakers'
 import { syncCaption } from './core/bilingual'
 import Variants from './ui/Variants'
-import { Recent } from './ui/Recent'
+const Recent = lazy(() => import('./ui/Recent').then((m) => ({ default: m.Recent })))
 import { useEditorProject } from './ui/useEditorProject'
 import { useProjectFiles } from './ui/useProjectFiles'
 import { useAssistantActivity } from './ui/useAssistantActivity'
@@ -59,8 +59,12 @@ const Edit = lazy(() => loadDialogs().then((m) => ({ default: m.Edit })))
 const Delivery = lazy(() => loadDialogs().then((m) => ({ default: m.Delivery })))
 const Proof = lazy(() => loadDialogs().then((m) => ({ default: m.Proof })))
 const Help = lazy(() => loadDialogs().then((m) => ({ default: m.Help })))
+const Transcript = lazy(() => import('./ui/Transcript').then((m) => ({ default: m.Transcript })))
+const Speakers = lazy(() => import('./ui/Speakers').then((m) => ({ default: m.Speakers })))
 const Bilingual = lazy(() => import('./ui/Bilingual').then((m) => ({ default: m.Bilingual })))
 const SkillPanel = lazy(() => import('./ui/SkillPanel').then((m) => ({ default: m.SkillPanel })))
+const PlanReview = lazy(() => import('./ui/PlanReview').then((m) => ({ default: m.PlanReview })))
+const CreativeStudio = lazy(() => import('./ui/CreativeStudio').then((m) => ({ default: m.CreativeStudio })))
 const SettingsCenter = lazy(() => import('./ui/SettingsCenter').then((m) => ({ default: m.SettingsCenter })))
 const EffectPanel = lazy(() => import('./ui/EffectPanel').then((m) => ({ default: m.EffectPanel })))
 
@@ -71,6 +75,7 @@ function App() {
     | 'export'
     | 'recent'
     | 'help'
+    | 'creative'
     | 'settings'
     | 'proof'
     | 'queue'
@@ -100,6 +105,12 @@ function App() {
   const { pause, running, busy, listening, speech, isRecording } = activity
   const assistant = useAssistantSession(activity.revokePendingRequest)
   const { analysis, checkpoint } = assistant
+  function updateCapabilities(next: Capability) {
+    // A saved endpoint can change even when the model name does not.
+    // Reset sharing grants on every save and preserve an explicit local mode.
+    assistant.controls.setModel(!!next.llm && (!caps.llm || assistant.controls.model))
+    setCaps(next)
+  }
   const editor = useEditorProject({ api, assistant, pause, report, notify })
   const {
     project: p,
@@ -157,7 +168,7 @@ function App() {
       suggest(undefined)
     },
   })
-  const { submit, resume, loadScript } = useAssistantCommands({
+  const { submit, resume, loadScript, review, confirmReview, closeReview } = useAssistantCommands({
     api,
     caps,
     activity,
@@ -223,7 +234,7 @@ function App() {
   }
 
   useEffect(() => {
-    api.capabilities().then(setCaps).catch(report)
+    api.capabilities().then(updateCapabilities).catch(report)
   }, [])
   useEffect(() => {
     if (!toast) return
@@ -344,7 +355,7 @@ function App() {
     if (!layer || layer.status !== 'applied') return
     try {
       const asset = p.assets.find((a) => a.id === layer.assetId)!
-      const pieces = splitLayer(edited, layer, asset, clock.time)
+      const pieces = splitLayer(edited, layer, asset, frameTime(edited, clock.time))
       saveLayer(pieces[1], clock.time, pieces, layer.id)
     } catch (e) {
       report(e)
@@ -407,11 +418,12 @@ function App() {
       (kind === 'caption' ? [clock.time, Math.min(t.duration, clock.time + 3)] : [current.start, current.end])
     // A selected shot still owns its overlap with a neighbouring shot.
     const wholeClip = !range && kind !== 'caption' && kind !== 'split'
-    const start = wholeClip ? current.sourceStart : toSource(t, kind === 'split' ? clock.time : a)
+    const cutTime = frameTime(t, clock.time)
+    const start = wholeClip ? current.sourceStart : toSource(t, kind === 'split' ? cutTime : a)
     const end = wholeClip ? current.sourceEnd : kind === 'split' ? start : toSource(t, b, 'left')
     clock.pause()
     pause()
-    if (kind === 'split' && !t.clips.some((c) => clock.time > c.start + 0.001 && clock.time < c.end - 0.001))
+    if (kind === 'split' && !t.clips.some((c) => cutTime > c.start + 0.001 && cutTime < c.end - 0.001))
       return notify('请将播放头移到片段内部')
     if (kind !== 'split' && end <= start) return notify('请在视频结束前选择范围')
     if (kind === 'effect') {
@@ -435,8 +447,24 @@ function App() {
     if (kind === 'speed' || kind === 'volume' || kind === 'zoom') draft.value = current[kind]
     show(draft)
   }
+  const hands = useHandsFree({
+    asr: caps.asr,
+    session: draftKey,
+    model: assistant.controls.model,
+    blocked: !!dialog || !!review || !!loading || !!candidate || original || speech !== undefined,
+    interrupt: () => {
+      pause()
+      clock.pause()
+    },
+    submit: (text) => {
+      assistant.controls.type(text)
+      return submit(text)
+    },
+    report,
+  })
   async function start(source: 'pointer' | 'key') {
     if (isRecording() || candidate) return
+    hands.stop()
     pause()
     clock.pause()
     if (!caps.asr) return show('help')
@@ -451,7 +479,15 @@ function App() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (dialog || loading || e.isComposing || e.defaultPrevented) return
+      if (
+        dialog ||
+        review ||
+        loading ||
+        e.isComposing ||
+        e.defaultPrevented ||
+        document.querySelector('dialog .word-editor')
+      )
+        return
       if (e.key === 'Escape') {
         pause()
         clear()
@@ -484,7 +520,8 @@ function App() {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
         clock.pause()
-        clock.seek(clock.time + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 30))
+        const direction = e.key === 'ArrowLeft' ? -1 : 1
+        clock.seek(e.shiftKey ? clock.time + direction : stepFrame(t, clock.time, direction))
       }
       if (e.repeat) return
       if (e.key.toLowerCase() === 's') modify('split')
@@ -591,6 +628,18 @@ function App() {
         )}
         <button
           className="skill-open"
+          title="智能创作"
+          disabled={!!candidate || original || !!loading}
+          onClick={() => {
+            pause()
+            clock.pause()
+            show('creative')
+          }}
+        >
+          智能创作
+        </button>
+        <button
+          className="skill-open"
           title="FFmpeg 工具"
           disabled={!!candidate || original || !!loading}
           onClick={() => openSkill({ tool: p.sequence.length ? 'freeze' : 'background' })}
@@ -670,32 +719,34 @@ function App() {
           currentId={layer?.assetId ?? selected?.assetId}
         >
           {page === 'script' ? (
-            <Transcript
-              project={p}
-              timeline={edited}
-              original={original}
-              clock={clock}
-              caps={caps}
-              busy={busy}
-              load={loadScript}
-              speakers={(ids) => {
-                pause()
-                clock.pause()
-                setSpeakerSelection(ids)
-                show('speakers')
-              }}
-              bilingual={() => {
-                pause()
-                clock.pause()
-                show('bilingual')
-              }}
-              commit={commit}
-              notify={notify}
-              seek={seekCue}
-              edit={(o) => focus(o, true)}
-              help={help}
-              initial={suggestion}
-            />
+            <Suspense fallback={<span role="status">打开逐字稿…</span>}>
+              <Transcript
+                project={p}
+                timeline={edited}
+                original={original}
+                clock={clock}
+                caps={caps}
+                busy={busy}
+                load={loadScript}
+                speakers={(ids) => {
+                  pause()
+                  clock.pause()
+                  setSpeakerSelection(ids)
+                  show('speakers')
+                }}
+                bilingual={() => {
+                  pause()
+                  clock.pause()
+                  show('bilingual')
+                }}
+                commit={commit}
+                notify={notify}
+                seek={seekCue}
+                edit={(o) => focus(o, true)}
+                help={help}
+                initial={suggestion}
+              />
+            </Suspense>
           ) : (
             <Variants
               project={p}
@@ -732,6 +783,7 @@ function App() {
           clock={clock}
           original={original}
           toggle={toggle}
+          setRate={(fps) => commit({ fps: fps === 30 ? undefined : fps }, '工程帧率 · ' + fps + ' fps')}
           setRatio={(ratio) => commit({ ratio }, '更改画面比例')}
           pick={() => importMedia('pick')}
           demo={() => importMedia('demo')}
@@ -798,6 +850,7 @@ function App() {
           submit={() => submit()}
           start={start}
           finish={finish}
+          hands={hands}
           listening={listening}
           speech={speech}
           caps={caps}
@@ -851,6 +904,9 @@ function App() {
           </div>
         }
       >
+        {review && (
+          <PlanReview value={review} close={closeReview} accept={confirmReview} locate={playback.focusStep} />
+        )}
         {dialog === 'skills' && (
           <SkillPanel
             project={p}
@@ -912,13 +968,22 @@ function App() {
           />
         )}
         {dialog === 'speakers' && (
-          <Speakers project={p} selection={speakerSelection} close={close} commit={commit} />
+          <Speakers model={caps.llm} project={p} selection={speakerSelection} close={close} commit={commit} />
         )}
 
+        {dialog === 'creative' && (
+          <CreativeStudio project={p} timeline={edited} close={close} commit={commit} />
+        )}
         {dialog === 'settings' && (
           <SettingsCenter
             close={close}
-            changed={setCaps}
+            add={(asset) => {
+              if (candidate || loading) return false
+              const ok = !!commit({ assets: [...p.assets, asset] }, '导入配音')
+              if (ok) tab('assets')
+              return ok
+            }}
+            changed={updateCapabilities}
             cleared={() => {
               if (analysis?.kind === 'brief' && analysis.cues) checkpoint({ ...analysis, cues: undefined })
             }}
@@ -951,7 +1016,7 @@ function App() {
               close()
               focus(op)
             }}
-            project={p}
+            project={editor.lockedProject}
             timeline={edited}
             close={close}
             busy={setExporting}

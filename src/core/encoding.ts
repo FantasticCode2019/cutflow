@@ -36,6 +36,14 @@ export function validateEncoding(value: Encoding = defaultEncoding): Encoding {
   return { ...settings, bitrate }
 }
 
+// An omitted encoding follows the project. Reject malformed explicit settings
+// even when the caller supplies a valid project frame rate.
+export function projectEncoding(project: { fps?: number }, encoding?: Encoding) {
+  return validateEncoding(
+    encoding === undefined ? { ...defaultEncoding, fps: project.fps ?? defaultEncoding.fps } : encoding,
+  )
+}
+
 export function frameClock(label: number) {
   if (!isFrameRate(label)) throw Error('无效的帧率')
   const num = ntsc.get(label) ?? label

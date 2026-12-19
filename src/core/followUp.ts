@@ -73,7 +73,7 @@ function request(command: string) {
     return
   }
   if (!ref && change && !/^(改成|改为|改到|换成|换为)$/.test(change[2])) return
-  return { subject, value: change?.[3], direction: relative?.[2] }
+  return { subject, value: change?.[3], direction: relative?.[2], standalone: !ref && !!subject && !!change }
 }
 
 function kind(op: Operation) {
@@ -162,7 +162,7 @@ function adjust(
   throw Error('不支持这样修改所指的操作，请在指令列表中手动调整')
 }
 
-export function followUp(text: string, project: Project, targets: string[]) {
+export function followUp(text: string, project: Project, targets: string[], model = false) {
   let literal: string | undefined
   const masked = text.replace(/“([^”]*)”|「([^」]*)」|"([^"]*)"|‘([^’]*)’|'([^']*)'/g, (_, ...groups) => {
     literal = groups.slice(0, 5).find((v) => v !== undefined)
@@ -173,6 +173,9 @@ export function followUp(text: string, project: Project, targets: string[]) {
     .filter(Boolean)
   const edit = clauses.map(request).find((r) => !!r)
   if (!edit) return
+  // With no prior edit, "set the original volume to 40%" is a new
+  // request. Explicit references must still resolve to an existing edit.
+  if (model && !targets.length && edit.standalone) return
   if (clauses.length !== 1) throw Error('请将追问与其他指令分开提交，当前操作保持不变')
 
   if (!targets.length) throw Error('没有可修改的上一条操作，请先选择一轮剪辑指令')

@@ -212,16 +212,19 @@ try {
   assert.equal(saved.operations.find((op) => op.detached).end, 2.5)
   assert.deepEqual(saved.operations.find((op) => op.layer).layer.keys, keys)
   await click('锁定分离音频轨')
+  await click('保存工程 ⌘/Ctrl S')
+  await page.getByText('已保存工程', { exact: true }).waitFor()
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).trackLocks, ['recording'])
   await click('新建工程')
   await order('')
   await click('打开工程 ⌘/Ctrl O')
   await order('ABC')
-  await button('锁定分离音频轨').waitFor()
+  await click('解锁分离音频轨')
   await undo()
   assert(Math.abs((await width(first)) - original) < 1)
   assert.deepEqual(errors, [])
   console.log(
-    'Session track locks, atomic group moves, linked captions, overlay keys, detached audio, outward/rolling trims, undo and project reopen passed',
+    'Persisted track locks, atomic group moves, linked captions, overlay keys, detached audio, outward/rolling trims, undo and project reopen passed',
   )
 } finally {
   await app?.close()

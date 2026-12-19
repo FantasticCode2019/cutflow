@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { mkdir, mkdtemp, stat, readdir, unlink, utimes } from 'node:fs/promises'
 import type { Project, Timeline } from '../core/types'
+import { editFps } from '../core/editClock'
 import { checkProject } from '../core/document'
 import { batchProjects, delivery } from '../core/delivery'
-import { validateEncoding, type Encoding } from '../core/encoding'
+import { projectEncoding, type Encoding } from '../core/encoding'
 import { checkQuality, frameSize, type Quality } from '../core/frameSize'
 import { binary, run } from './media/runtime'
 import { render } from './media/render'
@@ -32,7 +33,7 @@ export async function batchExport(
   encoding?: Encoding,
 ) {
   checkQuality(quality)
-  const settings = validateEncoding(encoding)
+  const settings = projectEncoding(p, encoding)
   const jobs = batchProjects(delivery(p, id).project)
   if (!jobs.length) throw Error('请先导入视频')
   const dir = await mkdtemp(join(folder, 'Cutflow-'))
@@ -88,12 +89,24 @@ async function sourceVersion(file: string) {
   return [dev, ino, size, mtimeNs, ctimeNs].join(':')
 }
 
+function validProofDuration(
+  video: { time_base: string; duration_ts: number; avg_frame_rate: string },
+  count: number,
+  fps: number,
+) {
+  const [n, d] = video.time_base.split('/').map(Number)
+  const [r, s] = video.avg_frame_rate.split('/').map(Number)
+  return Math.abs((video.duration_ts * n) / d - count / fps) < 1e-6 && Math.abs(r / s - fps) < 1e-6
+}
+
 async function cached(
   path: string,
   size: { width: number; height: number },
   count: number,
   intermediate: boolean,
   signal: AbortSignal,
+  fps: number,
+  samples: number,
 ) {
   signal.throwIfAborted()
   try {
@@ -104,7 +117,7 @@ async function cached(
         '-protocol_whitelist',
         'file',
         '-show_entries',
-        'stream=codec_name,time_base,start_pts,duration_ts,nb_frames,width,height',
+        'stream=codec_name,time_base,start_pts,duration_ts,nb_frames,width,height,avg_frame_rate',
         '-of',
         'json',
         '-i',
@@ -119,10 +132,11 @@ async function cached(
       v.width !== size.width ||
       v.height !== size.height ||
       Number(v.nb_frames) !== count ||
-      ![v, a].every(
-        (stream) =>
-          stream.time_base === '1/48000' && stream.start_pts === 0 && stream.duration_ts === count * 1600,
-      )
+      v.start_pts !== 0 ||
+      a.start_pts !== 0 ||
+      a.time_base !== '1/48000' ||
+      a.duration_ts !== samples ||
+      !validProofDuration(v, count, fps)
     )
       return false
     const now = new Date()
@@ -216,15 +230,17 @@ export async function proof(
   for (const { key } of parts) base.update(key)
   const path = join(dir, base.update('final').digest('hex') + '.mp4')
   const total = plan.toFrame - plan.fromFrame
+  const fps = editFps(project.fps)
+  const samples = Math.round((plan.toFrame * 48000) / fps) - Math.round((plan.fromFrame * 48000) / fps)
   const stats: ProofStats = {
-    start: plan.fromFrame / 30,
-    end: plan.toFrame / 30,
+    start: plan.fromFrame / fps,
+    end: plan.toFrame / fps,
     parts: parts.length,
     reused: 0,
     hit: false,
     continuous: plan.continuous,
   }
-  if (await cached(path, size, total, false, signal)) {
+  if (await cached(path, size, total, false, signal, fps, samples)) {
     await verify(used)
     progress(1)
     report?.({ ...stats, reused: parts.length, hit: true })
@@ -234,7 +250,7 @@ export async function proof(
   let finished = 0
   for (const part of parts) {
     signal.throwIfAborted()
-    if (await cached(part.path, size, part.count, true, signal)) {
+    if (fps === 30 && (await cached(part.path, size, part.count, true, signal, fps, part.count * 1600))) {
       stats.reused++
     } else {
       await render(

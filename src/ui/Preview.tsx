@@ -16,11 +16,14 @@ import { musicPlayback, musicPosition, nextAudio, recordingPlayback } from '../c
 import { playbackIndex } from '../core/playbackIndex'
 import { graphicKey } from '../core/graphics'
 import { drawGraphics, graphicFrames } from './graphics'
+import { stepFrame, projectRates, editFps } from '../core/editClock'
 import { frameSize } from '../core/frameSize'
 import type { Asset, Project, Timeline } from '../core/types'
 import { Icon, stamp, Transport } from './common'
 import { LayerCanvas, type LayerControls } from './LayerCanvas'
 import { PreviewFrames } from './previewFrames'
+import { usePlaybackQuality } from './usePlaybackQuality'
+import type { PlaybackMode } from '../core/playbackQuality'
 import './preview.css'
 
 type Props = LayerControls & {
@@ -31,6 +34,7 @@ type Props = LayerControls & {
   original: boolean
   proof: () => void
   toggle: () => void
+  setRate: (rate: number) => void
   setRatio: (r: Project['ratio']) => void
   pick: () => void
   demo: () => void
@@ -139,6 +143,7 @@ function player(
   const overlay = screen.querySelector<HTMLVideoElement>('.preview-overlay')
   const fade = screen.querySelector<HTMLElement>('.preview-fade')
   const canvas = screen.querySelector<HTMLCanvasElement>(':scope > canvas')!
+  const rate = editFps(t.fps)
   const inserts = t.overlays?.filter((item) => !item.layer) ?? []
   const insertAt = playbackIndex(inserts)
   const captionAt = playbackIndex(t.captions)
@@ -248,7 +253,15 @@ function player(
     }
     const cue = t.captions[captionAt(time)]
     const n = cue?.emphasis
-      ? Math.min(9, Math.max(0, Math.floor(time * 30 + 1e-7) - Math.ceil(cue.start * 30 - 1e-7)))
+      ? Math.min(
+          9,
+          Math.max(
+            0,
+            Math.floor(
+              ((Math.floor(time * rate + 1e-7) - Math.ceil(cue.start * rate - 1e-7)) * 30) / rate + 1e-7,
+            ),
+          ),
+        )
       : 9
     const key = (cue ? cue.id + '@' + n : '') + graphicKey(t, time)
     if (key !== caption) {
@@ -380,6 +393,7 @@ export function Preview({
   compared,
   toggle,
   proof,
+  setRate,
   setRatio,
   pick,
   demo,
@@ -394,14 +408,31 @@ export function Preview({
   const [muted, setMuted] = useState(false),
     [playing, setPlaying] = useState(false)
   const size = frameSize(p, 720)
+  const quality = usePlaybackQuality(screen, t, p.assets, clock, playing)
   const mainFrames = useMemo(() => new PreviewFrames(), [t])
+  function playbackError(message: string) {
+    if (quality.media === p.assets) return error(message)
+    quality.change('clear')
+    error('流畅预览播放失败，已切回清晰画面。请重试播放。')
+  }
   useLayoutEffect(() => {
     const layer = screen.current!
-    return player(t, p.assets, clock, layer, mainFrames, time.current!, muted, playing, setPlaying, error)
-  }, [t, muted, size.width, size.height])
+    return player(
+      t,
+      quality.media,
+      clock,
+      layer,
+      mainFrames,
+      time.current!,
+      muted,
+      playing,
+      setPlaying,
+      playbackError,
+    )
+  }, [t, muted, size.width, size.height, quality.media])
   const step = (d: number) => {
     clock.pause()
-    clock.seek(clock.time + d / 30)
+    clock.seek(stepFrame(t, clock.time, d))
   }
   return (
     <section className="preview pane" ref={container}>
@@ -435,17 +466,45 @@ export function Preview({
             </button>
           </div>
         )}
-        <select
-          aria-label="画面比例"
-          value={p.ratio}
-          disabled={original}
-          onChange={(e) => setRatio(e.target.value as Project['ratio'])}
-        >
-          <option>16:9</option>
-          <option>9:16</option>
-          <option>1:1</option>
-          <option value="original">原比例</option>
-        </select>
+        <div className="preview-selects">
+          <select
+            aria-label="播放画质"
+            title="自动模式连续丢帧时生成流畅代理，暂停恢复清晰画面。导出始终使用原片。"
+            value={quality.mode}
+            onChange={(e) => quality.change(e.target.value as PlaybackMode)}
+          >
+            <option value="auto">自动</option>
+            <option value="smooth">流畅</option>
+            <option value="clear">清晰</option>
+          </select>
+          <select
+            aria-label="工程帧率"
+            title="工程帧率 · 逐帧编辑、合成预览与默认导出帧率"
+            disabled={original || !!compared}
+            value={p.fps ?? 30}
+            onChange={(e) => {
+              clock.pause()
+              setRate(Number(e.target.value))
+            }}
+          >
+            {projectRates.map((rate) => (
+              <option key={rate} value={rate}>
+                {rate} fps
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="画面比例"
+            value={p.ratio}
+            disabled={original}
+            onChange={(e) => setRatio(e.target.value as Project['ratio'])}
+          >
+            <option>16:9</option>
+            <option>9:16</option>
+            <option>1:1</option>
+            <option value="original">原比例</option>
+          </select>
+        </div>
       </div>
       <div className="screen-box">
         <div
@@ -467,14 +526,14 @@ export function Preview({
             <LayerCanvas
               timeline={t}
               mainFrames={mainFrames}
-              assets={p.assets}
+              assets={quality.media}
               frame={size}
               clock={clock}
               playing={playing}
               activeLayer={activeLayer}
               pickLayer={original || compared ? undefined : pickLayer}
               transformLayer={original || compared ? undefined : transformLayer}
-              error={error}
+              error={playbackError}
             />
           )}
           {!!t.fades?.length && <div className="preview-fade" aria-hidden />}
@@ -508,6 +567,11 @@ export function Preview({
           <span ref={time}>00:00.00</span>
           <em>/</em>
           {stamp(t.duration)}
+          {quality.feedback && (
+            <small className="preview-health" title={quality.feedback}>
+              {quality.feedback}
+            </small>
+          )}
         </div>
         <div>
           <Icon title="上一帧 ←" onClick={() => step(-1)}>

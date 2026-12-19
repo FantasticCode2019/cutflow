@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type PointerEvent, type RefObject } from 'react'
 import { GripVertical } from 'lucide-react'
+import { frameTime } from '../core/editClock'
 import { nearestSnap, type SnapPoint } from '../core/snapping'
 import { scrollSpeed } from '../core/trackDrop'
 import type { Asset, Operation } from '../core/types'
@@ -23,6 +24,7 @@ type Props = {
   scroll: ElementRef
   pps: number
   duration: number
+  fps?: number
   targets: SnapPoint[]
   snapping: boolean
   clock: Transport
@@ -85,6 +87,7 @@ export function LayerBlocks({
   scroll,
   pps,
   duration,
+  fps,
   targets,
   snapping,
   clock,
@@ -184,7 +187,10 @@ export function LayerBlocks({
     const track = tracks[row]
     if (!track) return
     const dx = d.x - d.x0 + view.scrollLeft - d.left
-    return { row, track, ...layerDropPosition(d.cue, dx, pps, duration, snapping && !d.alt ? d.targets : []) }
+    const drop = layerDropPosition(d.cue, dx, pps, duration, snapping && !d.alt ? d.targets : [])
+    if (Math.abs(dx) >= 4 && !drop.hit)
+      drop.start = frameTime({ duration: Math.max(0, duration - (d.cue.end - d.cue.start)), fps }, drop.start)
+    return { row, track, ...drop }
   }
 
   function update(d: Drag) {

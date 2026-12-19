@@ -97,5 +97,7 @@ export function bilingualCaptions(
  * Once a separate subtitle has been written, edits only share the timing. */
 export function syncCaption(cue: Cue, previous: Operation | undefined, change: Operation): Cue {
   const text = !previous || previous.text === cue.text ? change.text! : cue.text
-  return { ...cue, text, start: change.start, end: change.end }
+  const next = { ...cue, text, start: change.start, end: change.end }
+  if (text !== cue.text || change.start !== cue.start || change.end !== cue.end) delete next.words
+  return next
 }

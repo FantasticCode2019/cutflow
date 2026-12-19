@@ -25,6 +25,7 @@ import type { Operation } from '../core/types'
 import { describe, Icon, stamp } from './common'
 
 type Props = {
+  hands: { state: string; toggle: () => void; stop: () => void }
   turns: Turn[]
   anchor?: string
   pin: (id?: string) => void
@@ -108,6 +109,7 @@ export function Assistant({
   share,
   hasTranscript,
   submitQuick,
+  hands,
   setModel,
   help,
 }: Props) {
@@ -151,7 +153,10 @@ export function Assistant({
             aria-label="对话记录"
             aria-pressed={chat}
             title={chat ? '返回指令列表' : '查看对话并继续修改'}
-            onClick={() => setChat(!chat)}
+            onClick={() => {
+              hands.stop()
+              setChat(!chat)
+            }}
           >
             <MessagesSquare />
             {chat ? '指令' : '对话'}
@@ -361,6 +366,17 @@ export function Assistant({
                 </button>
               )}
               <div className="spacer" />
+              {caps.asr && (
+                <Icon
+                  title={hands.state ? '关闭连续语音' : '连续语音'}
+                  aria-pressed={!!hands.state}
+                  className={hands.state ? 'recording' : ''}
+                  disabled={recording}
+                  onClick={hands.toggle}
+                >
+                  <AudioLines />
+                </Icon>
+              )}
               <Icon
                 className={recording ? 'recording' : ''}
                 title={
@@ -395,7 +411,12 @@ export function Assistant({
                 <ArrowUp />
               </Icon>
             </div>
-            {caps.asr === 'remote' && <small>按住说话会将录音发送到配置的语音服务</small>}
+            {hands.state && (
+              <small role="status">
+                ● 连续语音 · {hands.state} · Esc 停止{caps.asr === 'remote' ? ' · 远程识别' : ''}
+              </small>
+            )}
+            {!hands.state && caps.asr === 'remote' && <small>按住说话会将录音发送到配置的语音服务</small>}
             {model && hasTranscript && (
               <label className="model-lines">
                 <input type="checkbox" checked={includeText} onChange={(e) => share(e.target.checked)} />

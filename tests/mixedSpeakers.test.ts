@@ -169,3 +169,25 @@ test('short, single-group and repeated copies of the same source intervals canno
   }
   assert.ok((await identifySpeakers(one, signal(), 'mixed')).every((c) => !c.speaker))
 })
+
+test('cross-source grouping reuses acoustic labels across recordings without overwriting saved names or overlapping dialogue', async (t) => {
+  const a = await recording(t, 'first')
+  const b = await recording(t, 'second', 2)
+  const transcript = [
+    line(0, 1, '嘉宾'),
+    line(1, 2),
+    line(10, 11),
+    line(11, 12),
+    line(12, 13),
+    line(12.5, 13),
+  ]
+  const p: Project = { ...blank(), assets: [a, b], sequence: [a.id, b.id], transcript }
+  const guesses = await identifySpeakers(p, signal(), 'cross')
+  assert.ok(guesses[0].speaker && guesses[1].speaker)
+  assert.notEqual(guesses[0].speaker, guesses[1].speaker)
+  assert.equal(guesses[0].speaker, guesses[2].speaker)
+  assert.equal(guesses[1].speaker, guesses[3].speaker)
+  assert.equal(guesses[4].speaker, undefined)
+  assert.equal(guesses[5].speaker, undefined)
+  assert.equal(transcript[0].speaker, '嘉宾')
+})

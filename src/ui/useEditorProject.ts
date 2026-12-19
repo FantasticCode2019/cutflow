@@ -20,7 +20,7 @@ interface Options {
 export function useEditorProject({ api, assistant, pause, report, notify }: Options) {
   const [state, setState] = useState(() => openHistory(blank(), '新建工程'))
   const current = useRef(state)
-  // Locks are editing-session state. Keep a ref so late assistant or
+  // Locks persist separately from undo history. Keep a ref so late assistant or
   // import callbacks cannot bypass a lock enabled after the job started.
   const [locks, setLocks] = useState<ReadonlySet<TrackId>>(() => new Set())
   const lockRef = useRef(locks)
@@ -38,12 +38,20 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
   const project = history.at(-1)!.project
   const playback = useEditorPlayback(project, edited, pause)
   const { session, sessionKey, restoreSession } = assistant
-  const projectFile = useMemo(
-    () => (session ? { ...project, assistant: session } : project),
-    [project, session],
+  const lockKey = [...locks].sort().join()
+  const lockedProject = useMemo(
+    () => (locks.size ? { ...project, trackLocks: [...locks] } : project),
+    [project, locks],
   )
-  const [saved, markSaved] = useState<{ project?: Project; sessionKey?: string }>({ project })
-  const unsaved = saved.project !== project || saved.sessionKey !== sessionKey
+  const projectFile = useMemo(
+    () => (session ? { ...lockedProject, assistant: session } : lockedProject),
+    [lockedProject, session],
+  )
+  const [saved, markSaved] = useState<{ project?: Project; sessionKey?: string; lockKey: string }>({
+    project,
+    lockKey,
+  })
+  const unsaved = saved.project !== project || saved.sessionKey !== sessionKey || saved.lockKey !== lockKey
   const { draftKey, backupState, switchDraft } = useDraftBackup({
     api,
     projectFile,
@@ -76,13 +84,14 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     saveId.current++
     switchDraft(recovery)
     pause()
-    lockRef.current = new Set()
+    lockRef.current = new Set(next.trackLocks)
     setLocks(lockRef.current)
     playback.resetPlayback()
     publish(opened)
     markSaved({
       project: recovery || relinked ? undefined : opened.history.at(-1)!.project,
       sessionKey: restoredSession,
+      lockKey: [...lockRef.current].sort().join(),
     })
   }
 
@@ -127,7 +136,7 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
       // An edit made during a save remains dirty. Switching files or
       // starting a newer save invalidates the old completion entirely.
       if ((await api.save(projectFile, priorSteps(history))) && id === saveId.current) {
-        markSaved({ project, sessionKey })
+        markSaved({ project, sessionKey, lockKey })
         notify('已保存工程')
       }
     } catch (e) {
@@ -143,6 +152,7 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     locks,
     toggleLock,
     projectFile,
+    lockedProject,
     playback,
     history,
     edited,

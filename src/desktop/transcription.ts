@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseSrt, speakerName, validateTranscript } from '../core/transcript'
-import type { Asset, Cue, Project, SourceRange } from '../core/types'
+import { timeWords, validTiming } from '../core/wordTiming'
+import type { Asset, Cue, Project, SourceRange, WordTiming } from '../core/types'
 import { audioSpans, projectAudio } from './audioSpans'
 import { env, post, simplified } from './intelligence'
 import { binary } from './media/runtime'
@@ -12,7 +13,7 @@ import { waitForClose } from './childProcesses'
 import { AnalysisCache, clearAnalysisCache, executableSignature, fileSignature } from './transcriptCache'
 
 type Language = 'auto' | 'zh' | 'en' | 'translate-en'
-type Segment = Pick<Cue, 'start' | 'end' | 'text' | 'speaker'>
+type Segment = Pick<Cue, 'start' | 'end' | 'text' | 'speaker' | 'words'>
 // A 5-minute mono PCM16 chunk is 9.6 MB. Keep one chunk on disk at a time.
 const chunkSeconds = 300
 
@@ -183,6 +184,8 @@ async function local(
 ) {
   const file = wav + '.srt'
   await rm(file, { force: true })
+  const details = wav + '.json'
+  await rm(details, { force: true })
   const translate = language === 'translate-en'
   const failure = (translate ? '原声译英' : '本地转录') + '失败，请检查 whisper-cli 和多语言模型路径'
   await run(
@@ -194,6 +197,7 @@ async function local(
       '-f',
       wav,
       '-osrt',
+      ...(!translate ? ['-ojf'] : []),
       '-pp',
       '-of',
       wav,
@@ -210,7 +214,24 @@ async function local(
   const srt = await readFile(file, 'utf8').catch(() => {
     throw new Error(failure)
   })
-  return srt.trim() ? parseSrt(srt) : []
+  const lines = srt.trim() ? parseSrt(srt) : []
+  if (!translate) {
+    const parsed = await readFile(details, 'utf8')
+      .then((raw) => JSON.parse(raw))
+      .catch(() => null)
+    for (const [i, line] of lines.entries()) {
+      const tokens = parsed?.transcription?.[i]?.tokens
+      if (!Array.isArray(tokens)) continue
+      const words = timeWords(
+        line.text,
+        line.start,
+        line.end,
+        tokens.map((t) => ({ text: t?.text, start: t?.offsets?.from / 1000, end: t?.offsets?.to / 1000 })),
+      )
+      if (words) line.words = words
+    }
+  }
+  return lines
 }
 
 async function remote(wav: string, language: Language, signal: AbortSignal): Promise<Segment[]> {
@@ -221,18 +242,41 @@ async function remote(wav: string, language: Language, signal: AbortSignal): Pro
   if (language !== 'auto') body.set('language', language)
   body.set('response_format', 'verbose_json')
   body.set('timestamp_granularities[]', 'segment')
+  body.append('timestamp_granularities[]', 'word')
   signal.throwIfAborted()
   const response = await post('ASR', body, signal, 10 * 60_000)
   if (!Array.isArray(response?.segments)) {
     throw new Error('转录服务未返回时间戳，请使用支持 verbose_json 分段时间戳的模型')
   }
-  return response.segments.map((entry: Omit<Segment, 'speaker'> & { speaker?: unknown }) => {
-    if (!Number.isFinite(entry?.start) || !Number.isFinite(entry?.end) || typeof entry?.text !== 'string') {
-      throw new Error('转录服务返回的片段时间或文本无效')
-    }
-    const speaker = speakerName(Number.isSafeInteger(entry.speaker) ? String(entry.speaker) : entry.speaker)
-    return { start: entry.start, end: entry.end, text: entry.text, ...(speaker && { speaker }) }
-  })
+  const all = Array.isArray(response.words) ? response.words : []
+  return response.segments.map(
+    (entry: Omit<Segment, 'speaker' | 'words'> & { speaker?: unknown; words?: unknown }) => {
+      if (!Number.isFinite(entry?.start) || !Number.isFinite(entry?.end) || typeof entry?.text !== 'string') {
+        throw new Error('转录服务返回的片段时间或文本无效')
+      }
+      const speaker = speakerName(Number.isSafeInteger(entry.speaker) ? String(entry.speaker) : entry.speaker)
+      const candidates = Array.isArray(entry.words)
+        ? entry.words
+        : all.filter((w: WordTiming) => w?.start >= entry.start - 0.05 && w?.end <= entry.end + 0.05)
+      const words = timeWords(
+        entry.text,
+        entry.start,
+        entry.end,
+        candidates.map((w: WordTiming & { word?: string }) => ({
+          text: w?.word ?? w?.text,
+          start: w?.start,
+          end: w?.end,
+        })),
+      )
+      return {
+        start: entry.start,
+        end: entry.end,
+        text: entry.text,
+        ...(speaker && { speaker }),
+        ...(words && { words }),
+      }
+    },
+  )
 }
 
 export async function transcribeTimeline(
@@ -261,7 +305,7 @@ export async function transcribeTimeline(
     const command = disk ? await executableSignature(cli) : await fileSignature(cli)
     if (disk && (!weights || !command)) return null
     // Keep translation distinct from both auto-detected and English transcription.
-    return [language, model, weights, cli, command]
+    return ['word-times-v1', language, model, weights, cli, command]
   }
   const localIdentity = await recognizer()
   const targets = spansForAnalysis(spans, !!disk)
@@ -327,7 +371,16 @@ export async function transcribeTimeline(
           const end = Math.min(part.end, duration)
           if (!text || end - start <= 1e-8 || /^\[(?:blank_audio|silence|no speech)\]$/i.test(text)) continue
           const { speaker } = part
-          parts.push({ start: offset + start, end: offset + end, text, ...(speaker && { speaker }) })
+          const words =
+            language === 'zh' ? part.words?.map((w) => ({ ...w, text: simplified(w.text) })) : part.words
+          const timed = start === part.start && validTiming(words, text, end - start)
+          parts.push({
+            start: offset + start,
+            end: offset + end,
+            text,
+            ...(speaker && { speaker }),
+            ...(timed && { words }),
+          })
         }
         await save(parts.slice(before))
       }

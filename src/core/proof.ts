@@ -1,3 +1,4 @@
+import { editFps } from './editClock'
 import { graphicCues } from './graphics'
 import type { Timeline } from './types'
 import { transitionFps as fps } from './transitions'
@@ -30,7 +31,8 @@ const localEffects = new Set([
 ])
 
 function proofWindow(t: Timeline, selection?: [number, number]) {
-  const total = Math.round(t.duration * fps)
+  const rate = editFps(t.fps)
+  const total = Math.round(t.duration * rate)
   if (!Number.isSafeInteger(total) || total < 1) throw Error('视频不足一帧，无法合成预览')
   if (selection === undefined) return { fromFrame: 0, toFrame: total }
   if (
@@ -42,8 +44,8 @@ function proofWindow(t: Timeline, selection?: [number, number]) {
     selection[0] >= selection[1]
   )
     throw Error('预览选区无效，请重新选择')
-  const fromFrame = Math.min(total - 1, floorFrame(selection[0]))
-  const toFrame = Math.min(total, Math.max(fromFrame + 1, ceilFrame(selection[1])))
+  const fromFrame = Math.min(total - 1, Math.floor(selection[0] * rate + 1e-7))
+  const toFrame = Math.min(total, Math.max(fromFrame + 1, Math.ceil(selection[1] * rate - 1e-7)))
   return { fromFrame, toFrame }
 }
 
@@ -144,6 +146,18 @@ export function proofPlan(
   selection?: [number, number],
   template: { lufs?: number; wave?: boolean } = {},
 ) {
+  // The segmented muxer uses 1,600 audio samples per 30 fps frame.
+  // Other project rates, including fractional NTSC, use a single pass so
+  // the sample rounding phase never restarts at a cache boundary.
+  if (t.fps !== undefined && t.fps !== fps) {
+    const window = proofWindow(t, selection)
+    return {
+      ...window,
+      continuous: true,
+      parts: [{ timeline: t, window, frames: window.toFrame - window.fromFrame }],
+      imageRange: [0, t.duration] as [number, number],
+    }
+  }
   const { fromFrame, toFrame } = proofWindow(t, selection)
   const total = Math.round(t.duration * fps)
   const frames = toFrame - fromFrame

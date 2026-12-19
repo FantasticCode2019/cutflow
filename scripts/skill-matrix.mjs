@@ -224,8 +224,10 @@ function exercise(dir, name, args) {
 
 async function interchange(dir) {
   const assets = await Promise.all(['small.mp4', 'sea.mp4'].map((file) => probe(join(dir, file))))
-  // A valid external render can be outside the desktop's editable subset.
-  assert.throws(() => fromRecipe(fixtures['project.json'], assets, '24 fps'), /frame.fps/)
+  const imported = fromRecipe(fixtures['project.json'], assets, '24 fps')
+  assert.equal(imported.fps, 24)
+  assert.equal(toRecipe(imported).frame.fps, 24)
+  assert.equal(Math.round(checkProject(imported).transitions[0].duration * 24), 7)
   const clips = [
     { src: assets[0].path, in: 0.5, out: 2.5 },
     { src: assets[1].path, out: 1.5 },

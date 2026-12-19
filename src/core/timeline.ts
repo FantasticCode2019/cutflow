@@ -1,3 +1,4 @@
+import { wordCaptions, validateWordCut } from './wordCaptions'
 import { sourceSpans } from './sequence'
 import type { Asset, Operation, Project, Timeline } from './types'
 import { definition, validateEffect } from './effects'
@@ -28,6 +29,7 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
   ) {
     throw new Error('指令编号或状态无效')
   }
+  validateWordCut(op)
   if (op.detached !== undefined && (op.kind !== 'music' || typeof op.detached !== 'boolean'))
     throw Error('分离音频标记无效')
   if (op.layer !== undefined && op.kind !== 'overlay') throw Error('只有叠加画面可以使用视频轨道')
@@ -290,6 +292,7 @@ function projectRecording(t: Timeline, op: Operation, audio: Asset) {
 export function compile(project: Project): Timeline {
   const { spans, assets, duration } = sources(project)
   const t: Timeline = { clips: [], captions: [], music: [], duration: 0, sourceDuration: duration }
+  if (project.fps !== undefined) t.fps = project.fps
   if (!spans.length) return t
 
   // Map independent layers after the sweep so each cue, overlay or transition
@@ -408,6 +411,7 @@ export function compile(project: Project): Timeline {
     }
     i = j
   }
+  const captionText = wordCaptions(project.operations)
   for (const op of layers) {
     if (op.kind === 'music' && op.detached) {
       projectRecording(t, op, assets.get(op.assetId!)!)
@@ -418,9 +422,10 @@ export function compile(project: Project): Timeline {
         ? { start: 0, end: t.duration }
         : outputSpan(t, op.start, op.end)
     if (end - start <= EPS) continue
-    if (op.kind === 'caption')
-      t.captions.push({ id: op.id, start, end, text: op.text!, ...(op.emphasis ? { emphasis: true } : {}) })
-    else if (op.kind === 'music')
+    if (op.kind === 'caption') {
+      const text = captionText(op)
+      if (text) t.captions.push({ id: op.id, start, end, text, ...(op.emphasis ? { emphasis: true } : {}) })
+    } else if (op.kind === 'music')
       t.music.push({
         id: op.id,
         start,

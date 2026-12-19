@@ -2,16 +2,21 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { access, lstat, mkdir, open, readdir, rename, stat, unlink } from 'node:fs/promises'
 import { delimiter, extname, join, resolve } from 'node:path'
+import { validTiming } from '../core/wordTiming'
 import { speakerName } from '../core/transcript'
 
 type Span = { start: number; end: number }
-type Result = { whisper: Span & { text: string; speaker?: string }; silence: Span }
+type Result = {
+  whisper: Span & { text: string; speaker?: string }
+  silence: Span
+  scenes: Span & { text: string }
+}
 type Kind = keyof Result
 const maxAge = 7 * 24 * 60 * 60 * 1000
 const maxFile = 512 * 1024
 const maxBytes = 16 * 1024 * 1024
 const maxEntries = 512
-const owned = /^cutflow-(whisper|silence)-v1-[a-f0-9]{64}\.json(?:\.[a-f0-9-]{36}\.tmp)?$/
+const owned = /^cutflow-(whisper|silence|scenes)-v1-[a-f0-9]{64}\.json(?:\.[a-f0-9-]{36}\.tmp)?$/
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const regular = (info: Stats) => info.isFile() && info.nlink === 1
 
@@ -123,9 +128,24 @@ function valid(kind: Kind, entries: unknown, start: number, end: number) {
     )
       return false
     const fields = Object.keys(entry).length
-    if (kind === 'whisper') {
+    if (kind === 'scenes') {
+      if (
+        fields !== 3 ||
+        typeof entry.text !== 'string' ||
+        !entry.text.trim() ||
+        entry.text.length > 500 ||
+        entry.text.includes('\0')
+      )
+        return false
+    } else if (kind === 'whisper') {
       const labelled = Object.hasOwn(entry, 'speaker')
-      if (fields !== (labelled ? 4 : 3)) return false
+      const timed = Object.hasOwn(entry, 'words')
+      if (fields !== 3 + Number(labelled) + Number(timed)) return false
+      if (
+        timed &&
+        (typeof entry.text !== 'string' || !validTiming(entry.words, entry.text, entry.end - entry.start))
+      )
+        return false
       if (typeof entry.text !== 'string' || !entry.text.trim() || entry.text.includes('\0')) return false
       if (labelled && (!entry.speaker || speakerName(entry.speaker) !== entry.speaker)) return false
     } else if (fields !== 2) return false

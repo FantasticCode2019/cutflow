@@ -197,3 +197,48 @@
     display: none;
   }
 }
+.word-editor {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.word-editor small {
+  color: var(--muted);
+}
+.word-pills,
+.word-range {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.word-pills {
+  max-height: 28vh;
+  overflow: auto;
+}
+.word-pills button {
+  background: var(--raised);
+  padding: 6px 10px;
+  max-width: 100%;
+  white-space: normal;
+}
+.word-pills button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.word-range label {
+  flex: 1;
+  min-width: 100px;
+}
+.word-range input {
+  width: 100%;
+}
+.word-editor footer {
+  flex-wrap: wrap;
+}
+.word-editor [role='alert'] {
+  color: var(--danger);
+}
+dialog:has(.word-editor) {
+  width: min(620px, 94vw);
+}

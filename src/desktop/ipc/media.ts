@@ -5,6 +5,7 @@ import { extensions } from '../assetRegistry'
 import { mediaFingerprint } from '../projectMedia'
 import { alignCamera } from '../sync'
 import { extractAudio } from '../detach'
+import { sceneIndex, storyboard, musicBeats } from '../creativeMedia'
 import { analyzeScenes } from '../scenes'
 import { registerSkills } from './skills'
 import type { DesktopContext } from './context'
@@ -16,6 +17,7 @@ export function registerMedia(ctx: DesktopContext) {
   const { run: job } = jobs
   const { assets, paths } = registry
   router.on('retain', (ids) => registry.retain(ids))
+  handle('smoothPreview', (id, cancel) => registry.smoothPreview(id, cancel))
   handle('pick', (currentCount) =>
     job('import', async (signal) => {
       const { filePaths } = await dialog.showOpenDialog(win, {
@@ -67,6 +69,18 @@ export function registerMedia(ctx: DesktopContext) {
         signal,
       ),
     ),
+  )
+  function registered(id: string) {
+    const asset = assets.get(id)
+    if (!asset) throw Error('请重新导入素材')
+    return asset
+  }
+  handle('storyboard', (id, part) => job('scenes', (signal) => storyboard(registered(id), part, signal)))
+  handle('sceneIndex', (id, part, update) =>
+    job('scenes', (signal) => sceneIndex(ctx.analysisDir, registered(id), part, signal, update)),
+  )
+  handle('musicBeats', (id, offset, length) =>
+    job('scenes', (signal) => musicBeats(registered(id), offset, length, signal)),
   )
   handle('analyzeScenes', (id: string, part: number = 0) =>
     job('scenes', (signal) => {

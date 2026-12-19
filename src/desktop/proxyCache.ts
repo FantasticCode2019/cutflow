@@ -5,7 +5,7 @@ import { basename, join, resolve } from 'node:path'
 
 // Only completed artifacts produced by prepare() and filmstrip(). In
 // particular, never match the UUID-suffixed files a running encoder owns.
-export const artifact = /^[0-9a-f]{64}\.(?:mp4|m4a|peaks|8x128x72\.jpg|poster\.jpg)$/
+export const artifact = /^[0-9a-f]{64}\.(?:mp4|smooth\.mp4|m4a|peaks|8x128x72\.jpg|poster\.jpg)$/
 const regular = (s: Stats) => s.isFile() && s.nlink === 1
 const lastUsed = (s: Stats) => Math.max(s.atimeMs, s.mtimeMs)
 const unchanged = (a: Stats, b: Stats) =>

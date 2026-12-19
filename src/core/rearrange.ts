@@ -33,6 +33,8 @@ export function remap(p: Project, t: Timeline, blocks: Block[], duration: number
     ?.flatMap((cue) => {
       const parts = fragments<Cue>(blocks, cue)
       if (parts.length > 1) splitText = true
+      for (const part of parts)
+        if (part.from > cue.start + epsilon || part.until < cue.end - epsilon) delete part.item.words
       links.set(cue.id, new Map(parts.map((piece) => [piece.block, piece.item.id])))
       return parts.map((piece) => piece.item)
     })

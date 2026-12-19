@@ -150,6 +150,31 @@ test('all nine graphics, looping music, master gain and loudness survive interch
   assert.equal(recipeSrt(p), undefined)
   sameClock(p, fromRecipe(toRecipe(p), [source, music], '包装 2'))
 })
+test('editable recipes retain project frame rates, SMPTE timestamps and transition overlaps', () => {
+  for (const fps of [23.976, 24, 25, 29.97, 35, 59.94, 60]) {
+    const doc = { ...pair, frame: { fps }, transition: { type: 'fade', duration: 0.3 } }
+    const p = fromRecipe(doc, [source, source], '原始帧率')
+    assert.equal(p.fps, fps)
+    const restored = fromRecipe(toRecipe(p), [source, source], '回读')
+    assert.equal(restored.fps, fps)
+    sameClock(p, restored)
+  }
+  const graphics = [{ template: 'title', title: 'A', start: '00:00:00:12', end: '00:00:01:12' }]
+  const p = fromRecipe({ ...one, frame: { fps: 24 }, graphics }, [source], '计时')
+  assert.deepEqual(
+    p.operations.map((op) => [op.start, op.end]),
+    [[0.5, 1.5]],
+  )
+  assert.throws(
+    () =>
+      fromRecipe(
+        { ...pair, frame: { fps: 24 }, transition: { type: 'fade', duration: 0.05 } },
+        [source, source],
+        '单帧转场',
+      ),
+    /转场/,
+  )
+})
 test('refuses unusable paths, unsupported stages and invalid source/timing information', () => {
   for (const [doc, reason] of [
     [{ clips: [] }, /clips/],
@@ -161,7 +186,7 @@ test('refuses unusable paths, unsupported stages and invalid source/timing infor
   ] as const)
     assert.throws(() => recipeSources(doc), reason)
   for (const [doc, reason] of [
-    [{ ...one, frame: { fps: 24 } }, /fps/],
+    [{ ...one, frame: { fps: 24.5 } }, /fps/],
     [{ ...one, frame: { fit: 'crop' } }, /fit/],
     [{ ...one, captions: { srt: 'c.srt' } }, /缺少/],
     [{ clips: [{ src: 'a', in: '0:61' }] }, /时间/],

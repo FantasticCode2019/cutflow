@@ -17,10 +17,15 @@ export function registerPreferences({
   const { handle } = router
   const root = app.getPath('userData')
   handle('modelSettings', () => modelConfig.view())
-  handle('saveModels', (revision, draft) => {
-    if (jobs.has('assistant') || jobs.has('voice-preview'))
+  handle('saveModels', (revision, draft, migrate) => {
+    if (
+      jobs.has('assistant') ||
+      jobs.has('dictation') ||
+      jobs.has('voice-preview') ||
+      jobs.has('intelligence')
+    )
       throw Error('请先暂停语音识别或剪辑助手，再保存模型设置')
-    return modelConfig.save(revision, draft)
+    return modelConfig.save(revision, draft, migrate)
   })
   handle('chooseWhisper', async () => {
     const result = await dialog.showOpenDialog(win, {
@@ -43,7 +48,7 @@ export function registerPreferences({
     dirs: { proxies: join(root, 'proxies'), analysis: analysisDir, proofs: proofDir },
     busy: (kind) =>
       kind === 'analysis'
-        ? jobs.has('assistant')
+        ? jobs.has('assistant') || jobs.has('scenes') || jobs.has('intelligence')
         : kind === 'proofs'
           ? jobs.has('proof')
           : jobs.has('import') || jobs.has('skill'),

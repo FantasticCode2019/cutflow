@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { mkdtemp, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
-import { validateEncoding } from '../core/encoding'
+import { projectEncoding, validateEncoding } from '../core/encoding'
 import { checkQuality, frameSize } from '../core/frameSize'
 import { delivery } from '../core/delivery'
 import { checkProject } from '../core/document'
@@ -33,7 +33,7 @@ function snapshot({ project, frames, quality, mode, platform, selection, encodin
   delivery(project, platform)
   const timeline = checkProject(project)
   if (selection !== undefined)
-    exportWindow(timeline.duration, validateEncoding(encoding).fps, selection, mode)
+    exportWindow(timeline.duration, projectEncoding(project, encoding).fps, selection, mode)
   if (mode !== 'batch' && !timeline.duration) throw Error('没有可导出的视频')
   if (mode === 'batch' && !project.assets.some((a) => a.kind === 'video')) throw Error('请先导入视频')
   const data = JSON.stringify({
@@ -41,6 +41,7 @@ function snapshot({ project, frames, quality, mode, platform, selection, encodin
     operations: project.operations.map(({ prompt, ...op }) => op),
     assistant: undefined,
     transcript: undefined,
+    subtitleLibrary: undefined,
     versions: undefined,
     assets: project.assets.map(({ poster, peaks, imageUrl, visual, url, ...asset }) => asset),
   })
@@ -171,7 +172,7 @@ function makeJob(
   metadata?: Pick<StoredExport, 'canonical' | 'revision' | 'created'>,
 ): Job {
   const { project, mode, quality, platform, selection } = request
-  const encoding = validateEncoding(request.encoding)
+  const encoding = projectEncoding(project, request.encoding)
   if (
     !isAbsolute(path) ||
     path.includes('\0') ||

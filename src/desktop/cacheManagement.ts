@@ -9,7 +9,7 @@ import { clearTranscriptCache } from './transcription'
 const matches = {
   proxies: artifact,
   proofs: /^[a-f0-9]{64}\.mp4$/,
-  analysis: /^cutflow-(whisper|silence)-v1-[a-f0-9]{64}\.json$/,
+  analysis: /^cutflow-(whisper|silence|scenes)-v1-[a-f0-9]{64}\.json$/,
 }
 type Files = { paths: Iterable<string>; active: Iterable<string> }
 export type Store = {

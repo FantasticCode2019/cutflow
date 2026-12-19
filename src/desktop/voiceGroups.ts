@@ -7,7 +7,7 @@ const block = voiceRate / 25
 const bins = 32
 const framesNeeded = 9
 
-type Profile = { cue: Cue; vector: number[]; key: number }
+export type Profile = { cue: Cue; vector: number[]; key: number }
 export class VoiceFeatures {
   private pcm = new Float64Array(block)
   private corr = new Float64Array(61)

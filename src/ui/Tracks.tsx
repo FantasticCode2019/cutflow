@@ -1,3 +1,4 @@
+import { BeatMarkers } from './BeatMarkers'
 import { Wave, Thumbnails } from './TrackMedia'
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import {
@@ -32,7 +33,8 @@ import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
 import { describe, Icon, stamp, Transport } from './common'
 import { cutMarkers } from '../core/silenceMarkers'
 import { nearestSnap, snapPoints } from '../core/snapping'
-import { edgeTrim, frame, type TrimEdge } from '../core/edgeTrim'
+import { editFps, frameTime } from '../core/editClock'
+import { edgeTrim, type TrimEdge } from '../core/edgeTrim'
 import { toggleSelection, emptySelection } from '../core/groupEditing'
 import { layerTrack, type TrackId } from '../core/trackLocks'
 import { TimelineTools, TrackLock, type TrackControls } from './TimelineTools'
@@ -148,6 +150,7 @@ export function Tracks({
     head = useRef<HTMLDivElement>(null),
     guide = useRef<HTMLDivElement>(null),
     preview = useRef<HTMLDivElement>(null)
+  const frame = 1 / editFps(t.fps)
   const [snapping, setSnapping] = useState(true)
   const targets = useMemo(() => snapPoints(t), [t])
   const [zoom, setZoom] = useState(1),
@@ -276,7 +279,7 @@ export function Tracks({
     const hit = snapping && !alt && nearestSnap(targets, raw, pps)
     if (!hit) {
       guide.current!.hidden = true
-      return raw
+      return frameTime(t, raw)
     }
     showGuide(hit.time, hit.label + ' ' + stamp(hit.time))
     return hit.time
@@ -720,6 +723,7 @@ export function Tracks({
                     pps={pps}
                     duration={t.duration}
                     targets={targets}
+                    fps={t.fps}
                     snapping={snapping}
                     clock={clock}
                     guide={guide}
@@ -894,6 +898,7 @@ export function Tracks({
                       <Symbol />
                       {speed}
                       {name}
+                      {!detached && <BeatMarkers asset={assetById.get(c.assetId)!} cue={c} />}
                     </button>
                   )
                 })}

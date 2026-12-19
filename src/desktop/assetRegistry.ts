@@ -3,7 +3,7 @@ import { extname, isAbsolute } from 'node:path'
 import { checkAssetCount, checkProject } from '../core/document'
 import type { Asset, Project, Timeline } from '../core/types'
 import type { Payloads } from './ipc/channels'
-import { filmstrip, prepare, probe } from './media/assets'
+import { filmstrip, prepare, probe, smoothProxy } from './media/assets'
 import { mediaFingerprint } from './projectMedia'
 import { trimProxyCache } from './proxyCache'
 
@@ -44,6 +44,8 @@ export class AssetRegistry {
   private readonly closing = new AbortController()
   private readonly pending = new Set<Promise<unknown>>()
   private thumbnails = Promise.resolve()
+  private smoothTail = Promise.resolve()
+  private smooth = new Map<string, { ctrl: AbortController; task: Promise<string | null> }>()
 
   constructor(
     private readonly cacheDir: string,
@@ -114,6 +116,8 @@ export class AssetRegistry {
         this.assets.delete(id)
         this.paths.delete(id)
         this.paths.delete('still-' + id)
+        this.paths.delete('smooth-' + id)
+        this.smooth.get(id)?.ctrl.abort()
       },
       { once: true },
     )
@@ -155,6 +159,50 @@ export class AssetRegistry {
         })
         .catch(() => {})
     }
+  }
+
+  async smoothPreview(id: string, cancel = false): Promise<string | null> {
+    const ready = this.smooth.get(id)
+    if (cancel) {
+      ready?.ctrl.abort()
+      this.smooth.delete(id)
+      return null
+    }
+    const asset = this.assets.get(id)
+    const source = this.paths.get(id)
+    const lifetime = this.tasks.get(id)
+    if (!asset || !source || !lifetime) throw Error('找不到已导入的视频')
+    if (
+      asset.still ||
+      asset.kind !== 'video' ||
+      (Math.max(asset.width, asset.height) <= 640 && Math.min(asset.width, asset.height) <= 360)
+    )
+      return null
+    if (ready) return ready.task
+    const key = 'smooth-' + id
+    const url = 'cutmedia://local/' + key
+    if (this.paths.has(key)) return url
+    const ctrl = new AbortController()
+    const signal = AbortSignal.any([ctrl.signal, lifetime.signal, this.closing.signal])
+    const task = this.smoothTail
+      .then(async () => {
+        signal.throwIfAborted()
+        if (asset.fingerprint && (await mediaFingerprint(asset.path)) !== asset.fingerprint)
+          throw Error('原片发生变化，请重新导入')
+        const file = await smoothProxy(asset, source, this.cacheDir, signal)
+        signal.throwIfAborted()
+        this.paths.set(key, file)
+        return url
+      })
+      .finally(() => {
+        if (this.smooth.get(id)?.ctrl === ctrl) this.smooth.delete(id)
+      })
+    this.smoothTail = task.then(
+      () => {},
+      () => {},
+    )
+    this.smooth.set(id, { ctrl, task })
+    return this.track(task)
   }
 
   // A failed project validation can discard only its own newly imported IDs.
