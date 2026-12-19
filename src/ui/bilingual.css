@@ -1,0 +1,90 @@
+dialog:has(.bilingual) {
+  width: min(790px, 94vw);
+}
+.bilingual {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: min(620px, 100vh - 165px);
+}
+.translation-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bilingual .translation-tools select {
+  margin: 0;
+  width: 132px;
+  padding: 7px;
+}
+.translation-tools.unpaired {
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+.unpaired > small {
+  color: var(--purple);
+}
+.unpaired span {
+  flex: 1;
+  overflow: auto;
+  max-height: 52px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.translation-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.translation-rows label {
+  display: grid;
+  align-items: center;
+  gap: 18px;
+  grid-template-columns: 1fr 1fr;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  cursor: text;
+  margin: 3px 0;
+}
+.translation-rows label.current {
+  background: var(--tint);
+}
+.translation-rows label.current small {
+  color: var(--accent);
+}
+.translation-rows label span {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.translation-rows small {
+  display: block;
+  font: 11px var(--time);
+  margin-bottom: 5px;
+}
+.bilingual .translation-rows textarea {
+  margin: 0;
+  padding: 7px;
+  height: 55px;
+}
+.translation-preview {
+  min-height: 66px;
+  max-height: 100px;
+  align-content: center;
+  overflow: auto;
+  text-align: center;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  background: var(--stage);
+  border-radius: var(--radius);
+}
+.bilingual footer {
+  margin-top: 5px;
+}

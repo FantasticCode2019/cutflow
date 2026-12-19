@@ -4,6 +4,7 @@ import {
   Captions,
   Check,
   FileText,
+  Languages,
   Mic,
   Pencil,
   RotateCcw,
@@ -30,6 +31,7 @@ type Props = {
   busy: string
   load: (source: Language | 'file') => void
   speakers: (ids: string[]) => void
+  bilingual: () => void
   seek: (cue: Cue) => void
   edit: (op: Operation) => void
   commit: (change: Partial<Project>, action: string) => void
@@ -46,6 +48,7 @@ export function Transcript({
   busy,
   load,
   speakers,
+  bilingual,
   seek,
   edit,
   commit,
@@ -217,6 +220,10 @@ export function Transcript({
                 ))}
               </select>
             )}
+            <button onClick={bilingual} disabled={!!busy}>
+              <Languages />
+              双语字幕
+            </button>
           </div>
           <div className="transcription-actions hints">
             <button title="选中口头禅和紧邻的重复句" onClick={() => suggest('fillers')}>

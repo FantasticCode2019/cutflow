@@ -22,6 +22,10 @@ export function Edit({
 }) {
   const [draft, setDraft] = useState(op),
     [error, setError] = useState('')
+  const separateText =
+    op.kind === 'caption' &&
+    op.cueId &&
+    project.transcript?.some((c) => c.id === op.cueId && c.text !== op.text)
   const patch = (fields: Partial<Operation>) => setDraft({ ...draft, ...fields })
   const split = draft.kind === 'split'
   const max = draft.kind === 'motion' ? 1.5 : draft.kind === 'speed' ? 4 : draft.kind === 'zoom' ? 3 : 1
@@ -76,13 +80,13 @@ export function Edit({
         </div>
         {op.kind === 'caption' && (
           <label>
-            字幕文字
+            {separateText ? '字幕文字 · 逐字稿原文会保留' : '字幕文字'}
             <textarea
               autoFocus
               required
               value={draft.text ?? ''}
               onChange={(e) => patch({ text: e.target.value })}
-              maxLength={500}
+              maxLength={Math.max(500, op.text?.length ?? 0)}
             />
           </label>
         )}

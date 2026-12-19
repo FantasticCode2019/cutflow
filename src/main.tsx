@@ -48,6 +48,8 @@ import { describe, Icon, Transport } from './ui/common'
 import { Assistant } from './ui/Assistant'
 import { Transcript, type Language } from './ui/Transcript'
 import { Speakers } from './ui/Speakers'
+import { Bilingual } from './ui/Bilingual'
+import { syncCaption } from './core/bilingual'
 import Variants from './ui/Variants'
 import { withTranscript } from './core/scriptEdits'
 import { parseBrief, roughCut, type Brief } from './core/roughCut'
@@ -106,7 +108,9 @@ function App() {
   const [selected, select] = useState<Clip>()
   const [op, highlight] = useState<Operation>()
   const layer = !original && !candidate && isLayer(op) ? op : undefined
-  const [dialog, show] = useState<'export' | 'recent' | 'help' | 'proof' | 'queue' | 'speakers' | Operation>()
+  const [dialog, show] = useState<
+    'export' | 'recent' | 'help' | 'proof' | 'queue' | 'speakers' | 'bilingual' | Operation
+  >()
   const [speakerSelection, setSpeakerSelection] = useState<string[]>([])
   const [exporting, setExporting] = useState(false)
   const [running, run] = useState(false)
@@ -567,12 +571,12 @@ function App() {
     try {
       if (o.autoPlan && o.status !== 'disabled') o = { ...o, autoPlan: undefined }
       validate(o, p)
-      const exists = p.operations.some((v) => v.id === o.id)
-      const operations = exists ? p.operations.map((v) => (v.id === o.id ? o : v)) : [...p.operations, o]
+      const previous = p.operations.find((v) => v.id === o.id)
+      const operations = previous ? p.operations.map((v) => (v.id === o.id ? o : v)) : [...p.operations, o]
       const transcript =
         o.kind === 'caption' && o.cueId
           ? p.transcript
-              ?.map((c) => (c.id === o.cueId ? { ...c, text: o.text!, start: o.start, end: o.end } : c))
+              ?.map((c) => (c.id === o.cueId ? syncCaption(c, previous, o) : c))
               .sort((a, b) => a.start - b.start)
           : p.transcript
       if (!commit({ operations, transcript }, (o.status === 'disabled' ? '停用 · ' : '') + describe(o)))
@@ -862,11 +866,12 @@ function App() {
               .filter((o) => target.has(o.id) && o.kind === 'caption' && o.cueId)
               .map((o) => [o.cueId, o]),
           )
+          const prior = new Map(p.operations.filter((o) => target.has(o.id)).map((o) => [o.id, o]))
           const transcript = captions.size
             ? p.transcript
                 ?.map((cue) => {
                   const change = captions.get(cue.id)
-                  return change ? { ...cue, text: change.text!, start: change.start, end: change.end } : cue
+                  return change ? syncCaption(cue, prior.get(change.id), change) : cue
                 })
                 .sort((a, b) => a.start - b.start)
             : p.transcript
@@ -1287,6 +1292,11 @@ function App() {
                 setSpeakerSelection(ids)
                 show('speakers')
               }}
+              bilingual={() => {
+                pause()
+                clock.pause()
+                show('bilingual')
+              }}
               commit={commit}
               notify={notify}
               seek={seekCue}
@@ -1484,6 +1494,7 @@ function App() {
           }}
         />
       )}
+      {dialog === 'bilingual' && <Bilingual project={p} close={close} commit={commit} />}
       {dialog === 'speakers' && (
         <Speakers project={p} selection={speakerSelection} close={close} commit={commit} />
       )}
