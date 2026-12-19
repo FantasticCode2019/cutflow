@@ -22,8 +22,24 @@ export function layerTransform(asset: Asset, frame: { width: number; height: num
   return filters.join(',')
 }
 
-export function layerPlacement(layer: VideoLayer) {
+export function layerPlacement(layer: VideoLayer, start: number, mediaOffset: number) {
+  function axis(name: 'x' | 'y') {
+    const keys = layer.keys
+    if (!keys?.length) return String(layer[name])
+    // Each segment contributes zero before its first key and its full delta
+    // after the second. This also holds the first/last pose outside the keys.
+    const terms = [String(keys[0][name])]
+    for (let i = 1; i < keys.length; i++) {
+      const a = keys[i - 1]
+      const b = keys[i]
+      const delta = b[name] - a[name]
+      if (!delta) continue
+      const elapsed = `(t-${start}+${mediaOffset}-${a.time})`
+      terms.push(`(${delta})*clip(${elapsed}/${b.time - a.time},0,1)`)
+    }
+    return terms.join('+')
+  }
   // 4:4:4 allows odd pixel coordinates. In 4:2:0 FFmpeg snaps positions
   // down to multiples of two, which can visibly shift a small layer.
-  return `overlay=x='round(W*${layer.x}/100-w/2)':y='round(H*${layer.y}/100-h/2)':format=yuv444:alpha=straight`
+  return `overlay=x='round(W*(${axis('x')})/100-w/2)':y='round(H*(${axis('y')})/100-h/2)':format=yuv444:alpha=straight`
 }

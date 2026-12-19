@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { blank, checkProject } from '../src/core/document'
+import { layerPosition } from '../src/core/layers'
 import type { Asset, Project, VideoLayer } from '../src/core/types'
 import { binary, probe, render } from '../src/desktop/media'
 
@@ -159,4 +160,58 @@ test('an on-grid 30fps layer neither skips nor repeats frames after a trim', asy
   pixel(2, 120, 80, 'blue')
   for (let n = 3; n < 33; n++) pixel(n, 120, 80, (n - 3) % 2 ? 'red' : 'lime')
   pixel(33, 120, 80, 'blue')
+})
+
+test('trimmed position keys interpolate on the media clock and hold both endpoints', async (t) => {
+  const { add, place, exportFrames } = await fixture(t)
+  const marker = await add('marker.png', 'color=red:s=240x160')
+  const path = layer(1, {
+    x: 100,
+    y: 0,
+    scale: 10,
+    keys: [
+      { time: 0.8, x: 10, y: 20 },
+      { time: 1.4, x: 90, y: 80 },
+      { time: 2, x: 10, y: 80 },
+    ],
+  })
+  const start = 0.215,
+    offset = 0.615
+  place(marker, path, start, 1.84, offset)
+  const pixel = await exportFrames()
+  pixel(6, 24, 32, 'blue')
+  pixel(7, 24, 32, 'red')
+  pixel(21, 120, 80, 'red')
+  pixel(21, 24, 32, 'blue')
+  pixel(30, 216, 128, 'red')
+  pixel(39, 120, 128, 'red')
+  pixel(55, 24, 128, 'red')
+  pixel(56, 24, 128, 'blue')
+  for (let n = 7; n < 56; n++) {
+    const expected = layerPosition(path, n / 30 - start + offset)
+    const x = Math.round(expected.x * 2.4)
+    const y = Math.round(expected.y * 1.6)
+    pixel(n, x, y, 'red')
+    pixel(n, x - 18, y, 'blue')
+    pixel(n, x, y + 14, 'blue')
+  }
+})
+
+test('one key overrides placement and a full 16-key path can reverse direction on every segment', async (t) => {
+  const { add, place, exportFrames } = await fixture(t)
+  const dot = await add('dot.png', 'color=lime:s=240x160')
+  const keys = Array.from({ length: 16 }, (_, i) => ({
+    time: i / 15,
+    x: i % 2 ? 75 : 25,
+    y: i % 2 ? 25 : 75,
+  }))
+  place(dot, layer(1, { scale: 10, keys }), 0, 1)
+  place(dot, layer(1, { scale: 10, keys: [{ time: 2, x: 0, y: 100 }] }), 1, 2)
+  const pixel = await exportFrames()
+  for (let n = 0; n < 30; n++) {
+    if (n % 2) pixel(n, 120, 80, 'lime')
+    else pixel(n, n % 4 ? 180 : 60, n % 4 ? 40 : 120, 'lime')
+  }
+  pixel(30, 4, 156, 'lime')
+  pixel(59, 120, 80, 'blue')
 })

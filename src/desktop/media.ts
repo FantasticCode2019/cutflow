@@ -794,7 +794,8 @@ export async function render(
       // Match exact output ticks on both inputs, including clips starting between frames.
       graph.push(`${picture}settb=1/${FPS},setpts=N[clock${slot}]`)
       graph.push(`[${slot}:V:0]${source},settb=1/${FPS},setpts=N+${first}[b${slot}]`)
-      graph.push(`[clock${slot}][b${slot}]${layerPlacement(layer)}:${enable}[layer${slot}]`)
+      const placement = layerPlacement(layer, overlay.start, mediaOffset)
+      graph.push(`[clock${slot}][b${slot}]${placement}:${enable}[layer${slot}]`)
     } else {
       graph.push(
         `[${slot}:V:0]${source},settb=AVTB,setpts=PTS-STARTPTS+${seconds(overlay.start)}/TB[b${slot}]`,
