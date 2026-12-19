@@ -397,6 +397,7 @@ export function toRecipe(project: Project, srtFile?: string): object {
       throw Error('原始画幅与第一个保留片段不一致，请先指定画幅')
   }
   const root: Row = { clips, transition, frame }
+  if (t.overlays?.some((o) => o.layer)) throw Error('外部工程无法保留叠加轨道及位置关键帧，请选择合成工程')
   if (t.overlays?.length) throw Error('外部工程无法精确保留补充视频的裁切与铺放')
   if (t.fades?.length) throw Error('外部工程无法保留局部过黑转场')
   const graphics: Row[] = []

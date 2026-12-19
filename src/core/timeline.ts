@@ -2,6 +2,7 @@ import { sourceSpans } from './sequence'
 import type { Asset, Operation, Project, Timeline } from './types'
 import { definition, validateEffect } from './effects'
 import { applyTransitions } from './transitions'
+import { stackLayers, validateLayer } from './layers'
 
 const EPS = 1e-8
 
@@ -28,6 +29,7 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
   }
   if (op.detached !== undefined && (op.kind !== 'music' || typeof op.detached !== 'boolean'))
     throw Error('分离音频标记无效')
+  if (op.layer !== undefined && op.kind !== 'overlay') throw Error('只有叠加画面可以使用视频轨道')
   if (op.mediaOffset !== undefined) {
     const media = assets.get(op.assetId ?? '')
     if (
@@ -68,6 +70,7 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
       if (!asset || asset.kind !== 'video' || !Number.isFinite(asset.duration) || asset.duration <= 0) {
         throw new Error('请选择有效的补充视频素材')
       }
+      if (op.layer !== undefined) validateLayer(op.layer, asset.duration)
       break
     }
     case 'speed':
@@ -439,6 +442,7 @@ export function compile(project: Project): Timeline {
         assetId: asset.id,
         start,
         end: Math.min(end, start + asset.duration - (op.mediaOffset ?? 0)),
+        ...(op.layer ? { layer: op.layer } : {}),
         ...(op.mediaOffset ? { mediaOffset: op.mediaOffset } : {}),
       })
     } else if (op.kind === 'effect') {
@@ -449,6 +453,7 @@ export function compile(project: Project): Timeline {
       t.effects.push({ ...op, start, end: until })
     }
   }
+  if (t.overlays?.some((o) => o.layer)) stackLayers(t.overlays)
   // A user can re-enable a previous detachment after extracting a new one.
   const recordings = t.music.filter((track) => track.detached).sort((a, b) => a.start - b.start)
   if (recordings.some((track, i) => i > 0 && track.start < recordings[i - 1].end - EPS))

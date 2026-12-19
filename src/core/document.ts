@@ -25,10 +25,16 @@ export function editSnapshot({ sequence, ranges, operations, ratio, transcript }
 
 // Only the outer file carries the compatibility marker. In-memory edits
 // (including undo rows) continue to use the original Project schema version.
-export function needsVersion2(project: Pick<Project, 'ranges' | 'operations' | 'versions'>) {
-  return [project, ...(project.versions ?? [])].some(
-    (edit) => edit.ranges !== undefined || edit.operations.some((op) => !!op.mediaOffset || op.detached),
-  )
+export function editVersion(project: Pick<Project, 'ranges' | 'operations' | 'versions'>) {
+  let version = 1
+  for (const edit of [project, ...(project.versions ?? [])]) {
+    if (edit.ranges !== undefined) version = 2
+    for (const op of edit.operations) {
+      if (op.layer) return 3
+      if (op.mediaOffset || op.detached) version = 2
+    }
+  }
+  return version
 }
 
 export function sample(assets: Asset[]): Project {
@@ -57,7 +63,7 @@ export function serialize(project: Project) {
   return JSON.stringify(
     {
       ...project,
-      version: needsVersion2(project) || project.assets.some((a) => a.still || a.recording) ? 2 : 1,
+      version: Math.max(editVersion(project), project.assets.some((a) => a.still || a.recording) ? 2 : 1),
       assets: project.assets.map(({ id, path, fingerprint, duration, recording }) => ({
         id,
         path,

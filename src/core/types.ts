@@ -10,6 +10,7 @@ export interface Asset {
   hasAudio: boolean
   kind: 'video' | 'audio'
   still?: boolean
+  imageUrl?: string
   /** An extracted original can contain deleted speech. Exclude it from automatic soundtracks. */
   recording?: boolean
   url: string
@@ -28,6 +29,30 @@ export type OpKind =
   | 'fade'
   | 'overlay'
   | 'effect'
+export interface LayerKey {
+  /** Seconds from the beginning of the original overlay file, before its in-point is subtracted. */
+  time: number
+  x: number
+  y: number
+}
+export interface VideoLayer {
+  track: number
+  /** Position of the center as a percentage of the output frame. */
+  x: number
+  y: number
+  scale: number
+  rotation: number
+  opacity: number
+  keys?: LayerKey[]
+}
+export interface Overlay {
+  id: string
+  assetId: string
+  start: number
+  end: number
+  mediaOffset?: number
+  layer?: VideoLayer
+}
 /** start/end are seconds on the unedited concatenation of sequence, including deleted material */
 export interface Operation {
   id: string
@@ -35,6 +60,7 @@ export interface Operation {
   detached?: boolean
   /** Playback in-point for a timed music or B-roll layer. */
   mediaOffset?: number
+  layer?: VideoLayer
   kind: OpKind
   effect?: string
   params?: Record<string, number | string | boolean>
@@ -104,7 +130,7 @@ export interface Music {
 export interface Timeline {
   effects?: Operation[]
   transitions?: import('./transitions').Transition[]
-  overlays?: { mediaOffset?: number; id: string; assetId: string; start: number; end: number }[]
+  overlays?: Overlay[]
   fades?: { id: string; start: number; end: number }[]
   clips: Clip[]
   captions: Cue[]

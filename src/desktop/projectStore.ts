@@ -2,7 +2,7 @@ import type { SavedStep } from '../core/history'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, join, extname, isAbsolute } from 'node:path'
-import { needsVersion2, serialize } from '../core/document'
+import { editVersion, serialize } from '../core/document'
 import type { Project } from '../core/types'
 import type { RecentFile } from '../core/bridge'
 
@@ -30,7 +30,7 @@ export function projectText(p: Project, steps: SavedStep[] = []) {
   }
   if (!rows.length) return data
   const doc = JSON.parse(data)
-  if (rows.some(({ edit }) => needsVersion2(edit))) doc.version = 2
+  doc.version = Math.max(doc.version, ...rows.map(({ edit }) => editVersion(edit)))
   return JSON.stringify({ ...doc, undo: rows })
 }
 

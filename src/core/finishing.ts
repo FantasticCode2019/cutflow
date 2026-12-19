@@ -202,7 +202,7 @@ export function finishingOps(
   if (!timeline.duration || !timeline.clips.length) throw new Error('请先在时间线上保留一段视频')
   const t = timeline
   const existing = project.operations
-    .filter((o) => o.kind === kind && !o.detached && o.status !== 'disabled')
+    .filter((o) => o.kind === kind && !o.detached && !o.layer && o.status !== 'disabled')
     .map((o) => ({
       ...outputSpan(t, o.start, o.end),
       assetId: o.assetId,

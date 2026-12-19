@@ -126,6 +126,10 @@ async function ingest(files: string[], signal: AbortSignal) {
         if (signal.aborted) return reject(new Error('已取消导入'))
         paths.set(asset.id, preview.path)
         asset.url = 'cutmedia://local/' + asset.id
+        if (asset.still) {
+          paths.set('still-' + asset.id, file)
+          asset.imageUrl = 'cutmedia://local/still-' + asset.id
+        }
         asset.poster = preview.poster
         assets.set(asset.id, asset)
         if (asset.kind === 'video')
@@ -172,6 +176,7 @@ ipcMain.on('retain', (e, ids: string[]) => {
       task.abort()
       cacheTasks.delete(id)
       paths.delete(id)
+      paths.delete('still-' + id)
       assets.delete(id)
     }
 })
@@ -299,7 +304,8 @@ async function openProject(file: string) {
     checkProject(doc)
     return { project: doc, history: [], relinked: false }
   }
-  if ((p as { version?: unknown } | null)?.version === 2) p.version = 1
+  const version = (p as { version?: unknown } | null)?.version
+  if (version === 2 || version === 3) p.version = 1
   if (p?.version !== 1 || !Array.isArray(p.assets)) throw Error('无效的 Cutflow 工程')
   checkAssetCount(p.assets.length)
   if (
