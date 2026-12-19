@@ -1495,7 +1495,14 @@ function App() {
         />
       )}
       {dialog === 'bilingual' && (
-        <Bilingual project={p} close={close} commit={commit} local={caps.asr === 'local'} />
+        <Bilingual
+          project={p}
+          timeline={edited}
+          model={caps.llm}
+          close={close}
+          commit={commit}
+          local={caps.asr === 'local'}
+        />
       )}
       {dialog === 'speakers' && (
         <Speakers project={p} selection={speakerSelection} close={close} commit={commit} />

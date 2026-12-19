@@ -15,6 +15,7 @@ import { fromRecipe, recipeSources, recipeCaptionPath, recipeSrt, toRecipe } fro
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { analyzeSilence } from './silence'
+import { translateCaptions } from './translation'
 import { identifySpeakers } from './speakers'
 import { probe, prepare, render, filmstrip } from './media'
 import { analyzePoster } from './poster'
@@ -391,6 +392,27 @@ handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en') =>
     }
     return transcribeTimeline(p, language, signal, (msg) => send('transcript-progress', msg), analysisDir())
   }),
+)
+handle('translate-captions', (lines: string[], target: string) =>
+  job('assistant', (signal) =>
+    translateCaptions(
+      lines,
+      target,
+      signal,
+      (msg) => send('transcript-progress', msg),
+      async (detail) =>
+        (
+          await dialog.showMessageBox(win, {
+            type: 'question',
+            message: '发送待翻译的字幕原文？',
+            detail,
+            buttons: ['取消', '发送并翻译'],
+            cancelId: 0,
+            defaultId: 0,
+          })
+        ).response === 1,
+    ),
+  ),
 )
 handle('translate-speech', (p: Project) =>
   job('assistant', (signal) => {

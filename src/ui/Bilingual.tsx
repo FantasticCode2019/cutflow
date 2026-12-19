@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, FileText, Languages, Loader } from 'lucide-react'
 import {
   alignTranslations,
@@ -7,6 +7,7 @@ import {
   readTranslations,
   type CaptionLayout,
 } from '../core/bilingual'
+import { translationCues, translationLanguages, type TranslationLanguage } from '../core/captionTranslation'
 import type { Cue, Project, Timeline } from '../core/types'
 import { Icon, Modal, stamp } from './common'
 import './bilingual.css'
@@ -21,21 +22,30 @@ const pageSize = 20
 
 type Props = {
   project: Project
+  timeline: Timeline
+  model: string | null
   local: boolean
   close: () => void
   commit: (change: Pick<Project, 'operations'>, action: string) => Timeline | undefined
 }
 
-export function Bilingual({ project, local, close, commit }: Props) {
+export function Bilingual({ project, timeline, model, local, close, commit }: Props) {
   const cues = project.transcript ?? []
   const [{ translations, layout }, setDraft] = useState(() => readTranslations(project))
+  const [target, setTarget] = useState<TranslationLanguage>('en')
+  const eligible = useMemo(
+    () => (model ? translationCues(project, timeline) : []),
+    [model, project, timeline],
+  )
+  const needed = useMemo(() => eligible.filter((cue) => !translations.has(cue.id)), [eligible, translations])
   const [unmatched, setUnmatched] = useState<Cue[]>([])
   const [index, focus] = useState(0)
   const [extra, browse] = useState(0)
   const [error, setError] = useState('')
-  const [loading, load] = useState<'speech' | 'file'>()
+  const [loading, load] = useState<'speech' | 'file' | 'model'>()
   const [message, report] = useState('')
   const pending = useRef<(() => void) | undefined>(undefined)
+  const touched = useRef(new Set<string>())
   useEffect(() => () => pending.current?.(), [])
   const fields = useRef<(HTMLTextAreaElement | null)[]>([])
   const active = cues[index]
@@ -61,6 +71,7 @@ export function Bilingual({ project, local, close, commit }: Props) {
     }
   }
   function edit(id: string, value: string) {
+    if (pending.current) touched.current.add(id)
     const updated = new Map(translations)
     if (value.trim()) updated.set(id, value)
     else updated.delete(id)
@@ -75,26 +86,50 @@ export function Bilingual({ project, local, close, commit }: Props) {
   function stop() {
     pending.current?.()
     load(undefined)
-    report('已取消译英，保留现有译文。')
+    report(loading === 'model' ? '已取消翻译，保留现有译文。' : '已取消译英，保留现有译文。')
   }
   function dismiss() {
     pending.current?.()
     close()
   }
-  async function read(from: 'speech' | 'file') {
+  async function read(from: 'speech' | 'file' | 'model') {
     if (pending.current) return
     const speech = from === 'speech'
+    const remote = from === 'model'
     load(from)
     setError('')
-    report(speech ? '正在准备原声译英…' : '')
-    const off = speech ? window.cutflow.onTranscript(report) : undefined
+    report(speech ? '正在准备原声译英…' : remote ? '请确认要发送的字幕。' : '')
+    const off = from !== 'file' ? window.cutflow.onTranscript(report) : undefined
+    const changed = new Set<string>()
+    touched.current = changed
     const cancel = () => {
       pending.current = undefined
       off?.()
-      if (speech) window.cutflow.cancel('assistant')
+      if (from !== 'file') window.cutflow.cancel('assistant')
     }
     pending.current = cancel
     try {
+      if (remote) {
+        const input = await window.cutflow.translateCaptions(
+          needed.map((cue) => cue.text),
+          target,
+        )
+        if (pending.current !== cancel) return
+        if (!input) return report('已取消翻译，未发送字幕。')
+        setDraft((current) => {
+          const merged = new Map(current.translations)
+          needed.forEach((cue, i) => {
+            // An intentional deletion while the model runs also counts as an edit.
+            if (!changed.has(cue.id) && !merged.has(cue.id)) merged.set(cue.id, input[i])
+          })
+          return {
+            translations: merged,
+            layout: current.layout === 'source' ? 'source-first' : current.layout,
+          }
+        })
+        report(translationLanguages[target] + '草稿已生成，请校对后应用。')
+        return
+      }
       const input = await (speech ? window.cutflow.translateSpeech(project) : window.cutflow.importSrt())
       if (pending.current !== cancel || !input) return
       const result = alignTranslations(cues, input)
@@ -103,7 +138,7 @@ export function Bilingual({ project, local, close, commit }: Props) {
       setDraft((current) => {
         const merged = new Map(current.translations)
         for (const [id, text] of result.translations) {
-          if (!speech || (!merged.has(id) && !translations.has(id))) merged.set(id, text)
+          if (!speech || (!merged.has(id) && !translations.has(id) && !changed.has(id))) merged.set(id, text)
         }
         return { translations: merged, layout: current.layout === 'source' ? 'source-first' : current.layout }
       })
@@ -175,7 +210,44 @@ export function Bilingual({ project, local, close, commit }: Props) {
             ))}
           </select>
         </div>
-        {local && (
+        {model ? (
+          <div className="translation-tools model-translation">
+            <label>
+              目标语言
+              <select
+                aria-label="目标语言"
+                disabled={!!loading}
+                value={target}
+                onChange={(e) => setTarget(e.target.value as TranslationLanguage)}
+              >
+                {Object.entries(translationLanguages).map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {loading === 'model' ? (
+              <button className="secondary" onClick={stop}>
+                <Loader className="spin" />
+                取消翻译
+              </button>
+            ) : (
+              <button
+                className="secondary"
+                disabled={!!loading || !needed.length}
+                onClick={() => read('model')}
+              >
+                <Languages />
+                翻译缺失字幕
+              </button>
+            )}
+            <small>确认后向模型发送 {needed.length} 句原文。跳过已填、已停用和被剪切的句子。</small>
+          </div>
+        ) : (
+          <small>翻译到更多语言可在设置中配置模型服务，重启后生效。</small>
+        )}
+        {(local || message) && (
           <small role="status" className={message ? 'accent' : undefined}>
             {message || '本地 Whisper 自动识别原声音轨并译成英文，只补空白。手动修改的逐字稿不参与翻译。'}
           </small>

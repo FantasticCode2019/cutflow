@@ -17,6 +17,19 @@ dialog:has(.bilingual) {
   width: 132px;
   padding: 7px;
 }
+.model-translation label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: auto;
+  margin: 0;
+}
+.model-translation small {
+  flex: 1;
+}
+.model-translation button {
+  min-width: 130px;
+}
 .translation-tools.unpaired {
   padding: 6px;
   border-radius: var(--radius);

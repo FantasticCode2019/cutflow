@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { compile, outputSpan, toSource, validate, validateOutputCuts, type OutputCut } from '../core/timeline'
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
 import { binary } from './media'
+import { visibleCues } from '../core/captionTranslation'
 import { soundtrackAssets } from '../core/finishing'
 
 const run = promisify(execFile)
@@ -27,7 +28,7 @@ export function capabilities(): { asr: 'local' | 'remote' | null; llm: string | 
 }
 
 // Never follow redirects with recorded audio, prompts or credentials.
-function endpoint(service: 'LLM' | 'ASR') {
+export function endpoint(service: 'LLM' | 'ASR') {
   const raw = env(service + '_URL') || ''
   const invalid = new Error('服务地址需使用 HTTPS 或本机 HTTP 地址')
   if (!URL.canParse(raw)) throw invalid
@@ -304,20 +305,7 @@ function parsePlan(
 }
 
 function transcriptSnippets(project: Project, timeline: Timeline) {
-  // Without word timings a partially cut cue may contain deleted speech. Omit it.
-  const spans: { start: number; end: number }[] = []
-  for (const clip of timeline.clips) {
-    const last = spans.at(-1)
-    if (last && clip.sourceStart <= last.end + 1e-8) last.end = clip.sourceEnd
-    else spans.push({ start: clip.sourceStart, end: clip.sourceEnd })
-  }
-  let cursor = 0
-  const source = [...(project.transcript ?? [])].sort((a, b) => a.start - b.start)
-  const visible = source.filter((cue) => {
-    while (cursor < spans.length && spans[cursor].end <= cue.start) cursor++
-    const span = spans[cursor]
-    return span && span.start <= cue.start + 1e-8 && span.end + 1e-8 >= cue.end
-  })
+  const visible = visibleCues(project, timeline)
   // Give long projects even coverage across the full sequence.
   const count = Math.min(80, visible.length)
   return Array.from({ length: count }, (_, i) => {

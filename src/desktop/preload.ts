@@ -46,6 +46,7 @@ const api: Bridge = {
   cancel: (kind) => ipcRenderer.send('cancel', kind),
   transcript: (p, language) => ipcRenderer.invoke('transcript', p, language),
   identifySpeakers: (p, mode) => ipcRenderer.invoke('identify-speakers', p, mode),
+  translateCaptions: (lines, target) => ipcRenderer.invoke('translate-captions', lines, target),
   translateSpeech: (p) => ipcRenderer.invoke('translate-speech', p),
   clearAnalysisCache: () => ipcRenderer.invoke('clear-analysis-cache'),
   importSrt: () => ipcRenderer.invoke('import-srt'),
