@@ -136,6 +136,43 @@ export function Edit({
   )
 }
 
+function DeliveryOptions({
+  platform,
+  setPlatform,
+  quality,
+  setQuality,
+  disabled = false,
+}: {
+  platform: string
+  setPlatform: (id: string) => void
+  quality: Quality
+  setQuality: (q: Quality) => void
+  disabled?: boolean
+}) {
+  return (
+    <>
+      <label>
+        平台模板
+        <select disabled={disabled} value={platform} onChange={(e) => setPlatform(e.target.value)}>
+          {Object.entries(templates).map(([id, t]) => (
+            <option value={id} key={id}>
+              {t.label}
+              {t.ratio ? ' · ' + t.ratio : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        画面尺寸
+        <select value={quality} disabled={disabled} onChange={(e) => setQuality(+e.target.value as Quality)}>
+          <option value="1080">1080p</option>
+          <option value="720">720p</option>
+        </select>
+      </label>
+    </>
+  )
+}
+
 export function Delivery({
   project,
   timeline,
@@ -235,32 +272,13 @@ export function Delivery({
               项，包括适用的调色、降噪、防抖和主轨音频效果。忽略剪切、配乐、图文与其他时间线编辑。取消将保留已完成的文件。
             </p>
           )}
-          <label>
-            平台模板
-            <select
-              disabled={progress !== null}
-              value={platform}
-              onChange={(e) => setPlatform(e.target.value)}
-            >
-              {Object.entries(templates).map(([id, t]) => (
-                <option value={id} key={id}>
-                  {t.label}
-                  {t.ratio ? ' · ' + t.ratio : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            画面尺寸
-            <select
-              value={quality}
-              disabled={progress !== null}
-              onChange={(e) => setQuality(+e.target.value as Quality)}
-            >
-              <option value="1080">1080p</option>
-              <option value="720">720p</option>
-            </select>
-          </label>
+          <DeliveryOptions
+            platform={platform}
+            setPlatform={setPlatform}
+            quality={quality}
+            setQuality={setQuality}
+            disabled={progress !== null}
+          />
           <p>
             {batch && target.ratio === 'original' ? '按各素材比例' : size.width + ' × ' + size.height} · 30
             fps · H.264 / AAC · MP4
@@ -357,15 +375,25 @@ export function Proof({
   const [url, setUrl] = useState(''),
     [error, setError] = useState(''),
     [progress, setProgress] = useState(0)
+  const [platform, setPlatform] = useState('current')
+  const [quality, setQuality] = useState<Quality>(720)
+  const position = useRef(time)
+  const { project: target, template } = delivery(project, platform)
+  const size = frameSize(target, quality)
+  const preview = frameSize(target, 360)
+  const lufs = timeline.effects?.findLast((o) => o.effect === 'loudness')?.params?.lufs ?? template.lufs
   useEffect(() => {
     const ctrl = new AbortController()
+    setUrl('')
+    setError('')
+    setProgress(0)
     busy(true)
     const stop = window.cutflow.onProgress(setProgress)
     void (async () => {
       try {
-        const frames = await captionFrames(timeline, frameSize(project, 360), ctrl.signal)
+        const frames = await captionFrames(timeline, preview, ctrl.signal)
         ctrl.signal.throwIfAborted()
-        const path = await window.cutflow.proof(project, frames)
+        const path = await window.cutflow.proof(project, frames, platform, quality)
         if (!ctrl.signal.aborted) setUrl(path)
       } catch (e) {
         if (!ctrl.signal.aborted) setError((e as Error).message)
@@ -379,18 +407,31 @@ export function Proof({
       stop()
       busy(false)
     }
-  }, [project, timeline, busy])
+  }, [project, timeline, busy, platform, quality])
   return (
     <Modal close={close} title="合成预览">
       <div className="proof">
+        <div className="pair">
+          <DeliveryOptions
+            platform={platform}
+            setPlatform={setPlatform}
+            quality={quality}
+            setQuality={setQuality}
+          />
+        </div>
         {error ? (
           <p className="error">{error}</p>
         ) : url ? (
           <video
             controls
             src={url}
+            style={{ maxHeight: 'min(60vh, calc(100vh - 260px))' }}
             onLoadedMetadata={(e) => {
-              e.currentTarget.currentTime = time >= timeline.duration - 0.05 ? 0 : time
+              e.currentTarget.currentTime =
+                position.current >= timeline.duration - 0.05 ? 0 : position.current
+            }}
+            onTimeUpdate={(e) => {
+              position.current = e.currentTarget.currentTime
             }}
           />
         ) : (
@@ -400,7 +441,11 @@ export function Proof({
           </>
         )}
         <footer>
-          <small>CPU · 360p · 使用原片合成，重复查看会复用缓存</small>
+          <small>
+            360p 预览 · 目标 {size.width} × {size.height} · {template.crop ? '主轨居中裁切' : '主轨完整适配'}
+            {lufs && ` · ${lufs} LUFS`}
+            {template.wave && ' · 混音波形'}
+          </small>
           <div className="spacer" />
           <button className="secondary" onClick={close}>
             {url || error ? '返回编辑' : '取消合成'}

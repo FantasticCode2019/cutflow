@@ -67,12 +67,22 @@ export async function proof(
   frames: Record<string, string>,
   progress: (v: number) => void,
   signal: AbortSignal,
+  platform = 'current',
+  quality: Quality = 720,
 ) {
-  const t = checkProject(p)
+  signal.throwIfAborted()
+  if (quality !== 720 && quality !== 1080) throw Error('无效的预览尺寸')
+  const { project, template } = delivery(p, platform)
+  const t = checkProject(project)
+  const size = frameSize(project, 360)
+  const target = frameSize(project, quality)
+  const scale = Math.max(size.width, size.height) / Math.max(target.width, target.height)
   const hash = createHash('sha256')
     .update(binary('ffmpeg'))
-    .update(serialize({ ...p, revision: 0, name: '', transcript: undefined, versions: undefined }))
+    .update(JSON.stringify({ platform, quality, template, size }))
+    .update(serialize({ ...project, revision: 0, name: '', transcript: undefined, versions: undefined }))
   for (const asset of p.assets) {
+    signal.throwIfAborted()
     const info = await stat(asset.path)
     hash.update(JSON.stringify([info.size, info.mtimeMs]))
   }
@@ -83,13 +93,19 @@ export async function proof(
     .then(() => probe(path))
     .catch(() => undefined)
   signal.throwIfAborted()
-  if (result?.hasAudio && result.kind === 'video' && Math.abs(result.duration - t.duration) < 0.1) {
+  if (
+    result?.hasAudio &&
+    result.kind === 'video' &&
+    result.width === size.width &&
+    result.height === size.height &&
+    Math.abs(result.duration - t.duration) < 0.1
+  ) {
     const now = new Date()
     await utimes(path, now, now).catch(() => {})
     progress(1)
     return path
   }
-  await render(p, t, path, frameSize(p, 360), frames, progress, signal, { preview: true })
+  await render(project, t, path, size, frames, progress, signal, { ...template, preview: { scale } })
   await pruneProofs(dir, path).catch(() => {})
   return path
 }

@@ -17,7 +17,7 @@ export async function composeEffects(
   height: number,
   dir: string,
   signal: AbortSignal,
-  options: { lufs?: number; wave?: boolean; preview?: boolean } = {},
+  options: { lufs?: number; wave?: boolean; preview?: { scale: number } } = {},
 ) {
   let sound = '[sound]'
   for (const [i, o] of (t.effects ?? []).entries()) {
@@ -73,11 +73,12 @@ export async function composeEffects(
         const h = full ? height : even((height * Number(p.height)) / 100)
         const x = full ? 0 : 2 * Math.round(((width - w) * Number(p.x)) / 200)
         const y = full ? 0 : 2 * Math.round(((height - h) * Number(p.y)) / 200)
-        const block = Math.min(w, h, Math.max(2, Math.round(Number(p.block) * (options.preview ? 0.5 : 1))))
+        const scale = options.preview?.scale ?? 1
+        const block = Math.min(w, h, Math.max(2, Math.round(Number(p.block) * scale)))
         const filter = full
           ? `deshake=rx=${p.radius}:ry=${p.radius}:edge=mirror`
           : o.effect === 'blur'
-            ? `gblur=sigma=${Number(p.sigma) * (options.preview ? 0.5 : 1)}`
+            ? `gblur=sigma=${Number(p.sigma) * scale}`
             : `pixelize=w=${block}:h=${block}`
         graph.push(
           `${picture}split[base${i}][region${i}]`,

@@ -641,7 +641,7 @@ export async function render(
   captions: Record<string, string>,
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
-  options: { lufs?: number; wave?: boolean; crop?: boolean; preview?: boolean } = {},
+  options: { lufs?: number; wave?: boolean; crop?: boolean; preview?: { scale: number } } = {},
 ): Promise<void> {
   signal.throwIfAborted()
   const { width, height } = size
