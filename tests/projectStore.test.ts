@@ -45,3 +45,43 @@ test('recovery slots and recents are bounded, deduplicate and never open unliste
   await assert.rejects(store.resolve(file), /列表/)
   await assert.rejects(store.resolve(join(dir, 'other.cutflow')), /列表/)
 })
+
+import { priorSteps, restoreSteps } from '../src/core/history'
+import { projectText } from '../src/desktop/projectStore'
+import { sample } from '../src/core/document'
+
+test('undo survives reopening with new session IDs, bounded history and no duplicate previews', () => {
+  const asset = {
+    id: 'old',
+    name: 'v',
+    path: 'v.mp4',
+    kind: 'video' as const,
+    url: 'preview://secret',
+    duration: 25,
+    width: 640,
+    height: 360,
+    fps: 30,
+    hasAudio: true,
+  }
+  const p = sample([asset])
+  const history = Array.from({ length: 15 }, (_, revision) => ({
+    action: '编辑 ' + revision,
+    project: { ...p, revision },
+  }))
+  const current = history.at(-1)!.project
+  const text = projectText(current, priorSteps(history))
+  assert.ok(!text.includes('preview://secret'))
+  const doc = JSON.parse(text)
+  assert.equal(doc.undo.length, 10)
+  const loaded = { ...current, assets: [{ ...asset, id: 'new' }], sequence: ['new'] }
+  const entries = restoreSteps(doc.undo, loaded, new Map([['old', 'new']]))
+  assert.equal(entries.length, 10)
+  assert.deepEqual(entries[0].project.sequence, ['new'])
+  assert.equal(entries[0].action, '编辑 4')
+  assert.equal(entries.at(-1)?.project.revision, 13)
+  assert.equal(entries[0].project.assets[0], loaded.assets[0])
+  const bad = JSON.parse(text).undo
+  bad[5].edit.sequence = ['missing']
+  assert.equal(restoreSteps(bad, loaded, new Map([['old', 'new']])).length, 4)
+  assert.deepEqual(restoreSteps(undefined, loaded, new Map()), [])
+})

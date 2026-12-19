@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { Asset, Clip, Operation, Project, Cue, Variant } from './core/types'
 import type { Capability, RecentFile } from './core/bridge'
+import { priorSteps, type Entry } from './core/history'
 import { captionOps } from './core/transcript'
 import { blank, sample, checkProject, checkAssetCount } from './core/document'
 import {
@@ -43,7 +44,7 @@ import { Edit, Delivery, Help, Proof } from './ui/Dialogs'
 import './ui/style.css'
 
 const api = window.cutflow
-type Entry = { project: Project; action: string }
+
 function App() {
   const [history, setHistory] = useState<Entry[]>(() => [{ project: blank(), action: '新建工程' }])
   const [future, setFuture] = useState<Entry[]>([])
@@ -149,7 +150,7 @@ function App() {
     const timer = setTimeout(
       () => {
         firstEdit.current = 0
-        api.backup(draftKey, p).then(
+        api.backup(draftKey, p, priorSteps(history)).then(
           () => {
             if (active) setBackupState('已自动保存')
           },
@@ -167,7 +168,7 @@ function App() {
       active = false
       clearTimeout(timer)
     }
-  }, [draftKey, p, unsaved])
+  }, [draftKey, p, unsaved, history])
   function report(e: unknown) {
     notify(
       String(e instanceof Error ? e.message : e)
@@ -215,7 +216,7 @@ function App() {
     select(undefined)
     highlight(undefined)
   }
-  function reset(next: Project, action: string, recovery?: string) {
+  function reset(next: Project, action: string, recovery?: string, previous: Entry[] = [], relinked = false) {
     if (unsaved && recovery !== draftKey) void api.forget(draftKey).catch(report)
     firstEdit.current = 0
     setDraftKey(recovery ?? crypto.randomUUID())
@@ -233,8 +234,9 @@ function App() {
     suggest(undefined)
     share(false)
     revision.current = next.revision
-    setHistory([{ project: next, action }])
-    saved(recovery ? blank() : next)
+    setHistory([...previous, { project: next, action }])
+    saved(recovery || relinked ? blank() : next)
+    if (relinked) notify('已更新素材关联，请保存工程')
     setFuture([])
     type('')
   }
@@ -291,7 +293,13 @@ function App() {
       if (kind === 'open') {
         const doc = await api.open(recent?.key)
         if (doc && id === importId.current)
-          reset(doc, recent?.draft ? '恢复自动保存' : '打开工程', recent?.draft ? recent.key : undefined)
+          reset(
+            doc.project,
+            recent?.draft ? '恢复自动保存' : '打开工程',
+            recent?.draft ? recent.key : undefined,
+            doc.history,
+            doc.relinked,
+          )
         return
       }
       const files = await (kind === 'demo'
@@ -337,7 +345,7 @@ function App() {
   async function save() {
     pause()
     try {
-      if (await api.save(p)) {
+      if (await api.save(p, priorSteps(history))) {
         saved(p)
         notify('已保存工程')
       }

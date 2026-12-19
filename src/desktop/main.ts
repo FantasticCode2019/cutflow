@@ -1,3 +1,4 @@
+import { restoreSteps, remapAssetIds, type SavedStep } from '../core/history'
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session } from 'electron'
 import { extname, join, resolve, isAbsolute, basename, dirname } from 'node:path'
 import { lstat, readFile, rename, writeFile, stat, unlink } from 'node:fs/promises'
@@ -213,9 +214,9 @@ handle('speech-sample', () =>
 const store = new ProjectStore(app.getPath('userData'))
 handle('recent', () => store.list())
 handle('forget', (key: string) => store.forget(key))
-handle('backup', (key: string, p: Project) => {
+handle('backup', (key: string, p: Project, steps: SavedStep[]) => {
   hydrate(p)
-  return store.backup(key, p)
+  return store.backup(key, p, steps)
 })
 handle('open', async (key?: string) => {
   const entry = key ? await store.resolve(key) : null
@@ -236,7 +237,7 @@ async function openProject(file: string) {
   const info = await stat(file).catch(() => null)
   if (!info?.isFile()) throw Error('找不到工程文件，请重新选择工程')
   if (info.size > maxFileBytes) throw Error('工程文件过大')
-  let p: Project
+  let p: Project & { undo?: SavedStep[] }
   try {
     p = JSON.parse(await readFile(file, 'utf8'))
   } catch {
@@ -270,7 +271,7 @@ async function openProject(file: string) {
       srt,
     )
     checkProject(doc)
-    return doc
+    return { project: doc, history: [], relinked: false }
   }
   if (p?.version !== 1 || !Array.isArray(p.assets)) throw Error('无效的 Cutflow 工程')
   checkAssetCount(p.assets.length)
@@ -285,11 +286,13 @@ async function openProject(file: string) {
     if (typeof a.path === 'string' && /^media\/[0-9]{4}\.[a-z0-9]{1,8}$/.test(a.path) && a.fingerprint)
       a.path = join(dirname(file), a.path)
   }
+  let relinked = false
   const loaded = await job('import', async (signal) => {
     const found = await locateMedia(p, validMedia, chooseOriginal, signal)
     if (!found) return null
     const result = await ingest(found.files, signal)
     verifyLoaded(found.kept, result)
+    relinked = found.kept.length !== p.assets.length || found.kept.some((a, i) => a.path !== found.files[i])
     p.assets = found.kept
     return result
   })
@@ -297,14 +300,12 @@ async function openProject(file: string) {
   // Verify all saved references and snapshots before replacing their session IDs.
   checkProject({ ...p, assets: loaded.map((asset, i) => ({ ...asset, id: p.assets[i].id })) })
   const ids = new Map(p.assets.map((a, i) => [a.id, loaded[i].id]))
-  for (const version of [p, ...(p.versions ?? [])]) {
-    version.sequence = version.sequence.map((id) => ids.get(id)!)
-    for (const op of version.operations) if (op.assetId) op.assetId = ids.get(op.assetId)
-  }
+  remapAssetIds(p, ids)
   p.assets = loaded
-  return p
+  const { undo, ...project } = p
+  return { project, history: restoreSteps(undo, project, ids), relinked }
 }
-handle('save', async (p: Project) => {
+handle('save', async (p: Project, steps: SavedStep[]) => {
   hydrate(p)
   const { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: safeName(p.name) + '.cutflow',
@@ -312,7 +313,7 @@ handle('save', async (p: Project) => {
   })
   if (!filePath) return false
   checkDestination(filePath, '.cutflow')
-  await atomicWrite(filePath, projectText(p))
+  await atomicWrite(filePath, projectText(p, steps))
   await store.remember(filePath).catch(() => {})
   return true
 })

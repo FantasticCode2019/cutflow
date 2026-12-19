@@ -1,3 +1,4 @@
+import type { Entry, SavedStep } from './history'
 import type { Asset, Clip, Operation, Project, Cue } from './types'
 export type Capability = { asr: 'local' | 'remote' | null; llm: string | null }
 export type Quality = 720 | 1080
@@ -10,11 +11,11 @@ export interface Bridge {
   drop(files: File[], currentCount: number): Promise<Asset[]>
   speechSample(): Promise<Asset[]>
   demo(): Promise<Asset[]>
-  open(key?: string): Promise<Project | null>
+  open(key?: string): Promise<{ project: Project; history: Entry[]; relinked: boolean } | null>
   recent(): Promise<RecentFile[]>
-  backup(key: string, p: Project): Promise<void>
+  backup(key: string, p: Project, steps: SavedStep[]): Promise<void>
   forget(key: string): Promise<void>
-  save(project: Project): Promise<boolean>
+  save(project: Project, steps: SavedStep[]): Promise<boolean>
   exportVideo(
     project: Project,
     quality: Quality,

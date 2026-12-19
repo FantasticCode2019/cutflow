@@ -1,3 +1,4 @@
+import type { SavedStep } from '../core/history'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, join, extname, isAbsolute } from 'node:path'
@@ -16,10 +17,18 @@ export async function atomicWrite(path: string, data: string) {
   }
 }
 
-export function projectText(p: Project) {
+export function projectText(p: Project, steps: SavedStep[] = []) {
   const data = serialize(p)
   if (Buffer.byteLength(data) > maxFileBytes) throw Error('工程文件超过 16 MB，请精简保存的方案再试')
-  return data
+  const rows: string[] = []
+  let room = maxFileBytes - Buffer.byteLength(data) - 32
+  for (const entry of steps.slice(-10).reverse()) {
+    const row = JSON.stringify(entry)
+    room -= Buffer.byteLength(row) + 1
+    if (room < 0) break
+    rows.unshift(row)
+  }
+  return rows.length ? data.slice(0, -2) + ',\n  "undo": [' + rows.join(',') + ']\n}' : data
 }
 
 const draftPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
@@ -84,11 +93,11 @@ export class ProjectStore {
     return drafts.sort((a, b) => b.modified - a.modified)
   }
 
-  backup(key: string, p: Project) {
+  backup(key: string, p: Project, steps?: SavedStep[]) {
     return this.queue(async () => {
       const file = this.draftPath(key)
       await mkdir(this.drafts, { recursive: true })
-      await atomicWrite(file, projectText(p))
+      await atomicWrite(file, projectText(p, steps))
       const old = (await this.listDrafts()).filter((d) => d.path !== file).slice(draftLimit - 1)
       await Promise.all(old.map((d) => unlink(d.path).catch(() => {})))
     })

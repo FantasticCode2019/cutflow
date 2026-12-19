@@ -126,7 +126,7 @@ export default function Variants({ project, compared, compare, commit, history, 
           <History />
           编辑历史
         </h2>
-        <small>本次会话</small>
+        <small title="保存工程时会在文件大小限制内保留最近 10 步">最近 {history.length} 步</small>
       </div>
       <div className="variant-history">
         {[...history].reverse().map(({ project: entry, action }, index) => (
