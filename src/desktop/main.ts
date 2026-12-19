@@ -10,13 +10,14 @@ import { batchExport, proof } from './delivery'
 import { fromRecipe, recipeSources, recipeCaptionPath, recipeSrt, toRecipe } from '../core/interchange'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { probe, prepare, render, detectSilence, filmstrip } from './media'
+import { analyzeSilence } from './silence'
+import { probe, prepare, render, filmstrip } from './media'
 import { capabilities, plan, transcribe } from './intelligence'
 import { transcribeTimeline } from './transcription'
 import { parseSrt, serializeSrt } from '../core/transcript'
 import { readSettings, showSettings } from './settings'
 import { mediaResponse } from './streams'
-import type { Asset, Clip, Project, Operation } from '../core/types'
+import type { Asset, Clip, Project } from '../core/types'
 import { frameSize, type Quality } from '../core/bridge'
 import { packageProject } from './portable'
 import { ProjectStore, maxFileBytes, projectText, atomicWrite } from './projectStore'
@@ -273,6 +274,7 @@ async function openProject(file: string) {
     checkProject(doc)
     return { project: doc, history: [], relinked: false }
   }
+  if ((p as { version?: unknown } | null)?.version === 2) p.version = 1
   if (p?.version !== 1 || !Array.isArray(p.assets)) throw Error('无效的 Cutflow 工程')
   checkAssetCount(p.assets.length)
   if (
@@ -326,7 +328,8 @@ handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en') =>
       const choice = await dialog.showMessageBox(win, {
         type: 'question',
         message: '将原片音频发送到已配置的语音识别服务？',
-        detail: '会发送当前序列的完整原声音轨，包含已剪掉的部分。不会发送画面、配乐或文件名。',
+        detail:
+          '会发送当前序列引用的完整原始文件音轨，包含入点前、出点后和已剪掉的部分。不会发送画面、配乐或文件名。',
         buttons: ['取消', '发送音频并转录'],
         cancelId: 0,
         defaultId: 0,
@@ -371,26 +374,7 @@ handle('plan', (prompt: string, p: Project, time: number, selected?: Clip, inclu
 handle('silence', (p: Project) =>
   job('assistant', async (signal) => {
     hydrate(p)
-    const edits: Operation[] = []
-    const batchId = randomUUID()
-    let offset = 0
-    for (const id of p.sequence) {
-      const a = assets.get(id)!
-      if (a.hasAudio)
-        for (const gap of await detectSilence(a, signal)) {
-          edits.push({
-            id: randomUUID(),
-            kind: 'cut',
-            start: offset + gap.start,
-            end: offset + Math.min(a.duration, gap.end),
-            status: 'pending',
-            batchId,
-            prompt: '删除静音',
-          })
-        }
-      offset += a.duration
-    }
-    return edits
+    return analyzeSilence(p, signal)
   }),
 )
 async function writeRecipe(file: string, doc: unknown) {

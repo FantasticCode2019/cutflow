@@ -15,7 +15,8 @@ import type { Asset, Clip, Operation, Project, Cue, Variant } from './core/types
 import type { Capability, RecentFile } from './core/bridge'
 import { priorSteps, type Entry } from './core/history'
 import { captionOps } from './core/transcript'
-import { blank, sample, checkProject, checkAssetCount } from './core/document'
+import { appendMedia } from './core/sequence'
+import { blank, sample, checkProject, checkAssetCount, editSnapshot } from './core/document'
 import {
   outputSpan,
   clipAt,
@@ -47,7 +48,7 @@ const api = window.cutflow
 type Analysis =
   | { kind: 'script'; language: Language }
   | { kind: 'silence'; prompt: string }
-  | { kind: 'brief'; brief: Brief; sequence: string[]; cues?: Cue[] }
+  | { kind: 'brief'; brief: Brief; sequence: string[]; ranges: Project['ranges']; cues?: Cue[] }
 
 function App() {
   const [history, setHistory] = useState<Entry[]>(() => [{ project: blank(), action: '新建工程' }])
@@ -62,19 +63,7 @@ function App() {
   const [page, setPage] = useState<'assets' | 'script' | 'versions'>('assets')
   const [includeText, share] = useState(false)
   const [suggestion, suggest] = useState<{ type: 'fillers' | 'highlights'; seconds?: number }>()
-  const displayed = useMemo(
-    () =>
-      candidate
-        ? {
-            ...p,
-            sequence: candidate.sequence,
-            operations: candidate.operations,
-            ratio: candidate.ratio,
-            transcript: candidate.transcript,
-          }
-        : p,
-    [candidate, p],
-  )
+  const displayed = useMemo(() => (candidate ? { ...p, ...editSnapshot(candidate) } : p), [candidate, p])
   function compare(value: boolean) {
     showVariant(undefined)
     setOriginal(value)
@@ -83,7 +72,7 @@ function App() {
     pause()
     clear()
     clock.pause()
-    const next = v ? compile({ ...p, sequence: v.sequence, operations: v.operations }) : edited
+    const next = v ? compile({ ...p, ...editSnapshot(v) }) : edited
     clock.tick(toOutput(next, toSource(t, clock.time)))
     setOriginal(!!v)
     showVariant(v)
@@ -337,7 +326,7 @@ function App() {
       }
       const videos = files.filter((a) => a.kind === 'video')
       commit(
-        { assets: [...p.assets, ...files], sequence: [...p.sequence, ...videos.map((a) => a.id)] },
+        { assets: [...p.assets, ...files], ...appendMedia(p, videos) },
         '导入 ' + files.length + ' 个素材',
       )
       if (!videos.length) notify('点击音频素材，将其添加到播放头所在位置')
@@ -361,7 +350,7 @@ function App() {
   }
   function add(a: Asset) {
     if (a.kind === 'video') {
-      commit({ sequence: [...p.sequence, a.id] }, '追加视频')
+      commit(appendMedia(p, [a]), '追加视频')
       clock.tick(edited.duration)
     } else {
       if (!t.duration || original) return notify('请先切换到有视频的成片时间线')
@@ -587,9 +576,10 @@ function App() {
   async function prepareBrief(brief: Brief, id: number, prior?: Extract<Analysis, { kind: 'brief' }>) {
     clock.pause()
     tab('script')
-    const active: Analysis = { kind: 'brief', brief, sequence: p.sequence }
+    const active: Analysis = { kind: 'brief', brief, sequence: p.sequence, ranges: p.ranges }
     const sameSequence =
       prior &&
+      p.ranges === prior.ranges &&
       p.sequence.length === prior.sequence.length &&
       p.sequence.every((s, i) => s === prior.sequence[i])
     if (sameSequence) active.cues = prior.cues
