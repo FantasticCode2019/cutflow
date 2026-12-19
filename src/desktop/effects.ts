@@ -151,8 +151,11 @@ export async function composeEffects(
   }
   const norm = t.effects?.findLast((o) => o.effect === 'loudness')?.params
   if (norm || options.lufs) {
+    // loudnorm's short-input path can return NaNs on digital silence below
+    // its three-second analysis window. Preserve every finite stereo sample.
+    const guard = t.duration <= 3 ? ",aeval='if(isnan(val(ch))+isinf(val(ch)),0,val(ch))':c=same" : ''
     graph.push(
-      `${sound}loudnorm=I=${norm?.lufs ?? options.lufs}:TP=${norm?.tp ?? -1}:LRA=11,aresample=48000,${stereo}[normalized]`,
+      `${sound}loudnorm=I=${norm?.lufs ?? options.lufs}:TP=${norm?.tp ?? -1}:LRA=11,aresample=48000${guard},${stereo}[normalized]`,
     )
     sound = '[normalized]'
   }

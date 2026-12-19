@@ -10,6 +10,40 @@ import { effectDraft } from '../src/core/effects'
 import { frameSize } from '../src/core/bridge'
 import { probe, binary, render } from '../src/desktop/media'
 import { batchExport, proof } from '../src/desktop/delivery'
+
+test('short loudness exports keep silence and preserve real stereo samples', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cutflow-loudness-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const ff = (...args: string[]) => execFileSync(binary('ffmpeg'), ['-v', 'error', '-nostdin', ...args])
+  const signal = AbortSignal.timeout(30_000)
+  for (const source of ['no-track', 'silent-track', 'left-only']) {
+    const input = join(dir, source + '.mp4')
+    const out = join(dir, source + '-export.mp4')
+    const sound = source === 'left-only' ? 'aevalsrc=0.1*sin(440*2*PI*t)|0:s=48000:d=1' : 'anullsrc=d=1'
+    const audio = source === 'no-track' ? [] : ['-f', 'lavfi', '-i', sound]
+    ff('-f', 'lavfi', '-i', 'color=red:s=320x180:r=30:d=1', ...audio, '-c:v', 'libx264', '-c:a', 'aac', input)
+    const a = await probe(input)
+    const p = { ...blank(), assets: [a], sequence: [a.id] }
+    const explicit = source === 'silent-track'
+    if (explicit) p.operations.push(effectDraft('loudness', p, 0, 1))
+    const { project, template } = delivery(p, explicit ? 'current' : 'shorts')
+    await render(project, checkProject(project), out, frameSize(project, 360), {}, () => {}, signal, template)
+    const result = await probe(out)
+    assert.ok(result.hasAudio && Math.abs(result.duration - 1) < 0.04)
+    const pcm = ff('-i', out, '-ac', '2', '-ar', '48000', '-f', 's16le', '-')
+    assert.ok(pcm.length >= 48000 * 4)
+    let left = 0,
+      right = 0
+    for (let i = 0; i < pcm.length; i += 4) {
+      left = Math.max(left, Math.abs(pcm.readInt16LE(i)))
+      right = Math.max(right, Math.abs(pcm.readInt16LE(i + 2)))
+    }
+    assert.equal(right, 0)
+    if (source === 'left-only') assert.ok(left > 1000)
+    else assert.equal(left, 0)
+  }
+})
+
 test('ten platform templates, isolated batches, cached CPU proofs and cancellation', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'cutflow-batch-'))
   try {
