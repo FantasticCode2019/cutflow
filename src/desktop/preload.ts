@@ -26,14 +26,15 @@ const api: Bridge = {
   backup: (key, p, steps) => ipcRenderer.invoke('backup', key, p, steps),
   forget: (key) => ipcRenderer.invoke('forget', key),
   save: (p, steps) => ipcRenderer.invoke('save', p, steps),
-  exportVideo: (p, q, c, platform, flatten) => ipcRenderer.invoke('export', p, q, c, platform, flatten),
+  exportVideo: (p, q, c, platform, flatten, encoding) =>
+    ipcRenderer.invoke('export', p, q, c, platform, flatten, encoding),
   align: (main, other) => ipcRenderer.invoke('align', main, other),
   proof: (p, frames, platform, quality, selection) =>
     ipcRenderer.invoke('proof', p, frames, platform, quality, selection),
   onProofProgress: (cb) => listen('proof-progress', cb),
   packageProject: (p) => ipcRenderer.invoke('package', p),
   saveRecipe: (p) => ipcRenderer.invoke('recipe', p),
-  batch: (p, q, id) => ipcRenderer.invoke('batch', p, q, id),
+  batch: (p, q, id, encoding) => ipcRenderer.invoke('batch', p, q, id, encoding),
   enqueueExport: (request) => ipcRenderer.invoke('enqueue-export', request),
   exportQueue: () => ipcRenderer.invoke('export-queue'),
   queueAction: (action, id) => ipcRenderer.invoke('queue-action', action, id),

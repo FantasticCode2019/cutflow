@@ -1,10 +1,12 @@
 import type { Quality } from './bridge'
+import type { Encoding } from './encoding'
 import type { Project } from './types'
 
 export type QueueRequest = {
   project: Project
   mode: 'movie' | 'flat' | 'batch'
   quality: Quality
+  encoding?: Encoding
   platform: string
   frames: Record<string, string>
 }
@@ -15,6 +17,7 @@ export type QueueItem = {
   path: string
   mode: QueueRequest['mode']
   quality: Quality
+  encoding: Encoding
   platform: string
   status: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
   progress: number

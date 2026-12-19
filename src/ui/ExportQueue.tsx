@@ -4,6 +4,7 @@ import { Ban, CircleAlert, CircleCheck, Clock3, ListVideo, LoaderCircle, RotateC
 import { templates } from '../core/delivery'
 import type { QueueAction, QueueItem } from '../core/exportQueue'
 import { Icon, Modal } from './common'
+import { encodingLabel } from './encoding'
 import './exportQueue.css'
 
 const modes = { movie: '成片视频', flat: '合成工程', batch: '批量处理' }
@@ -166,6 +167,7 @@ function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void })
                       {modes[item.mode]} · {item.quality}p ·{' '}
                       {templates[item.platform]?.label ?? item.platform}
                     </small>
+                    <small>{encodingLabel(item.encoding)}</small>
                     <small className="queue-path" title={path}>
                       <bdi dir="ltr">{path}</bdi>
                     </small>

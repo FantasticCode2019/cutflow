@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, stat, readdir, unlink, utimes } from 'node:fs/promises'
 import type { Project, Timeline } from '../core/types'
 import { checkProject } from '../core/document'
 import { batchProjects, delivery } from '../core/delivery'
-import { frameSize, type Quality } from '../core/bridge'
+import { validateEncoding, type Encoding } from '../core/encoding'
+import { checkQuality, frameSize, type Quality } from '../core/bridge'
 import { binary, render, run } from './media'
 import { proofPlan, type ProofStats } from '../core/proof'
 import { graphicCues } from '../core/graphics'
@@ -19,7 +20,10 @@ export async function batchExport(
   progress: (v: number) => void,
   signal: AbortSignal,
   background = false,
+  encoding?: Encoding,
 ) {
+  checkQuality(quality)
+  const settings = validateEncoding(encoding)
   const jobs = batchProjects(delivery(p, id).project)
   if (!jobs.length) throw Error('请先导入视频')
   const dir = await mkdtemp(join(folder, 'Cutflow-'))
@@ -39,7 +43,7 @@ export async function batchExport(
         {},
         (v) => progress((i + v) / jobs.length),
         signal,
-        { ...delivery(doc, id).template, background },
+        { ...delivery(doc, id).template, background, encoding: settings },
       )
     } catch (e) {
       signal.throwIfAborted()
@@ -137,7 +141,7 @@ export async function proof(
   report?: (stats: ProofStats) => void,
 ) {
   signal.throwIfAborted()
-  if (quality !== 720 && quality !== 1080) throw Error('无效的预览尺寸')
+  checkQuality(quality)
   const { project, template } = delivery(p, platform)
   const plan = proofPlan(checkProject(project), selection, template)
   const size = frameSize(project, 360)

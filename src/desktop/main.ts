@@ -25,7 +25,8 @@ import { parseSrt, serializeSrt } from '../core/transcript'
 import { readSettings, showSettings } from './settings'
 import { mediaResponse } from './streams'
 import type { Asset, Clip, Project } from '../core/types'
-import { frameSize, type Quality } from '../core/bridge'
+import { validateEncoding, type Encoding } from '../core/encoding'
+import { checkQuality, frameSize, type Quality } from '../core/bridge'
 import { packageProject } from './portable'
 import { ProjectStore, maxFileBytes, projectText, atomicWrite } from './projectStore'
 import { checkProject, checkAssetCount } from '../core/document'
@@ -581,8 +582,9 @@ handle('enqueue-export', (request: QueueRequest) =>
   job('export', async (signal) => {
     const { project, mode, quality, platform } = request
     const timeline = hydrate(project)
-    if (!timeline.duration || ![720, 1080].includes(quality) || !['movie', 'batch', 'flat'].includes(mode))
-      throw Error('无效的导出设置')
+    checkQuality(quality)
+    validateEncoding(request.encoding)
+    if (!timeline.duration || !['movie', 'batch', 'flat'].includes(mode)) throw Error('无效的导出设置')
     delivery(project, platform)
     const path = mode === 'batch' ? await chooseBatch() : await chooseVideo(project, platform)
     signal.throwIfAborted()
@@ -592,14 +594,15 @@ handle('enqueue-export', (request: QueueRequest) =>
       : withDestination(path, () => queue.enqueue(request, path))
   }),
 )
-handle('batch', (p: Project, q: Quality, id: string) =>
+handle('batch', (p: Project, q: Quality, id: string, encoding?: Encoding) =>
   job('export', async (signal) => {
     hydrate(p)
-    if (![720, 1080].includes(q)) throw Error('无效的导出设置')
+    checkQuality(q)
+    validateEncoding(encoding)
     const dir = await chooseBatch()
     if (!dir) return null
     await checkSources(p, true, signal)
-    return batchExport(p, dir, q, id, (v) => send('progress', v), signal)
+    return batchExport(p, dir, q, id, (v) => send('progress', v), signal, false, encoding)
   }),
 )
 handle(
@@ -610,11 +613,14 @@ handle(
     captions: Record<string, string>,
     platform: string = 'current',
     flatten: boolean = false,
+    encoding?: Encoding,
   ) =>
     job('export', async (signal) => {
       const timeline = hydrate(p)
       const { template, project } = delivery(p, platform)
-      if (!timeline.duration || ![720, 1080].includes(quality)) throw Error('无效的导出设置')
+      checkQuality(quality)
+      validateEncoding(encoding)
+      if (!timeline.duration) throw Error('无效的导出设置')
       const filePath = await chooseVideo(p, platform)
       if (!filePath) return null
       signal.throwIfAborted()
@@ -628,7 +634,7 @@ handle(
           captions,
           (v) => send('progress', v),
           signal,
-          template,
+          { ...template, encoding },
         )
         if (flatten) {
           const path = filePath + '.' + randomUUID().slice(0, 8) + '.json'

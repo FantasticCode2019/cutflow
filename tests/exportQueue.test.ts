@@ -77,11 +77,19 @@ test('FIFO snapshots preserve captions, edits and templates and return actual fl
     status: 'applied',
   })
   const first = await queue.enqueue(request, movie)
+  next.encoding = { fps: 25, quality: 'compact', codec: 'hevc' }
   const second = await queue.enqueue({ ...next, mode: 'flat', platform: 'shorts' }, flat)
+  next.encoding.fps = 29.97
+  next.encoding.codec = 'h264'
+  next.encoding.bitrate = 2.5
   const third = await queue.enqueue({ ...next, mode: 'batch' }, dir)
+  next.encoding.fps = 0
+  queue.list()[1].encoding.fps = 0
+  await assert.rejects(queue.enqueue(next, join(dir, 'bad.mp4')), /帧率/)
   request.project.assets[0].path = 'missing'
   request.project.operations.length = 0
   request.frames.title = 'invalid'
+  next.encoding.fps = 30
   next.project.sequence = []
   next.project.name = '第二版'
   queue.list()[0].progress = 99
@@ -129,6 +137,29 @@ test('FIFO snapshots preserve captions, edits and templates and return actual fl
   assert.deepEqual([info.width, info.height], [720, 1280])
   assert.equal(dirname(result[2].path), dir)
   assert.deepEqual(await readdir(result[2].path), ['001-原片.mp4'])
+  assert.deepEqual(
+    result.map((item) => item.encoding.fps),
+    [30, 25, 29.97],
+  )
+  const meta = (file: string) =>
+    JSON.parse(
+      execFileSync(binary('ffprobe'), [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'stream=codec_name,avg_frame_rate',
+        '-of',
+        'json',
+        file,
+      ]).toString(),
+    ).streams[0]
+  assert.deepEqual(meta(flat), { codec_name: 'hevc', avg_frame_rate: '25/1' })
+  assert.deepEqual(meta(join(result[2].path, '001-原片.mp4')), {
+    codec_name: 'h264',
+    avg_frame_rate: '30000/1001',
+  })
   queue.action('clear')
   assert.deepEqual(queue.list(), [])
   assert.ok((await probe(movie)).hasAudio)

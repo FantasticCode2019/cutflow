@@ -6,6 +6,9 @@ import { frameSize, type Quality, type Capability } from '../core/bridge'
 import { Modal, labels, stamp } from './common'
 import { captionFrames } from './Preview'
 import { proofPlan, type ProofInfo } from '../core/proof'
+import { defaultEncoding, validateEncoding, type Encoding } from '../core/encoding'
+import { encodingLabel, qualityLabels } from './encoding'
+import './encoding.css'
 
 export function Edit({
   project,
@@ -165,19 +168,17 @@ function DeliveryOptions({
   setPlatform,
   quality,
   setQuality,
-  disabled = false,
 }: {
   platform: string
   setPlatform: (id: string) => void
   quality: Quality
   setQuality: (q: Quality) => void
-  disabled?: boolean
 }) {
   return (
     <>
       <label>
         平台模板
-        <select disabled={disabled} value={platform} onChange={(e) => setPlatform(e.target.value)}>
+        <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
           {Object.entries(templates).map(([id, t]) => (
             <option value={id} key={id}>
               {t.label}
@@ -188,7 +189,8 @@ function DeliveryOptions({
       </label>
       <label>
         画面尺寸
-        <select value={quality} disabled={disabled} onChange={(e) => setQuality(+e.target.value as Quality)}>
+        <select value={quality} onChange={(e) => setQuality(+e.target.value as Quality)}>
+          <option value="2160">2160p · 4K</option>
           <option value="1080">1080p</option>
           <option value="720">720p</option>
         </select>
@@ -196,6 +198,8 @@ function DeliveryOptions({
     </>
   )
 }
+
+const commonRates = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60]
 
 export function Delivery({
   project,
@@ -217,11 +221,33 @@ export function Delivery({
     [error, setError] = useState('')
   const [mode, choose] = useState('movie')
   const [platform, setPlatform] = useState('current')
+  const [rate, setRate] = useState(String(defaultEncoding.fps))
+  const [customRate, setCustomRate] = useState('')
+  const [codec, setCodec] = useState(defaultEncoding.codec)
+  const [preset, setPreset] = useState(defaultEncoding.quality)
+  const [targetBitrate, setTargetBitrate] = useState(false)
+  const [bitrate, setBitrate] = useState('12')
   const { project: target, template } = delivery(project, platform)
   const size = frameSize(target, quality)
   const batch = mode === 'batch',
     portable = mode === 'portable',
     recipe = mode === 'recipe'
+  const video = !portable && !recipe
+  let encoding: Encoding | undefined
+  let invalid = ''
+  if (video) {
+    try {
+      encoding = validateEncoding({
+        fps: Number(rate === 'custom' ? customRate : rate),
+        codec,
+        quality: preset,
+        bitrate: targetBitrate ? Number(bitrate) : undefined,
+      })
+    } catch (e) {
+      invalid = (e as Error).message
+    }
+  }
+  const running = progress !== null
   const job = useRef<AbortController | null>(null)
   const cancel = () => {
     job.current?.abort()
@@ -229,6 +255,7 @@ export function Delivery({
     else close()
   }
   async function render(background = false) {
+    if (running || invalid) return
     const ctrl = new AbortController()
     job.current = ctrl
     setProgress(0)
@@ -239,7 +266,7 @@ export function Delivery({
       const frames = recipe || batch || portable ? {} : await captionFrames(timeline, size, ctrl.signal)
       ctrl.signal.throwIfAborted()
       if (background && (mode === 'movie' || mode === 'flat' || mode === 'batch')) {
-        const id = await window.cutflow.enqueueExport({ project, quality, platform, frames, mode })
+        const id = await window.cutflow.enqueueExport({ project, quality, platform, frames, mode, encoding })
         if (id) queued()
         return
       }
@@ -248,8 +275,8 @@ export function Delivery({
         : recipe
           ? await window.cutflow.saveRecipe(project)
           : batch
-            ? await window.cutflow.batch(project, quality, platform)
-            : await window.cutflow.exportVideo(project, quality, frames, platform, mode === 'flat')
+            ? await window.cutflow.batch(project, quality, platform, encoding)
+            : await window.cutflow.exportVideo(project, quality, frames, platform, mode === 'flat', encoding)
       if (path) done(path)
     } catch (e) {
       setError(String(e).includes('AbortError') ? '已取消导出' : (e as Error).message)
@@ -262,90 +289,164 @@ export function Delivery({
   }
   return (
     <Modal title="导出视频" close={cancel}>
-      <p>
-        {project.name} · {stamp(timeline.duration)}
-      </p>
-      <label>
-        导出内容
-        <select
-          disabled={progress !== null}
-          value={mode}
-          onChange={(e) => {
-            choose(e.target.value)
-            setError('')
-          }}
-        >
-          <option value="movie">成片视频 · MP4</option>
-          <option value="batch">批量处理 · 每个视频素材单独导出</option>
-          <option value="recipe">可编辑工程 · ffmpeg-skill JSON</option>
-          <option value="portable">打包工程 · 含全部原片</option>
-          <option value="flat">合成工程 · MP4 与引用成片的 JSON</option>
-        </select>
-      </label>
-      {portable ? (
-        <p>
-          将工程、剪辑方案及素材库中全部 {project.assets.length}{' '}
-          个原始文件复制到新文件夹，包含未使用和已剪掉的内容。移动整个文件夹后可直接打开 project.cutflow。
-        </p>
-      ) : recipe ? (
-        <p>
-          导出当前已应用的剪辑，JSON 引用原片路径，SRT
-          存在同目录。外部渲染器可能改变尺寸和文字排版。保留方案请另存为 Cutflow
-          工程。遇到无法转换的效果时，可选择「合成工程」保留最终音画。
-        </p>
-      ) : (
-        <>
-          {mode === 'flat' && <p>输出视频和同目录的工程文件，所有效果已合成，无法单独调整。</p>}
-          {batch && (
-            <p>
-              将素材库的 {project.assets.filter((a) => a.kind === 'video').length}{' '}
-              个视频或图片逐个处理到新文件夹。沿用全片处理 {sharedProcessing(project).length}{' '}
-              项，包括适用的调色、降噪、防抖和主轨音频效果。忽略剪切、配乐、图文与其他时间线编辑。取消将保留已完成的文件。
-            </p>
-          )}
-          <DeliveryOptions
-            platform={platform}
-            setPlatform={setPlatform}
-            quality={quality}
-            setQuality={setQuality}
-            disabled={progress !== null}
-          />
-          <p>
-            {batch && target.ratio === 'original' ? '按各素材比例' : size.width + ' × ' + size.height} · 30
-            fps · H.264 / AAC · MP4
-            {template.lufs && (
-              <>
-                <br />
-                {template.crop ? '主轨居中裁切' : '主轨完整适配'} ·{' '}
-                {(!batch && timeline.effects?.findLast((o) => o.effect === 'loudness')?.params?.lufs) ||
-                  template.lufs}{' '}
-                LUFS{template.wave ? ' · 混音波形' : ''}
-              </>
-            )}
+      <section className="delivery">
+        <div className="delivery-body" onChange={() => setError('')}>
+          <p className="delivery-name">
+            <span title={project.name}>{project.name}</span> · {stamp(timeline.duration)}
           </p>
-        </>
-      )}
-      {!portable && project.operations.some((o) => o.status === 'pending') && (
-        <p>未执行的指令不会包含在本次导出中。</p>
-      )}
-      {error && <p className="error">{error}</p>}
-      {progress !== null && (
-        <>
-          <progress max="1" value={progress} />
-          <small>正在导出 {Math.round(progress * 100)}%</small>
-        </>
-      )}
-      <footer>
-        <button onClick={cancel}>{progress !== null ? '取消导出' : '取消'}</button>
-        {!portable && !recipe && (
-          <button className="secondary" disabled={progress !== null} onClick={() => render(true)}>
-            加入后台队列
-          </button>
+          <label>
+            导出内容
+            <select disabled={running} value={mode} onChange={(e) => choose(e.target.value)}>
+              <option value="movie">成片视频 · MP4</option>
+              <option value="batch">批量处理 · 每个视频素材单独导出</option>
+              <option value="recipe">可编辑工程 · ffmpeg-skill JSON</option>
+              <option value="portable">打包工程 · 含全部原片</option>
+              <option value="flat">合成工程 · MP4 与引用成片的 JSON</option>
+            </select>
+          </label>
+          {portable ? (
+            <p>
+              将工程、剪辑方案及素材库中全部 {project.assets.length}{' '}
+              个原始文件复制到新文件夹，包含未使用和已剪掉的内容。移动整个文件夹后可直接打开 project.cutflow。
+            </p>
+          ) : recipe ? (
+            <p>
+              导出当前已应用的剪辑，JSON 引用原片路径，SRT
+              存在同目录。外部渲染器可能改变尺寸和文字排版。保留方案请另存为 Cutflow
+              工程。遇到无法转换的效果时，可选择「合成工程」保留最终音画。
+            </p>
+          ) : (
+            <>
+              {mode === 'flat' && <p>输出视频和同目录的工程文件，所有效果已合成，无法单独调整。</p>}
+              {batch && (
+                <p>
+                  将素材库的 {project.assets.filter((a) => a.kind === 'video').length}{' '}
+                  个视频或图片逐个处理到新文件夹。沿用全片处理 {sharedProcessing(project).length}{' '}
+                  项，包括适用的调色、降噪、防抖和主轨音频效果。忽略剪切、配乐、图文与其他时间线编辑。取消将保留已完成的文件。
+                </p>
+              )}
+              <fieldset className="delivery-settings" disabled={running}>
+                <DeliveryOptions
+                  platform={platform}
+                  setPlatform={setPlatform}
+                  quality={quality}
+                  setQuality={setQuality}
+                />
+                <div className="delivery-rate">
+                  <label>
+                    帧率
+                    <select value={rate} onChange={(e) => setRate(e.target.value)}>
+                      {commonRates.map((fps) => (
+                        <option key={fps} value={fps}>
+                          {fps} fps
+                        </option>
+                      ))}
+                      <option value="custom">自定义</option>
+                    </select>
+                  </label>
+                  {rate === 'custom' && (
+                    <label>
+                      自定义帧率
+                      <input
+                        type="number"
+                        min={24}
+                        max={60}
+                        step={1}
+                        placeholder="24–60"
+                        value={customRate}
+                        onChange={(e) => setCustomRate(e.target.value)}
+                      />
+                    </label>
+                  )}
+                </div>
+                <label>
+                  视频编码
+                  <select value={codec} onChange={(e) => setCodec(e.target.value as Encoding['codec'])}>
+                    <option value="h264">H.264 · 兼容性好</option>
+                    <option value="hevc">HEVC · H.265</option>
+                  </select>
+                </label>
+                <label>
+                  码率模式
+                  <select
+                    value={targetBitrate ? 'bitrate' : 'quality'}
+                    onChange={(e) => setTargetBitrate(e.target.value === 'bitrate')}
+                  >
+                    <option value="quality">恒定画质</option>
+                    <option value="bitrate">目标码率</option>
+                  </select>
+                </label>
+                {targetBitrate ? (
+                  <label>
+                    目标视频码率（Mbps）
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      step={0.1}
+                      placeholder="1–200"
+                      value={bitrate}
+                      onChange={(e) => setBitrate(e.target.value)}
+                    />
+                  </label>
+                ) : (
+                  <label>
+                    画质预设
+                    <select value={preset} onChange={(e) => setPreset(e.target.value as Encoding['quality'])}>
+                      {Object.entries(qualityLabels).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </fieldset>
+              {encoding && (
+                <p className="delivery-summary" aria-live="polite">
+                  {batch && target.ratio === 'original' ? '按各素材比例' : size.width + ' × ' + size.height} ·{' '}
+                  {encodingLabel(encoding)} · AAC · MP4
+                  {template.lufs && (
+                    <>
+                      <br />
+                      {template.crop ? '主轨居中裁切' : '主轨完整适配'} ·{' '}
+                      {(!batch && timeline.effects?.findLast((o) => o.effect === 'loudness')?.params?.lufs) ||
+                        template.lufs}{' '}
+                      LUFS{template.wave ? ' · 混音波形' : ''}
+                    </>
+                  )}
+                  {codec === 'hevc' && <small>使用 HEVC 时，播放设备需支持 H.265 解码。</small>}
+                </p>
+              )}
+            </>
+          )}
+          {!portable && project.operations.some((o) => o.status === 'pending') && (
+            <p>未执行的指令不会包含在本次导出中。</p>
+          )}
+        </div>
+        {(invalid || error) && (
+          <p className="error" role="alert">
+            {invalid || error}
+          </p>
         )}
-        <button className="primary" disabled={progress !== null} onClick={() => render()}>
-          选择位置并导出
-        </button>
-      </footer>
+        {progress !== null && (
+          <>
+            <progress max="1" value={progress} />
+            <small>正在导出 {Math.round(progress * 100)}%</small>
+          </>
+        )}
+        <footer>
+          <button onClick={cancel}>{progress !== null ? '取消导出' : '取消'}</button>
+          {video && (
+            <button className="secondary" disabled={running || !!invalid} onClick={() => render(true)}>
+              加入后台队列
+            </button>
+          )}
+          <button className="primary" disabled={running || !!invalid} onClick={() => render()}>
+            选择位置并导出
+          </button>
+        </footer>
+      </section>
     </Modal>
   )
 }
@@ -559,7 +660,8 @@ export function Proof({
         )}
         <footer>
           <small>
-            360p 预览 · 目标 {size.width} × {size.height} · {template.crop ? '主轨居中裁切' : '主轨完整适配'}
+            360p 预览 · 30 fps · 目标 {size.width} × {size.height} ·{' '}
+            {template.crop ? '主轨居中裁切' : '主轨完整适配'}
             {lufs && ` · ${lufs} LUFS`}
             {template.wave && ' · 混音波形'}
           </small>

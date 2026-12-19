@@ -1,9 +1,13 @@
 import type { Entry, SavedStep } from './history'
+import type { Encoding } from './encoding'
 import type { QueueAction, QueueItem, QueueRequest } from './exportQueue'
 import type { ProofInfo } from './proof'
 import type { Asset, Clip, Operation, Project, Cue } from './types'
 export type Capability = { asr: 'local' | 'remote' | null; llm: string | null }
-export type Quality = 720 | 1080
+export type Quality = 720 | 1080 | 2160
+export function checkQuality(value: Quality) {
+  if (value !== 720 && value !== 1080 && value !== 2160) throw Error('无效的画面尺寸')
+}
 export type RecentFile = { key: string; name: string; draft: boolean; modified?: number }
 export interface Bridge {
   retain(ids: string[]): void
@@ -25,6 +29,7 @@ export interface Bridge {
     captions: Record<string, string>,
     platform?: string,
     flatten?: boolean,
+    encoding?: Encoding,
   ): Promise<string | null>
   align(main: string, other: string): Promise<number>
   proof(
@@ -37,7 +42,7 @@ export interface Bridge {
   onProofProgress(callback: (value: number) => void): () => void
   packageProject(project: Project): Promise<string | null>
   saveRecipe(project: Project): Promise<string | null>
-  batch(project: Project, quality: Quality, platform: string): Promise<string | null>
+  batch(project: Project, quality: Quality, platform: string, encoding?: Encoding): Promise<string | null>
   enqueueExport(request: QueueRequest): Promise<string | null>
   exportQueue(): Promise<QueueItem[]>
   queueAction(action: QueueAction, id?: string): Promise<void>

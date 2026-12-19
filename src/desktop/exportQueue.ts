@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { constants, lstatSync, realpathSync, statSync } from 'node:fs'
 import { copyFile, link, mkdtemp, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
-import { frameSize } from '../core/bridge'
+import { validateEncoding } from '../core/encoding'
+import { checkQuality, frameSize } from '../core/bridge'
 import { delivery } from '../core/delivery'
 import { checkProject } from '../core/document'
 import type { QueueAction, QueueItem, QueueRequest } from '../core/exportQueue'
@@ -20,12 +21,9 @@ const canonical = (path: string) => key(join(realpathSync.native(dirname(path)),
 // Store the project once, without editor caches, alternate cuts or unused transcripts.
 // PNG strings are immutable. Copy their dictionary without duplicating the encoded data.
 function snapshot({ project, frames, quality, mode, platform }: QueueRequest) {
-  if (
-    !['movie', 'flat', 'batch'].includes(mode) ||
-    ![720, 1080].includes(quality) ||
-    typeof platform !== 'string'
-  )
+  if (!['movie', 'flat', 'batch'].includes(mode) || typeof platform !== 'string')
     throw Error('无效的导出设置')
+  checkQuality(quality)
   delivery(project, platform)
   if (mode !== 'batch' && !checkProject(project).duration) throw Error('没有可导出的视频')
   if (mode === 'batch' && !project.assets.some((a) => a.kind === 'video')) throw Error('请先导入视频')
@@ -88,7 +86,7 @@ async function publishNew(source: string, target: string) {
 }
 
 async function execute(job: Job, signal: AbortSignal, progress: (fraction: number) => void) {
-  const { mode, quality, platform, path } = job.item
+  const { mode, quality, platform, path, encoding } = job.item
   const { data, images } = job.snapshot!
   const { project, template } = delivery(JSON.parse(data) as Project, platform)
   signal.throwIfAborted()
@@ -97,7 +95,7 @@ async function execute(job: Job, signal: AbortSignal, progress: (fraction: numbe
   signal.throwIfAborted()
   if (mode === 'batch') {
     verifyDestination(job)
-    return batchExport(project, path, quality, platform, progress, signal, true)
+    return batchExport(project, path, quality, platform, progress, signal, true, encoding)
   }
 
   // render() protects its own output, which here is a staging file. Check the
@@ -123,7 +121,7 @@ async function execute(job: Job, signal: AbortSignal, progress: (fraction: numbe
       images,
       progress,
       signal,
-      { ...template, background: true },
+      { ...template, background: true, encoding },
     )
     signal.throwIfAborted()
     await checkSources(project, false, signal)
@@ -157,7 +155,7 @@ export class ExportQueue {
   constructor(private readonly changed: (items: QueueItem[]) => void) {}
 
   list(): QueueItem[] {
-    return this.jobs.map(({ item }) => ({ ...item }))
+    return this.jobs.map(({ item }) => ({ ...item, encoding: { ...item.encoding } }))
   }
 
   isReserved(path: string) {
@@ -173,6 +171,7 @@ export class ExportQueue {
     if (this.closed) throw Error('导出队列已关闭')
     if (this.jobs.length >= maxJobs) throw Error('导出队列最多保留 32 项，请清理已结束的任务')
     const { mode, quality, platform } = request
+    const encoding = validateEncoding(request.encoding)
     if (!isAbsolute(destination) || (mode !== 'batch' && extname(destination).toLowerCase() !== '.mp4'))
       throw Error('请选择有效的导出路径')
     const path = resolve(destination)
@@ -189,6 +188,7 @@ export class ExportQueue {
         path,
         mode,
         quality,
+        encoding,
         platform,
         status: 'waiting',
         progress: 0,

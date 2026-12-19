@@ -1,0 +1,67 @@
+dialog:has(.delivery) {
+  width: min(540px, 90vw);
+}
+.delivery {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 164px);
+  font-variant-numeric: tabular-nums;
+}
+.delivery-body {
+  overflow: auto;
+  padding: 3px;
+  margin: -3px;
+}
+.delivery p {
+  margin: 8px 0;
+  font-size: 12px;
+}
+.delivery .delivery-name {
+  display: flex;
+  gap: 6px;
+  margin-top: 0;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.delivery-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.delivery-settings {
+  border: 0;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+}
+.delivery-rate {
+  display: flex;
+  gap: 8px;
+}
+.delivery label {
+  margin: 0;
+}
+.delivery :is(select, input[type='number']) {
+  margin-top: 4px;
+  padding: 6px 8px;
+  height: 35px;
+}
+.delivery .delivery-summary {
+  margin: 14px 0 0;
+  padding: 9px 12px;
+  background: var(--raised);
+  color: var(--ink);
+  border-radius: var(--radius);
+}
+.delivery-summary small {
+  display: block;
+  font-size: 12px;
+  color: var(--text);
+}
+.delivery .error {
+  flex-shrink: 0;
+}
+.delivery footer {
+  margin-top: 16px;
+}
