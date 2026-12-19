@@ -12,6 +12,7 @@ export type RecentFile = { key: string; name: string; draft: boolean; modified?:
 export const jobChannels = [
   'assistant',
   'export',
+  'recipe-check',
   'import',
   'sync',
   'proof',
@@ -59,6 +60,7 @@ export interface Bridge {
   ): Promise<ProofInfo>
   onProofProgress(callback: (value: number) => void): () => void
   packageProject(project: Project): Promise<string | null>
+  inspectRecipe(project: Project): Promise<import('./recipeAudit').RecipeReview>
   saveRecipe(project: Project): Promise<string | null>
   batch(project: Project, quality: Quality, platform: string, encoding?: Encoding): Promise<string | null>
   enqueueExport(request: QueueRequest): Promise<string | null>

@@ -10,6 +10,7 @@ import { captionFrames } from './Preview'
 import { proofPlan, type ProofInfo } from '../core/proof'
 import { defaultEncoding, validateEncoding, type Encoding } from '../core/encoding'
 import { encodingLabel, qualityLabels } from './encoding'
+import { RecipeChecklist, useRecipeReview } from './RecipeReview'
 import './encoding.css'
 
 export function Edit({
@@ -210,19 +211,25 @@ export function Delivery({
   done,
   queued,
   busy,
+  initialTool,
+  locate,
 }: {
   project: Project
   timeline: Timeline
   close: () => void
   done: (path: string) => void
   queued: () => void
+  initialTool?: string
+  locate: (op: Operation) => void
   busy: (v: boolean) => void
 }) {
   const [quality, setQuality] = useState<Quality>(1080),
     [progress, setProgress] = useState<number | null>(null),
     [error, setError] = useState('')
-  const [mode, choose] = useState('movie')
-  const [platform, setPlatform] = useState('current')
+  const [mode, choose] = useState(
+    initialTool === 'batch' ? 'batch' : initialTool === 'render' ? 'recipe' : 'movie',
+  )
+  const [platform, setPlatform] = useState(initialTool === 'waveform' ? 'audiogram' : 'current')
   const [rate, setRate] = useState(String(defaultEncoding.fps))
   const [customRate, setCustomRate] = useState('')
   const [codec, setCodec] = useState(defaultEncoding.codec)
@@ -236,6 +243,11 @@ export function Delivery({
     portable = mode === 'portable',
     recipe = mode === 'recipe'
   const video = !portable && !recipe
+  const converting = recipe || mode === 'flat'
+  const status = useRecipeReview(project, converting)
+  const blocked =
+    converting &&
+    (!status.review || status.review.missing.length > 0 || (recipe && status.review.conflicts.length > 0))
   let encoding: Encoding | undefined
   let invalid = ''
   if (video) {
@@ -259,7 +271,7 @@ export function Delivery({
     else close()
   }
   async function render(background = false) {
-    if (running || invalid) return
+    if (running || invalid || blocked) return
     const ctrl = new AbortController()
     job.current = ctrl
     setProgress(0)
@@ -308,6 +320,21 @@ export function Delivery({
               <option value="flat">合成工程 · MP4 与引用成片的 JSON</option>
             </select>
           </label>
+          {converting && (
+            <RecipeChecklist
+              key={mode}
+              project={project}
+              timeline={timeline}
+              status={status}
+              flat={!recipe}
+              disabled={running}
+              locate={locate}
+              flatten={() => {
+                setError('')
+                choose('flat')
+              }}
+            />
+          )}
           {portable ? (
             <p>
               将工程、剪辑方案及素材库中全部 {project.assets.length}{' '}
@@ -315,9 +342,8 @@ export function Delivery({
             </p>
           ) : recipe ? (
             <p>
-              导出当前已应用的剪辑，JSON 引用原片路径，SRT
-              存在同目录。外部渲染器可能改变尺寸和文字排版。保留方案请另存为 Cutflow
-              工程。遇到无法转换的效果时，可选择「合成工程」保留最终音画。
+              JSON 引用原片路径，字幕另存为同目录
+              SRT。外部渲染器可能改变尺寸和文字排版。保留方案、对话和历史请另存为 Cutflow 工程。
             </p>
           ) : (
             <>
@@ -461,11 +487,15 @@ export function Delivery({
         <footer>
           <button onClick={cancel}>{progress !== null ? '取消导出' : '取消'}</button>
           {video && (
-            <button className="secondary" disabled={running || !!invalid} onClick={() => render(true)}>
+            <button
+              className="secondary"
+              disabled={running || !!invalid || blocked}
+              onClick={() => render(true)}
+            >
               加入后台队列
             </button>
           )}
-          <button className="primary" disabled={running || !!invalid} onClick={() => render()}>
+          <button className="primary" disabled={running || !!invalid || blocked} onClick={() => render()}>
             选择位置并导出
           </button>
         </footer>

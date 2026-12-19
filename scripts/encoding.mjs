@@ -174,6 +174,7 @@ try {
   await invalid(/整数帧率/)
   // Invalid video settings must not block a project-only export.
   await choose('导出内容', 'recipe')
+  await page.locator('.recipe-review').waitFor()
   assert.ok(await button('选择位置并导出').isEnabled())
   assert.equal(await button('加入后台队列').count(), 0)
   await choose('导出内容', 'movie')

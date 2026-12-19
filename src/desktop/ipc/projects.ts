@@ -4,11 +4,11 @@ import { dirname, join } from 'node:path'
 import { rename, unlink, writeFile } from 'node:fs/promises'
 import type { Project } from '../../core/types'
 import type { SavedStep } from '../../core/history'
-import { recipeSrt, toRecipe } from '../../core/interchange'
-import { checkSources, type Relink } from '../projectMedia'
+import { prepareRecipe } from '../../core/interchange'
+import { checkRecipeSources, checkSources, type Relink } from '../projectMedia'
 import { extensions } from '../assetRegistry'
 import { openProject } from '../openProject'
-import { projectText, atomicWrite } from '../projectStore'
+import { projectText, atomicWrite, maxFileBytes } from '../projectStore'
 import { safeName, checkDestination } from './context'
 import type { DesktopContext } from './context'
 
@@ -86,23 +86,38 @@ export function registerProjects({ router, jobs, win, registry, store }: Desktop
       await unlink(tmp).catch(() => {})
     }
   }
+  function prepare(p: Project) {
+    const timeline = registry.hydrate(p)
+    const sub = 'captions-' + randomUUID() + '.srt'
+    const { json, srt, conflicts } = prepareRecipe(p, timeline, sub)
+    if (json && Buffer.byteLength(JSON.stringify(json, null, 2) + '\n') > maxFileBytes)
+      conflicts.push({ reason: '可编辑工程超过 16 MB，请选择合成工程', operations: [] })
+    if (srt && Buffer.byteLength(srt) > 8 * 1024 * 1024)
+      conflicts.push({ reason: '字幕文件超过 8 MB，请选择合成工程', operations: [] })
+    return { json, sub, srt, conflicts }
+  }
+  handle('inspectRecipe', (p: Project) =>
+    job('recipe-check', async (signal) => {
+      const { conflicts } = prepare(p)
+      const missing = await checkRecipeSources(p, signal)
+      return { missing, conflicts }
+    }),
+  )
   handle('saveRecipe', async (p: Project) => {
-    registry.hydrate(p)
-    await checkSources(p)
-    const srt = recipeSrt(p)
-    const sub = srt ? 'captions-' + randomUUID() + '.srt' : undefined
-    const json = toRecipe(p, sub)
+    const { json, sub, srt, conflicts } = prepare(p)
+    if (!json || conflicts.length) throw Error(conflicts[0].reason)
     const { filePath } = await dialog.showSaveDialog(win, {
       defaultPath: safeName(p.name) + '.json',
       filters: [{ name: 'ffmpeg-skill 工程', extensions: ['json'] }],
     })
     if (!filePath) return null
     checkDestination(registry, filePath, '.json')
-    if (srt && sub) await writeFile(join(dirname(filePath), sub), srt, { flag: 'wx' })
+    await checkSources(p)
+    if (srt) await writeFile(join(dirname(filePath), sub), srt, { flag: 'wx' })
     try {
       await writeRecipe(filePath, json)
     } catch (error) {
-      if (sub) await unlink(join(dirname(filePath), sub)).catch(() => {})
+      if (srt) await unlink(join(dirname(filePath), sub)).catch(() => {})
       throw error
     }
     return filePath

@@ -790,6 +790,10 @@ function App() {
       )}
       {dialog === 'export' && (
         <Delivery
+          locate={(op) => {
+            close()
+            focus(op)
+          }}
           project={p}
           timeline={edited}
           close={close}

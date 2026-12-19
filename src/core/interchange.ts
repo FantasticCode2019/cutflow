@@ -2,7 +2,7 @@
 // access or command text here. Reject stages which cannot be represented so
 // callers can instead offer an explicitly flattened movie.
 import type { Asset, Cue, Operation, Project, SourceRange, Timeline } from './types'
-import { blank, checkProject } from './document'
+import { blank, checkAssetCount, checkProject } from './document'
 import { compile } from './timeline'
 import { graphicStyles, subtitleStyles, countdownFrom } from './graphics'
 import { transitionStyles } from './transitions'
@@ -358,33 +358,56 @@ function exportGraphic(op: Operation) {
   }
   return g
 }
-function decibels(volume: number) {
-  const db = 20 * Math.log10(volume)
-  if (db < -96) throw Error('外部工程不支持完全静音或低于 -96 dB 的音量')
-  return db
-}
+export type RecipeConflict = { reason: string; operations: string[]; asset?: string }
 
-export function toRecipe(project: Project, srtFile?: string): object {
-  const t = checkProject(project)
+// Both the review panel and the writer use this pass. Collect all incompatible
+// operations instead of making a user fix them one at a time. Never return a
+// candidate JSON if any edit could not be represented.
+function buildRecipe(project: Project, t: Timeline, srtFile?: string) {
   if (!t.clips.length) throw Error('没有可导出的片段')
+  const conflicts: RecipeConflict[] = []
+  function reject(reason: string, operations: string[] = [], asset?: string) {
+    conflicts.push({ reason, operations, asset })
+  }
+  function inspect<T>(fn: () => T, ops: string[] = [], asset?: string) {
+    try {
+      return fn()
+    } catch (e) {
+      reject((e as Error).message, ops, asset)
+    }
+  }
+
   const assets = new Map(project.assets.map((a) => [a.id, a]))
-  const path = (id: string) => file(assets.get(id)?.path, '素材')
+  const ops = new Map(project.operations.map((op) => [op.id, op]))
+  const path = (id: string) => inspect(() => file(assets.get(id)?.path, '素材'), [], id)
+  const zooms = new Set<string>()
+  const volumes = new Set<string>()
+  const stills = new Set<string>()
   const clips = t.clips.map((c) => {
-    if (assets.get(c.assetId)?.still) throw Error('外部工程无法可靠保留主轨图片的显示时长，请选择合成工程')
-    if (c.zoom !== 1 || c.motion) throw Error('外部 clips 无法表达推近或缩放画面')
+    if (assets.get(c.assetId)?.still) stills.add(c.assetId)
+    for (const id of c.opIds) {
+      const kind = ops.get(id)?.kind
+      if ((kind === 'zoom' && c.zoom !== 1) || kind === 'motion') zooms.add(id)
+      if (kind === 'volume') volumes.add(id)
+    }
     const clip: Row = { src: path(c.assetId) }
     if (c.in > eps) clip.in = c.in
     if (c.out < assets.get(c.assetId)!.duration - eps) clip.out = c.out
     if (c.speed !== 1) clip.speed = c.speed
     return clip
   })
+  for (const id of stills) reject('外部工程无法可靠保留主轨图片的显示时长，请选择合成工程', [], id)
+  if (zooms.size) reject('外部 clips 无法表达推近或缩放画面', [...zooms])
   // Explicit "none" prevents render.py from inserting a 0.5 s fade. Use the
   // delivery dimensions also at join time to avoid padding the picture twice.
   const tr = t.transitions?.[0]
   let transition: Row = { type: 'none' }
   if (tr) {
     const frames = Math.round(tr.duration * 30)
-    checkTransitions(t, frames)
+    inspect(
+      () => checkTransitions(t, frames),
+      t.transitions!.map((step) => step.id),
+    )
     transition = { type: tr.style, duration: Math.max(0.07, tr.duration) }
   }
   const frame: Row = { fps: 30 }
@@ -394,21 +417,29 @@ export function toRecipe(project: Project, srtFile?: string): object {
     const base = assets.get(project.sequence[0])!
     const first = assets.get(t.clips[0].assetId)!
     if (base.width * first.height !== base.height * first.width)
-      throw Error('原始画幅与第一个保留片段不一致，请先指定画幅')
+      reject('原始画幅与第一个保留片段不一致，请先指定画幅', [], first.id)
   }
   const root: Row = { clips, transition, frame }
-  if (t.overlays?.some((o) => o.layer)) throw Error('外部工程无法保留叠加轨道及位置关键帧，请选择合成工程')
-  if (t.overlays?.length) throw Error('外部工程无法精确保留补充视频的裁切与铺放')
-  if (t.fades?.length) throw Error('外部工程无法保留局部过黑转场')
+  for (const o of t.overlays ?? [])
+    reject(
+      o.layer
+        ? '外部工程无法保留叠加轨道及位置关键帧，请选择合成工程'
+        : '外部工程无法精确保留补充视频的裁切与铺放',
+      [o.id],
+    )
+  for (const fade of t.fades ?? []) reject('外部工程无法保留局部过黑转场', [fade.id])
   const graphics: Row[] = []
+  const captions = t.captions.map((cue) => cue.id)
   for (const op of t.effects ?? []) {
     if (op.effect === 'graphic') graphics.push(exportGraphic(op))
     else if (op.effect === 'loudness') root.loudness = { lufs: op.params!.lufs, tp: op.params!.tp }
-    else if (op.effect !== 'subtitle') throw Error('外部工程无法转换效果 ' + op.effect)
+    else if (op.effect === 'subtitle') captions.push(op.id)
+    else reject('外部工程无法转换效果 ' + op.effect, [op.id])
   }
   if (graphics.length) root.graphics = graphics
-  const { cues, style } = captionData(t)
-  if (cues.length) {
+  const data = inspect(() => captionData(t), captions)
+  if (data?.cues.length) {
+    const { cues, style } = data
     if (srtFile) {
       const cap: Row = { srt: file(srtFile, '字幕文件') }
       if (style === 'karaoke') cap.karaoke = true
@@ -416,30 +447,73 @@ export function toRecipe(project: Project, srtFile?: string): object {
       else if (style !== 'none') cap.animate = style
       root.captions = cap
     } else {
-      if (style !== 'none' || graphics.length) throw Error('含动画或动态图形的字幕需要同时导出 SRT 文件')
+      if (style !== 'none' || graphics.length) reject('含动画或动态图形的字幕需要同时导出 SRT 文件', captions)
       root.overlays = cues.map(({ text, start, end }) => ({ text, start, end, position: 'bottom' }))
     }
   }
+  function decibels(volume: number, ids: string[]) {
+    const db = 20 * Math.log10(volume)
+    if (db < -96) reject('外部工程不支持完全静音或低于 -96 dB 的音量', ids)
+    return db
+  }
   const audio: Row = {}
-  const detached = new Set(project.operations.filter((op) => op.detached).map((op) => op.id))
-  if (t.music.some((track) => detached.has(track.id)))
-    throw Error('外部工程无法保留音画分离的独立音轨，请选择合成工程')
+  const detached = t.music.filter((m) => m.detached)
+  if (detached.length)
+    reject(
+      '外部工程无法保留音画分离的独立音轨，请选择合成工程',
+      detached.map((m) => m.id),
+    )
   const volume = t.clips[0].volume
-  if (t.clips.some((c) => c.volume !== volume)) throw Error('外部工程只支持全片统一音量')
-  if (volume !== 1) audio.gain = decibels(volume)
-  if (t.music.length) {
-    if (t.music.some((track) => track.mediaOffset))
-      throw Error('外部工程无法保留配乐的素材入点，请选择合成工程')
-    const m = t.music[0],
+  if (t.clips.some((c) => c.volume !== volume)) reject('外部工程只支持全片统一音量', [...volumes])
+  else if (volume !== 1) audio.gain = decibels(volume, [...volumes])
+  const music = t.music.filter((m) => !m.detached)
+  if (music.length) {
+    for (const track of music)
+      if (track.mediaOffset) reject('外部工程无法保留配乐的素材入点，请选择合成工程', [track.id])
+    const m = music[0],
       duration = assets.get(m.assetId)!.duration
     const loop = m.end > duration + eps
     const end = loop ? t.duration : Math.min(duration, t.duration)
-    if (t.music.length !== 1 || m.start > eps || Math.abs(m.end - end) > eps)
-      throw Error('外部工程只支持从开头播放的一条完整或循环配乐')
+    if (music.length !== 1 || m.start > eps || Math.abs(m.end - end) > eps)
+      reject(
+        '外部工程只支持从开头播放的一条完整或循环配乐',
+        music.map((m) => m.id),
+      )
     audio.music = path(m.assetId)
-    audio.music_volume = decibels(m.volume)
+    audio.music_volume = decibels(m.volume, [m.id])
     if (loop) audio.music_loop = true
   }
   if (Object.keys(audio).length) root.audio = audio
-  return root
+  if (conflicts.length) return { conflicts }
+  return { conflicts, json: root, cues: data?.cues }
+}
+
+export function toRecipe(project: Project, srtFile?: string): object {
+  const result = buildRecipe(project, checkProject(project), srtFile)
+  if (!result.json) throw Error(result.conflicts[0].reason)
+  return result.json
+}
+
+// The desktop path always writes a sidecar for captions. Validate against the
+// actual importer before offering a destination, including SRT rounding.
+export function prepareRecipe(project: Project, timeline: Timeline, srtFile: string) {
+  const { conflicts, json, cues } = buildRecipe(project, timeline, srtFile)
+  if (!json) return { conflicts }
+  try {
+    const srt = cues?.length ? serializeSrt(cues) : undefined
+    const files = recipeSources(json)
+    checkAssetCount(files.length)
+    const assets = new Map(project.assets.map((a) => [a.path, a]))
+    const reopened = fromRecipe(
+      json,
+      files.map((path) => assets.get(path)!),
+      project.name,
+      srt,
+    )
+    checkProject(reopened)
+    return { conflicts, json, srt }
+  } catch (error) {
+    conflicts.push({ reason: '工程回读检查失败 · ' + (error as Error).message, operations: [] })
+    return { conflicts }
+  }
 }

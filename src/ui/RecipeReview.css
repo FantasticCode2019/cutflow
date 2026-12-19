@@ -1,0 +1,43 @@
+.recipe-review {
+  font-size: 12px;
+  margin: 10px 0;
+  padding: 4px 12px;
+  background: var(--raised);
+  border-radius: var(--radius);
+}
+.recipe-review summary {
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
+  cursor: pointer;
+}
+.recipe-review [data-group='missing'] summary {
+  color: var(--danger);
+}
+.recipe-review [data-group='editable'] summary {
+  color: var(--accent);
+}
+.recipe-result,
+.recipe-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+.recipe-result {
+  color: var(--ink);
+  font-weight: 550;
+}
+.recipe-item span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recipe-item small {
+  overflow-wrap: anywhere;
+}
+.recipe-review button {
+  flex-shrink: 0;
+  color: var(--accent);
+}

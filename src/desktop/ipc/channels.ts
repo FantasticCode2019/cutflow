@@ -47,6 +47,7 @@ export const requests = {
   exportVideo: 'export',
   proof: 'proof',
   packageProject: 'package',
+  inspectRecipe: 'inspect-recipe',
   saveRecipe: 'recipe',
   batch: 'batch',
   enqueueExport: 'enqueue-export',

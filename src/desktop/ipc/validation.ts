@@ -161,6 +161,13 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     fields({ url: id, start: number, end: number, parts: count, reused: count, hit: flag, continuous: flag }),
   ],
   packageProject: [[project], nullable(id)],
+  inspectRecipe: [
+    [project],
+    fields({
+      missing: list(id, maxAssets),
+      conflicts: list(fields({ reason: id, operations: list(id), asset: optional(id) })),
+    }),
+  ],
   saveRecipe: [[project], nullable(id)],
   batch: [[project, quality, platform, optional(encoding)], nullable(id)],
   exportVideo: [

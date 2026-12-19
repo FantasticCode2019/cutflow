@@ -104,13 +104,26 @@ export function verifyLoaded(refs: Asset[], loaded: Asset[]) {
   })
 }
 
-export async function checkSources(p: Project, all = false, signal?: AbortSignal) {
+async function* unavailableSources(p: Project, all: boolean, signal?: AbortSignal) {
   const used = usedAssets(p, false)
   for (const asset of p.assets) {
     signal?.throwIfAborted()
     if (!all && !used.has(asset.id)) continue
     const actual = await mediaFingerprint(asset.path).catch(() => null)
-    if (!actual || (asset.fingerprint && actual !== asset.fingerprint))
-      throw Error('素材已移动或内容已变更，请保存工程后重新打开并关联原片：' + basename(asset.path))
+    signal?.throwIfAborted()
+    if (!actual || (asset.fingerprint && actual !== asset.fingerprint)) yield asset
   }
+}
+
+// The checklist reports all affected IDs. Exports still stop at the first
+// unavailable file, even if the same project passed a previous review.
+export async function checkRecipeSources(p: Project, signal: AbortSignal) {
+  const ids: string[] = []
+  for await (const asset of unavailableSources(p, false, signal)) ids.push(asset.id)
+  return ids
+}
+
+export async function checkSources(p: Project, all = false, signal?: AbortSignal) {
+  for await (const asset of unavailableSources(p, all, signal))
+    throw Error('素材已移动或内容已变更，请保存工程后重新打开并关联原片：' + basename(asset.path))
 }
