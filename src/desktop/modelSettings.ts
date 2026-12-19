@@ -4,7 +4,8 @@ import { open, lstat, readFile, rename, unlink } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { parseEnv } from 'node:util'
 import type { ModelDraft, ModelSettings, ServiceName, ServiceDraft } from '../core/preferences'
-import { endpoint } from './intelligence'
+import { endpoint, credential } from './intelligence'
+import { seal, unseal, type Vault } from './vault'
 
 type Values = Record<string, string | undefined>
 type Defaults = { cli: string; model: string }
@@ -98,7 +99,7 @@ export async function loadConfig(path: string) {
   }
 }
 
-async function writeConfig(path: string, previous: string, content: string) {
+export async function writeConfig(path: string, previous: string, content: string) {
   const tmp = path + '.' + randomUUID()
   const file = await open(tmp, 'wx', 0o600)
   try {
@@ -138,6 +139,7 @@ export class ModelConfig {
   private values: Values
   private readonly locked: Record<ServiceName, boolean>
   private modes: Modes
+  private unreadable = new Set<string>()
 
   constructor(
     private path: string,
@@ -145,9 +147,27 @@ export class ModelConfig {
     overrides: Values,
     private defaults: Defaults,
     private env: Values,
+    private vault?: Vault,
   ) {
     const inherited = configValues(overrides)
-    const saved = configValues(parseEnv(source))
+    const file = parseEnv(source)
+    const saved = configValues(file)
+    for (const name of ['LLM', 'ASR']) {
+      const token = file[prefix + name + '_SEALED']
+      if (
+        !vault ||
+        !token ||
+        saved[name + '_KEY'] ||
+        inherited[name + '_KEY'] ||
+        (inherited[name + '_URL'] && inherited[name + '_URL'] !== saved[name + '_URL'])
+      )
+        continue
+      try {
+        saved[name + '_KEY'] = unseal(vault, name + ' ' + saved[name + '_URL'], token)
+      } catch {
+        this.unreadable.add(name)
+      }
+    }
     this.values = { ...saved, ...inherited }
     const v = this.values
     // A launcher can override a server, but it cannot repurpose a key
@@ -185,10 +205,15 @@ export class ModelConfig {
     values.WHISPER_BIN ||= this.defaults.cli
     values.WHISPER_MODEL =
       this.modes.speech === 'local' ? values.WHISPER_MODEL || this.defaults.model : undefined
-    if (this.modes.speech !== 'remote') delete values.ASR_URL
-    if (!this.modes.useLLM) delete values.LLM_URL
+    if (this.modes.speech !== 'remote' || this.unreadable.has('ASR')) delete values.ASR_URL
+    if (!this.modes.useLLM || this.unreadable.has('LLM')) delete values.LLM_URL
     for (const key of options) {
       const value = values[key]
+      if (this.vault && this.env === process.env && key.endsWith('_KEY')) {
+        credential(key, value)
+        delete this.env[prefix + key]
+        continue
+      }
       if (value) this.env[prefix + key] = value
       else delete this.env[prefix + key]
     }
@@ -208,7 +233,10 @@ export class ModelConfig {
       const { url, model } = this.saved(s)
       return { url: safeDisplay(url), model }
     }
-    const info = (s: ServiceName) => ({ locked: this.locked[s], hasKey: !!this.saved(s).key })
+    const info = (s: ServiceName) => ({
+      locked: this.locked[s],
+      hasKey: !!this.saved(s).key || this.unreadable.has(s.toUpperCase()),
+    })
     return {
       revision: this.revision,
       draft: {
@@ -220,6 +248,12 @@ export class ModelConfig {
       asr: info('asr'),
       llm: info('llm'),
       bundled: !!this.defaults.model,
+      plaintext:
+        !!this.vault &&
+        (['asr', 'llm'] as const).some(
+          (name) => !this.locked[name] && !!parseEnv(this.source)[prefix + name.toUpperCase() + '_KEY'],
+        ),
+      unavailable: this.unreadable.size > 0,
     }
   }
   localPath() {
@@ -236,6 +270,8 @@ export class ModelConfig {
   }
   private service(name: ServiceName, choice: ServiceDraft, active: boolean): Service {
     const prev = this.saved(name)
+    if (this.unreadable.has(name.toUpperCase()) && choice.key === undefined)
+      throw Error('原密钥不可读，请重新填写或移除')
     const url = choice.url.trim()
     const model = choice.model.trim() || (name === 'asr' ? 'whisper-1' : '')
     if (this.locked[name] && (url !== prev.url || model !== prev.model || choice.key !== undefined))
@@ -255,7 +291,7 @@ export class ModelConfig {
     return this.service(name, choice, true)
   }
 
-  async save(revision: string, draft: ModelDraft) {
+  async save(revision: string, draft: ModelDraft, migrate = false) {
     this.current(revision)
     this.saving = true
     try {
@@ -300,9 +336,27 @@ export class ModelConfig {
         updates[name.toUpperCase() + '_MODEL'] = model
         updates[name.toUpperCase() + '_KEY'] = key
       }
-      const next = patchConfig(this.source, updates)
+      const disk = { ...updates }
+      if (this.vault)
+        for (const name of ['llm', 'asr'] as const) {
+          if (this.locked[name]) continue
+          const group = name.toUpperCase()
+          const field = group + '_KEY'
+          const key = updates[field] ?? this.values[field]
+          if (updates[field] === undefined && !(migrate && key)) continue
+          if (!migrate && key && draft[name].key === undefined && parseEnv(this.source)[prefix + field]) {
+            delete disk[field]
+            continue
+          }
+          const url = updates[group + '_URL'] ?? this.values[group + '_URL']
+          disk[field] = ''
+          disk[group + '_SEALED'] = key ? seal(this.vault, group + ' ' + url, key) : ''
+        }
+      const next = patchConfig(this.source, disk)
       await writeConfig(this.path, this.source, next)
       this.source = next
+      for (const group of this.unreadable)
+        if (updates[group + '_KEY'] !== undefined) this.unreadable.delete(group)
       Object.assign(this.values, updates)
       this.modes = modes
       this.revision = randomUUID()

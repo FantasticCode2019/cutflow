@@ -16,6 +16,8 @@ export type ModelSettings = {
   asr: { locked: boolean; hasKey: boolean }
   llm: { locked: boolean; hasKey: boolean }
   bundled: boolean
+  plaintext?: boolean
+  unavailable?: boolean
 }
 export type LocalCheck = { label: string; ok: boolean; detail: string }
 export type CacheType = 'proxies' | 'proofs' | 'analysis'

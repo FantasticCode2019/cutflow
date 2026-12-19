@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { compile, outputSpan, toSource, validate, validateOutputCuts, type OutputCut } from '../core/timeline'
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
+import { limitedBody } from './externalTools'
 import { binary } from './media/runtime'
 import { capture } from './childProcesses'
 import { visibleCues } from '../core/captionTranslation'
-import { soundtrackAssets } from '../core/finishing'
+import { matchesMood, soundtrackAssets } from '../core/finishing'
 
 let toChinese: ((text: string) => string) | undefined
 export function simplified(text: string) {
@@ -16,7 +17,13 @@ export function simplified(text: string) {
   toChinese ??= Converter({ from: 't', to: 'cn' })
   return toChinese(text)
 }
-export const env = (key: string) => process.env['CUTFLOW_' + key]?.trim()
+// Keep keys loaded from the settings file out of child process environments.
+const credentials = new Map<string, string>()
+export function credential(name: string, value?: string) {
+  if (value) credentials.set(name, value)
+  else credentials.delete(name)
+}
+export const env = (key: string) => credentials.get(key) ?? process.env['CUTFLOW_' + key]?.trim()
 
 export function capabilities(): { asr: 'local' | 'remote' | null; llm: string | null } {
   return {
@@ -69,8 +76,13 @@ export async function postTo(
       signal: AbortSignal.any([signal, timeout]),
       redirect: 'error',
     })
-    if (!response.ok) throw new Error()
-    const result = await response.json()
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {})
+      throw new Error()
+    }
+    const result = JSON.parse(
+      (await limitedBody(response, service === 'ASR' ? 16 * 1024 ** 2 : 4 * 1024 ** 2)).toString(),
+    )
     signal.throwIfAborted()
     return result
   } catch {
@@ -360,6 +372,8 @@ export async function plan(
     return {
       assetId,
       duration: asset.duration,
+      ...(asset.kind === 'video' && asset.visual?.tags?.length ? { tags: asset.visual.tags } : {}),
+      ...(asset.kind === 'audio' && matchesMood(asset.name, prompt) ? { moodMatch: true } : {}),
       inSequence: asset.kind === 'video' ? inSequence.has(asset.id) : undefined,
     }
   }

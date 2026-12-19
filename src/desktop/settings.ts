@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
-import { app, shell } from 'electron'
+import { app, shell, safeStorage } from 'electron'
 import { ModelConfig, bundledFiles, loadConfig } from './modelSettings'
 
 const settings = () => join(app.getPath('userData'), 'cutflow.env')
@@ -23,7 +23,14 @@ export async function readSettings() {
   )
   const model = join(root, 'models', 'ggml-base.bin')
   const source = await loadConfig(settings()).catch(() => '')
-  modelConfig = new ModelConfig(settings(), source, external, bundledFiles(cli, model), process.env)
+  modelConfig = new ModelConfig(
+    settings(),
+    source,
+    external,
+    bundledFiles(cli, model),
+    process.env,
+    safeStorage,
+  )
 }
 
 export async function showSettings() {
