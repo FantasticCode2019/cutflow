@@ -8,6 +8,8 @@ import { extractAudio } from './detach'
 import { trimProxyCache } from './proxyCache'
 import { delivery } from '../core/delivery'
 import { batchExport, proof } from './delivery'
+import { ExportQueue } from './exportQueue'
+import type { QueueAction, QueueRequest } from '../core/exportQueue'
 import { fromRecipe, recipeSources, recipeCaptionPath, recipeSrt, toRecipe } from '../core/interchange'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -83,6 +85,7 @@ protocol.registerSchemesAsPrivileged([
 const send = (event: string, data: unknown) => {
   if (!win.isDestroyed()) win.webContents.send(event, data)
 }
+const queue = new ExportQueue((items) => send('queue-changed', items))
 async function job<T>(key: string, work: (signal: AbortSignal) => Promise<T>) {
   jobs.get(key)?.abort()
   const controller = new AbortController()
@@ -486,17 +489,67 @@ handle('package', (p: Project) =>
     return file
   }),
 )
+// Reserve a destination across async source checks and the queue's initial file stat.
+const writing = new Set<string>()
+async function withDestination<T>(path: string, work: () => Promise<T>) {
+  const key = resolve(path).toLowerCase()
+  if (writing.has(key) || queue.isReserved(path)) throw Error('此文件已有导出任务，请使用其他文件名')
+  writing.add(key)
+  try {
+    return await work()
+  } finally {
+    writing.delete(key)
+  }
+}
+async function chooseVideo(p: Project, platform: string) {
+  const { filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: safeName(p.name) + (platform === 'current' ? '' : '-' + platform) + '.mp4',
+    filters: [{ name: 'MP4', extensions: ['mp4'] }],
+  })
+  if (filePath) checkDestination(filePath, '.mp4')
+  return filePath
+}
+async function chooseBatch() {
+  const { filePaths } = await dialog.showOpenDialog(win, {
+    properties: ['openDirectory', 'createDirectory'],
+    title: '选择批量导出目录',
+  })
+  return filePaths[0]
+}
+handle('export-queue', () => queue.list())
+handle('queue-action', (action: QueueAction, id?: string) => {
+  if (action === 'retry') {
+    const item = queue.list().find((item) => item.id === id)
+    if (item && item.mode !== 'batch') {
+      checkDestination(item.path, '.mp4')
+      if (writing.has(resolve(item.path).toLowerCase())) throw Error('此文件正在导出中')
+    }
+  }
+  return queue.action(action, id)
+})
+handle('enqueue-export', (request: QueueRequest) =>
+  job('export', async (signal) => {
+    const { project, mode, quality, platform } = request
+    const timeline = hydrate(project)
+    if (!timeline.duration || ![720, 1080].includes(quality) || !['movie', 'batch', 'flat'].includes(mode))
+      throw Error('无效的导出设置')
+    delivery(project, platform)
+    const path = mode === 'batch' ? await chooseBatch() : await chooseVideo(project, platform)
+    signal.throwIfAborted()
+    if (!path) return null
+    return mode === 'batch'
+      ? queue.enqueue(request, path)
+      : withDestination(path, () => queue.enqueue(request, path))
+  }),
+)
 handle('batch', (p: Project, q: Quality, id: string) =>
   job('export', async (signal) => {
     hydrate(p)
     if (![720, 1080].includes(q)) throw Error('无效的导出设置')
-    const { filePaths } = await dialog.showOpenDialog(win, {
-      properties: ['openDirectory', 'createDirectory'],
-      title: '选择批量导出目录',
-    })
-    if (!filePaths.length) return null
+    const dir = await chooseBatch()
+    if (!dir) return null
     await checkSources(p, true, signal)
-    return batchExport(p, filePaths[0], q, id, (v) => send('progress', v), signal)
+    return batchExport(p, dir, q, id, (v) => send('progress', v), signal)
   }),
 )
 handle(
@@ -512,38 +565,36 @@ handle(
       const timeline = hydrate(p)
       const { template, project } = delivery(p, platform)
       if (!timeline.duration || ![720, 1080].includes(quality)) throw Error('无效的导出设置')
-      const { filePath } = await dialog.showSaveDialog(win, {
-        defaultPath: safeName(p.name) + (platform === 'current' ? '' : '-' + platform) + '.mp4',
-        filters: [{ name: 'MP4', extensions: ['mp4'] }],
-      })
+      const filePath = await chooseVideo(p, platform)
       if (!filePath) return null
-      checkDestination(filePath, '.mp4')
       signal.throwIfAborted()
-      await checkSources(project, false, signal)
-      await render(
-        project,
-        timeline,
-        filePath,
-        frameSize(project, quality),
-        captions,
-        (v) => send('progress', v),
-        signal,
-        template,
-      )
-      if (flatten) {
-        const path = filePath + '.' + randomUUID().slice(0, 8) + '.json'
-        await writeFile(
-          path,
-          JSON.stringify(
-            { clips: [{ src: basename(filePath) }], output: 'rendered-' + basename(filePath) },
-            null,
-            2,
-          ),
-          { flag: 'wx' },
+      return withDestination(filePath, async () => {
+        await checkSources(project, false, signal)
+        await render(
+          project,
+          timeline,
+          filePath,
+          frameSize(project, quality),
+          captions,
+          (v) => send('progress', v),
+          signal,
+          template,
         )
-        return path
-      }
-      return filePath
+        if (flatten) {
+          const path = filePath + '.' + randomUUID().slice(0, 8) + '.json'
+          await writeFile(
+            path,
+            JSON.stringify(
+              { clips: [{ src: basename(filePath) }], output: 'rendered-' + basename(filePath) },
+              null,
+              2,
+            ),
+            { flag: 'wx' },
+          )
+          return path
+        }
+        return filePath
+      })
     }),
 )
 app.whenReady().then(async () => {
@@ -596,5 +647,5 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   background.abort()
   for (const job of jobs.values()) job.abort()
-  app.quit()
+  void queue.shutdown().finally(() => app.quit())
 })

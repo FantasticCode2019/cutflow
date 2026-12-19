@@ -1,4 +1,5 @@
 import type { Entry, SavedStep } from './history'
+import type { QueueAction, QueueItem, QueueRequest } from './exportQueue'
 import type { Asset, Clip, Operation, Project, Cue } from './types'
 export type Capability = { asr: 'local' | 'remote' | null; llm: string | null }
 export type Quality = 720 | 1080
@@ -34,6 +35,10 @@ export interface Bridge {
   packageProject(project: Project): Promise<string | null>
   saveRecipe(project: Project): Promise<string | null>
   batch(project: Project, quality: Quality, platform: string): Promise<string | null>
+  enqueueExport(request: QueueRequest): Promise<string | null>
+  exportQueue(): Promise<QueueItem[]>
+  queueAction(action: QueueAction, id?: string): Promise<void>
+  onQueue(callback: (items: QueueItem[]) => void): () => void
   cancel(channel: 'assistant' | 'export' | 'import' | 'sync'): void
   transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
   importSrt(): Promise<Cue[] | null>

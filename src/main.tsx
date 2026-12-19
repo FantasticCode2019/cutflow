@@ -47,6 +47,8 @@ import { Tracks, type Range } from './ui/Tracks'
 import { EffectPanel } from './ui/EffectPanel'
 import { effectDraft } from './core/effects'
 import { Edit, Delivery, Help, Proof } from './ui/Dialogs'
+import type { QueueItem } from './core/exportQueue'
+import { QueueButton, QueuePanel } from './ui/ExportQueue'
 import './ui/style.css'
 
 const api = window.cutflow
@@ -96,7 +98,23 @@ function App() {
   const [selected, select] = useState<Clip>()
   const [op, highlight] = useState<Operation>()
   const layer = !original && !candidate && isLayer(op) ? op : undefined
-  const [dialog, show] = useState<'export' | 'recent' | 'help' | 'proof' | Operation>()
+  const [dialog, show] = useState<'export' | 'recent' | 'help' | 'proof' | 'queue' | Operation>()
+  const [queue, setQueue] = useState<QueueItem[]>([])
+  const queueActive = queue.some((item) => item.status === 'waiting' || item.status === 'running')
+  useEffect(() => {
+    let initial = true
+    const stop = api.onQueue((items) => {
+      initial = false
+      setQueue(items)
+    })
+    void api.exportQueue().then((items) => {
+      if (initial) setQueue(items)
+    })
+    return () => {
+      initial = false
+      stop()
+    }
+  }, [])
   const [exporting, setExporting] = useState(false)
   const [running, run] = useState(false)
   const [busy, work] = useState('')
@@ -192,14 +210,14 @@ function App() {
   }, [toast])
   useEffect(() => {
     function confirm(e: BeforeUnloadEvent) {
-      if (unsaved || exporting || loading) {
+      if (unsaved || exporting || loading || queueActive) {
         e.preventDefault()
         e.returnValue = true
       }
     }
     window.addEventListener('beforeunload', confirm)
     return () => window.removeEventListener('beforeunload', confirm)
-  }, [unsaved, exporting, loading])
+  }, [unsaved, exporting, loading, queueActive])
 
   function pause() {
     epoch.current++
@@ -1056,6 +1074,14 @@ function App() {
             {backupState}
           </small>
         )}
+        <QueueButton
+          items={queue}
+          open={() => {
+            pause()
+            clock.pause()
+            show('queue')
+          }}
+        />
         <Icon title="快捷键与帮助" onClick={help}>
           <HelpCircle />
         </Icon>
@@ -1277,6 +1303,7 @@ function App() {
         />
       )}
       {dialog === 'help' && <Help caps={caps} close={close} />}
+      {dialog === 'queue' && <QueuePanel items={queue} close={close} />}
       {dialog === 'proof' && (
         <Proof project={displayed} timeline={t} close={close} busy={setExporting} time={clock.time} />
       )}
@@ -1286,6 +1313,10 @@ function App() {
           timeline={edited}
           close={close}
           busy={setExporting}
+          queued={() => {
+            close()
+            notify('已加入后台导出队列，可继续剪辑')
+          }}
           done={(path) => {
             close()
             notify('已导出至 ' + path)

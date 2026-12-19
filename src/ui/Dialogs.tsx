@@ -197,12 +197,14 @@ export function Delivery({
   timeline,
   close,
   done,
+  queued,
   busy,
 }: {
   project: Project
   timeline: Timeline
   close: () => void
   done: (path: string) => void
+  queued: () => void
   busy: (v: boolean) => void
 }) {
   const [quality, setQuality] = useState<Quality>(1080),
@@ -221,7 +223,7 @@ export function Delivery({
     if (progress !== null) window.cutflow.cancel('export')
     else close()
   }
-  async function render() {
+  async function render(background = false) {
     const ctrl = new AbortController()
     job.current = ctrl
     setProgress(0)
@@ -231,6 +233,11 @@ export function Delivery({
     try {
       const frames = recipe || batch || portable ? {} : await captionFrames(timeline, size, ctrl.signal)
       ctrl.signal.throwIfAborted()
+      if (background && (mode === 'movie' || mode === 'flat' || mode === 'batch')) {
+        const id = await window.cutflow.enqueueExport({ project, quality, platform, frames, mode })
+        if (id) queued()
+        return
+      }
       const path = portable
         ? await window.cutflow.packageProject(project)
         : recipe
@@ -325,7 +332,12 @@ export function Delivery({
       )}
       <footer>
         <button onClick={cancel}>{progress !== null ? '取消导出' : '取消'}</button>
-        <button className="primary" disabled={progress !== null} onClick={render}>
+        {!portable && !recipe && (
+          <button className="secondary" disabled={progress !== null} onClick={() => render(true)}>
+            加入后台队列
+          </button>
+        )}
+        <button className="primary" disabled={progress !== null} onClick={() => render()}>
           选择位置并导出
         </button>
       </footer>
