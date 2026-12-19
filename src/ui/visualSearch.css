@@ -54,12 +54,18 @@
   flex-shrink: 0;
 }
 .visual-search:has(.scene-entry) select {
-  width: 72px;
+  width: 76px;
+  padding-inline: 3px;
   font-size: 12px;
 }
 .visual-search:has(.scene-entry) button {
   padding-inline: 4px;
   gap: 3px;
+}
+@media (max-width: 1200px) {
+  .visual-search:has(.scene-entry) > button .lucide-scan-search {
+    display: none;
+  }
 }
 .library dialog:has(.scene-browser) {
   width: min(780px, 92vw);

@@ -51,6 +51,10 @@ try {
     page.getByRole('button', { name, exact: true, disabled: false }).first().press('Enter')
   await click('导入素材')
   await click('场景检索')
+  await assert.rejects(
+    page.evaluate(() => window.cutflow.analyzeScenes('not-imported')),
+    /请重新导入视频/,
+  )
   await click('分析场景')
   const cards = page.locator('.scene-card')
   await cards.nth(2).waitFor()

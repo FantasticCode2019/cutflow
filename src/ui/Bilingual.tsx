@@ -242,7 +242,11 @@ export function Bilingual({ project, timeline, model, local, close, commit }: Pr
                 翻译缺失字幕
               </button>
             )}
-            <small>确认后向模型发送 {needed.length} 句原文。跳过已填、已停用和被剪切的句子。</small>
+            <small>
+              {needed.length
+                ? `确认后向模型发送 ${needed.length} 句原文。跳过已填、已停用和被剪切的句子。`
+                : '没有可自动补译的字幕。'}
+            </small>
           </div>
         ) : (
           <small>翻译到更多语言可在设置中配置模型服务，重启后生效。</small>
