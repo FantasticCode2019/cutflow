@@ -1,7 +1,7 @@
 import { templates, delivery, sharedProcessing } from '../core/delivery'
 import { useEffect, useRef, useState } from 'react'
 import type { Operation, Project, Timeline } from '../core/types'
-import { validate } from '../core/timeline'
+import { compile, validate } from '../core/timeline'
 import { frameSize, type Quality, type Capability } from '../core/bridge'
 import { Modal, labels, stamp } from './common'
 import { captionFrames } from './Preview'
@@ -32,6 +32,12 @@ export function Edit({
           e.preventDefault()
           try {
             validate(draft, project)
+            if (project.operations.some((o) => o.detached)) {
+              const operations = exists
+                ? project.operations.map((o) => (o.id === draft.id ? draft : o))
+                : [...project.operations, draft]
+              compile({ ...project, operations })
+            }
             apply(draft)
           } catch (e) {
             setError((e as Error).message)

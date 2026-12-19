@@ -135,12 +135,18 @@ function player(
   const upcoming = inserts.toReversed().sort((a, b) => a.start - b.start)
   let shown: (typeof inserts)[number] | undefined
   const byId = new Map(assets.map((a) => [a.id, a]))
-  const music = t.music.map((m) => {
+  const beds = t.music.filter((m) => !m.detached)
+  const music = beds.map((m) => {
     const el = new Audio(byId.get(m.assetId)!.url)
     el.loop = true
     el.volume = m.volume
     return el
   })
+  // A single recording can have hundreds of cuts. Share one non-looping
+  // player across the non-overlapping sections instead of opening a file per cut.
+  const takes = t.music.filter((m) => m.detached).sort((a, b) => a.start - b.start)
+  const recording = takes.length ? new Audio() : undefined
+  let take: (typeof takes)[number] | undefined
   let index = -1,
     front = videos[1].style.visibility === 'visible' ? 1 : 0,
     frame = 0,
@@ -153,6 +159,7 @@ function player(
     for (const video of videos) video.pause()
     if (shown && !overlay?.error) syncOverlay(clock.time, true)
     music.forEach((a) => a.pause())
+    recording?.pause()
     onPlaying(false)
   }
   const fail = () => {
@@ -188,6 +195,38 @@ function player(
     shown = active
     if (running && overlay.paused && !overlay.ended) start(overlay)
   }
+  function syncRecording(time: number, force: boolean) {
+    if (!recording) return
+    const previous = take
+    if (!take || time < take.start || time >= take.end) {
+      let lo = 0,
+        hi = takes.length
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (takes[mid].end <= time) lo = mid + 1
+        else hi = mid
+      }
+      take = takes[lo]
+    }
+    if (!take || time < take.start || muted) {
+      if (!recording.paused) recording.pause()
+      if (take && !muted && take !== previous) {
+        load(recording, take.assetId, take.mediaOffset ?? 0)
+        recording.volume = take.volume
+      }
+      return
+    }
+    const position = time - take.start + (take.mediaOffset ?? 0)
+    if (
+      take !== previous ||
+      force ||
+      (!recording.seeking && Math.abs(recording.currentTime - position) > 0.08)
+    ) {
+      load(recording, take.assetId, position)
+      recording.volume = take.volume
+    }
+    if (running && recording.paused && !recording.ended) start(recording)
+  }
   function update(time: number, force = false) {
     clock.tick(time)
     indicator.textContent = stamp(time)
@@ -216,7 +255,8 @@ function player(
       drawGraphics(canvas, t, time)
       caption = key
     }
-    t.music.forEach((m, i) => {
+    syncRecording(time, force)
+    beds.forEach((m, i) => {
       const el = music[i]
       if (time >= m.start && time < m.end && running && !muted) {
         const position = (time - m.start + (m.mediaOffset ?? 0)) % byId.get(m.assetId)!.duration
@@ -225,7 +265,7 @@ function player(
       } else if (!el.paused) el.pause()
     })
   }
-  function load(v: HTMLVideoElement, assetId: string, position: number) {
+  function load(v: HTMLMediaElement, assetId: string, position: number) {
     const url = byId.get(assetId)!.url
     if (v.src !== url) v.src = url
     if (Math.abs(v.currentTime - position) > 0.001) v.currentTime = position
@@ -328,7 +368,7 @@ function player(
       v.onerror = null
       v.pause()
     }
-    for (const a of music) {
+    for (const a of recording ? [...music, recording] : music) {
       a.pause()
       a.removeAttribute('src')
       a.load()

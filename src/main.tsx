@@ -243,13 +243,21 @@ function App() {
     clock.tick(toOutput(nextTimeline, src))
     compare(false)
     clear()
+    return nextTimeline
   }
   function commit(change: Partial<Project>, action: string, automatic = false) {
     if (!automatic) pause()
-    const next = { ...p, ...change, revision: ++revision.current }
-    position(next)
-    setHistory([...history.slice(-79), { project: next, action }])
-    setFuture([])
+    const next = { ...p, ...change, revision: revision.current + 1 }
+    try {
+      const result = position(next)
+      revision.current = next.revision
+      setHistory([...history.slice(-79), { project: next, action }])
+      setFuture([])
+      return result
+    } catch (e) {
+      if (automatic) pause()
+      report(e)
+    }
   }
   function restore(index: number) {
     pause()
@@ -365,7 +373,7 @@ function App() {
     try {
       const next = edit()
       if (!next) return
-      commit(next.project, action)
+      if (!commit(next.project, action)) return
       editedPosition.current = next.time
       if (next.splitText) notify('跨切点的字幕已分段保留原文，请校对文字')
     } catch (e) {
@@ -476,7 +484,8 @@ function App() {
               ?.map((c) => (c.id === o.cueId ? { ...c, text: o.text!, start: o.start, end: o.end } : c))
               .sort((a, b) => a.start - b.start)
           : p.transcript
-      commit({ operations, transcript }, (o.status === 'disabled' ? '停用 · ' : '') + describe(o))
+      if (!commit({ operations, transcript }, (o.status === 'disabled' ? '停用 · ' : '') + describe(o)))
+        return
       highlight(o)
       show(undefined)
     } catch (e) {
@@ -520,8 +529,12 @@ function App() {
     if (kind !== 'split' && end <= start) return notify('请在视频结束前选择范围')
     if (kind === 'effect') {
       const transition = effectDraft('transition', p, range ? start : 0, range ? end : t.sourceDuration)
-      const test = compile({ ...p, operations: [...p.operations, transition] })
-      if (test.transitions?.some((x) => x.id === transition.id)) return show(transition)
+      // A trial crossfade can be incompatible with an existing audio edit.
+      // Keep the effect picker available with a neutral color adjustment.
+      if (!edited.music.some((m) => m.detached)) {
+        const test = compile({ ...p, operations: [...p.operations, transition] })
+        if (test.transitions?.some((x) => x.id === transition.id)) return show(transition)
+      }
       return show(
         effectDraft('color', p, range || selected ? start : 0, range || selected ? end : t.sourceDuration),
       )
@@ -556,8 +569,7 @@ function App() {
           return { ...o, status: 'applied' as const }
         })
         const first = operations[p.operations.indexOf(pending)]
-        commit({ operations }, describe(first), true)
-        highlight(first)
+        if (commit({ operations }, describe(first), true)) highlight(first)
       },
       p.operations.length > 20 ? 160 : 560,
     )
@@ -723,7 +735,7 @@ function App() {
       const correction = correctPlan(text, p)
       if (correction) {
         if (correction.changed) {
-          commit({ operations: correction.operations }, '调整剪辑计划')
+          if (!commit({ operations: correction.operations }, '调整剪辑计划')) return
           type('')
         }
         return notify(correction.message)
@@ -778,11 +790,18 @@ function App() {
       if (id !== epoch.current) return
       if (!ops.length) return notify('没有找到需要移除的静音段')
       ops.forEach((o) => validate(o, p))
+      if (edited.music.some((m) => m.detached)) {
+        // Fail incompatible requests before inserting them into the undo history or assistant queue.
+        compile({
+          ...p,
+          operations: [...p.operations, ...ops.map((o) => ({ ...o, status: 'applied' as const }))],
+        })
+      }
       const queue = p.operations.findIndex((o) => o.status === 'pending')
       stopBefore.current = pending?.id
       const operations = p.operations.slice()
       operations.splice(queue < 0 ? operations.length : queue, 0, ...ops)
-      commit({ operations }, '生成 ' + ops.length + ' 条指令', true)
+      if (!commit({ operations }, '生成 ' + ops.length + ' 条指令', true)) return
       if (!quick) type('')
       run(true)
     } catch (e) {
@@ -1078,8 +1097,8 @@ function App() {
             const operations = p.operations.map((o) =>
               o.kind === 'cut' && o.batchId === batchId ? { ...o, status: 'disabled' as const } : o,
             )
-            commit({ operations }, '恢复整批静音')
-            const result = compile({ ...p, operations })
+            const result = commit({ operations }, '恢复整批静音')
+            if (!result) return
             const hidden = operations.filter(
               (o) =>
                 o.kind === 'cut' && o.batchId === batchId && !outputSpan(result, o.start, o.end).duration,
