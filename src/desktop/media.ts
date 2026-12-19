@@ -8,6 +8,15 @@ import type { Asset, Cue, Project, Timeline } from '../core/types'
 import { joinClips } from './transitions'
 import { composeEffects } from './effects'
 import { graphicTrack } from './graphics'
+import {
+  checkStillHeader,
+  checkStillSize,
+  holdStill,
+  stillDuration,
+  stillFormat,
+  stillFps,
+  stillOptions,
+} from './stills'
 type Tool = 'ffmpeg' | 'ffprobe'
 
 import { resolveMediaBinary } from './binaries'
@@ -74,9 +83,12 @@ export async function run(tool: Tool, args: string[], io: IO = {}): Promise<Buff
   })
 }
 
-const input = (path: string) => ['-protocol_whitelist', 'file', '-i', resolve(path)]
+const input = (path: string) => [...stillOptions(path), '-protocol_whitelist', 'file', '-i', resolve(path)]
 const seconds = (value: number) => value.toFixed(7)
 const even = (value: number) => Math.max(2, 2 * Math.round(value / 2))
+// Opaque tracks and MP4 previews composite photos on black. Discarding alpha
+// directly can reveal hidden RGB pixels. PiP instead keeps the original alpha.
+const opaqueStill = 'format=gbrap,premultiply=inplace=1,format=yuv420p'
 
 interface Stream {
   codec_type: string
@@ -88,6 +100,7 @@ interface Stream {
   avg_frame_rate?: string
   r_frame_rate?: string
   duration?: string
+  nb_read_frames?: string
   disposition?: { attached_pic?: number }
   side_data_list?: { rotation?: number }[]
   tags?: { rotate?: string }
@@ -102,26 +115,39 @@ const compatible = new WeakMap<Asset, boolean>()
 
 export async function probe(path: string): Promise<Asset> {
   path = resolve(path)
-  if (!(await stat(path)).isFile()) throw new Error('请选择本地视频或音频文件')
+  const info = await stat(path)
+  if (!info.isFile()) throw new Error('请选择本地视频、音频或图片文件')
+  const still = !!stillFormat(path)
+  if (still) await checkStillHeader(path, info.size)
   const result = await run('ffprobe', [
+    ...(still ? ['-count_frames', '-read_intervals', '%+#2'] : []),
     '-show_entries',
-    'format=duration:stream=codec_type,codec_name,pix_fmt,duration,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate',
+    'format=duration:stream=codec_type,codec_name,pix_fmt,duration,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_read_frames:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate' +
+      (still ? ':frame_side_data=rotation' : ''),
     '-of',
     'json',
     ...input(path),
   ])
-  const { streams, format }: { streams: Stream[]; format: { duration?: string } } = JSON.parse(
-    result.toString(),
-  )
+  const { streams, format, frames }: { streams: Stream[]; format: { duration?: string }; frames?: Stream[] } =
+    JSON.parse(result.toString())
   const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
   const audio = streams.find((s) => s.codec_type === 'audio')
-  const duration = Number((video || audio)?.duration) || Number(format.duration)
+  if (still) {
+    checkStillSize(video?.width ?? 0, video?.height ?? 0)
+    if (audio || video?.nb_read_frames !== '1') throw Error('图片解码失败，请使用单帧静态图片')
+  } else if (video && ['apng', 'webp_anim', 'gif'].includes(video.codec_name)) {
+    throw Error('暂不支持动画图片，请先转换为视频或静态图片')
+  }
+  const duration = still ? stillDuration : Number((video || audio)?.duration) || Number(format.duration)
   if ((!video && !audio) || !(Number.isFinite(duration) && duration > 0))
     throw new Error(`无法读取素材时长：${basename(path)}`)
   const rotation = Number(
-    video?.side_data_list?.find((s) => s.rotation != null)?.rotation ?? video?.tags?.rotate ?? 0,
+    video?.side_data_list?.find((s) => s.rotation != null)?.rotation ??
+      frames?.[0]?.side_data_list?.find((s) => s.rotation != null)?.rotation ??
+      video?.tags?.rotate ??
+      0,
   )
-  const width = Math.round((video?.width ?? 0) * (ratio(video?.sample_aspect_ratio) || 1))
+  const width = Math.round((video?.width ?? 0) * (still ? 1 : ratio(video?.sample_aspect_ratio) || 1))
   const height = video?.height ?? 0
   const rotated = Math.abs(rotation) % 180 === 90
   const asset: Asset = {
@@ -130,11 +156,12 @@ export async function probe(path: string): Promise<Asset> {
     url: '',
     name: basename(path),
     duration,
+    ...(still ? { still: true } : {}),
     kind: video ? 'video' : 'audio',
     width: rotated ? height : width,
     height: rotated ? width : height,
     hasAudio: !!audio,
-    fps: ratio(video?.avg_frame_rate) || ratio(video?.r_frame_rate),
+    fps: still ? stillFps : ratio(video?.avg_frame_rate) || ratio(video?.r_frame_rate),
   }
   const ext = extname(path).toLowerCase()
   const mp4 =
@@ -171,7 +198,9 @@ async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
       '-map',
       '0:V:0',
       '-vf',
-      filter + (asset.fps > 30 ? ',fps=30' : ''),
+      asset.still
+        ? holdStill(filter + ',' + opaqueStill, stillDuration * stillFps)
+        : filter + (asset.fps > 30 ? ',fps=30' : ''),
       '-c:v',
       'libx264',
       '-pix_fmt',
@@ -233,7 +262,7 @@ type Preview = { path: string; poster?: string; peaks?: number[] }
 async function cacheKey(path: string) {
   const { size, mtimeMs } = await stat(path)
   return createHash('sha256')
-    .update(JSON.stringify([1, path, size, mtimeMs]))
+    .update(JSON.stringify([stillFormat(path) ? 2 : 1, path, size, mtimeMs]))
     .digest('hex')
 }
 
@@ -431,13 +460,20 @@ const stereo = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=ster
 // Align all time-based layers to the first frame at or after a cue boundary.
 const frameAtOrAfter = (time: number) => Math.ceil(time * FPS - 1e-7)
 
-function fit(asset: Asset, width: number, height: number, zoom = 1) {
-  const scale = Math.min(width / asset.width, height / asset.height) * zoom
+function fit(asset: Asset, width: number, height: number, zoom = 1, crop = false) {
+  // Crop very wide or tall photos before scaling. Otherwise a long screenshot
+  // filling a vertical delivery template could allocate an enormous intermediate.
+  if (asset.still && crop) {
+    const w = Math.min(asset.width, Math.max(1, Math.round((asset.height * width) / height)))
+    const h = Math.min(asset.height, Math.max(1, Math.round((asset.width * height) / width)))
+    return `crop=${w}:${h}:exact=1,scale=${even(width * zoom)}:${even(height * zoom)},setsar=1,crop=${width}:${height},${opaqueStill}`
+  }
+  const scale = (crop ? Math.max : Math.min)(width / asset.width, height / asset.height) * zoom
   const w = even(asset.width * scale)
   const h = even(asset.height * scale)
   return (
     `scale=${w}:${h},setsar=1,crop=${Math.min(width, w)}:${Math.min(height, h)},` +
-    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`
+    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,${asset.still ? opaqueStill : 'format=yuv420p'}`
   )
 }
 
@@ -691,22 +727,16 @@ export async function render(
     const frames = Math.round(clip.end * FPS) - Math.round(clip.start * FPS)
     const samples = Math.round(clip.end * HZ) - Math.round(clip.start * HZ)
     if (frames > 0) {
+      const transform = fit(asset, width, height, clip.zoom, options.crop)
       // Let fps discard negative timestamps while keeping the last frame
       // before the cut. A VFR screen recording may hold that frame for
       // several seconds, even if its average frame rate is high.
+      const source = asset.still
+        ? holdStill(transform, frames)
+        : `trim=end=${seconds(clip.out)},settb=AVTB,setpts=(PTS-${seconds(clip.in)}/TB)/${clip.speed},` +
+          `tpad=stop_mode=clone:stop=-1,fps=${FPS}:start_time=0:round=up,trim=end_frame=${frames},${transform}`
       graph.push(
-        `[${index}:V:0]trim=end=${seconds(clip.out)},settb=AVTB,setpts=(PTS-${seconds(clip.in)}/TB)/${clip.speed},` +
-          `tpad=stop_mode=clone:stop=-1,fps=${FPS}:start_time=0:round=up,trim=end_frame=${frames},` +
-          fit(
-            asset,
-            width,
-            height,
-            clip.zoom *
-              (options.crop
-                ? Math.max(width / asset.width, height / asset.height) /
-                  Math.min(width / asset.width, height / asset.height)
-                : 1),
-          ) +
+        `[${index}:V:0]${source}` +
           motion(
             clip.motion ?? 1,
             clip.motionRange ? clip.motionRange.end - clip.motionRange.start : clip.end - clip.start,
@@ -741,11 +771,12 @@ export async function render(
     const after = frameAtOrAfter(overlay.end)
     if (after <= first) continue
     const slot = addInput(asset.path)
-    graph.push(
-      `[${slot}:V:0]settb=AVTB,setpts=PTS-STARTPTS-${seconds(overlay.mediaOffset ?? 0)}/TB,` +
-        `fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},` +
-        `settb=AVTB,setpts=PTS-STARTPTS+${seconds(overlay.start)}/TB,${fit(asset, width, height)}[b${slot}]`,
-    )
+    const transform = fit(asset, width, height)
+    const source = asset.still
+      ? holdStill(transform, after - first)
+      : `settb=AVTB,setpts=PTS-STARTPTS-${seconds(overlay.mediaOffset ?? 0)}/TB,` +
+        `fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},${transform}`
+    graph.push(`[${slot}:V:0]${source},settb=AVTB,setpts=PTS-STARTPTS+${seconds(overlay.start)}/TB[b${slot}]`)
     graph.push(`${picture}[b${slot}]overlay=enable='between(n,${first},${after - 1})'[layer${slot}]`)
     picture = `[layer${slot}]`
   }

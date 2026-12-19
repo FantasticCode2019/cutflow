@@ -2,6 +2,7 @@ import type { Asset, Timeline } from '../core/types'
 import { parseCube, validateEffect } from '../core/effects'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { holdStill } from './stills'
 const even = (n: number) => Math.max(2, 2 * Math.round(n / 2))
 const stereo = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
 const seconds = (v: number) => v.toFixed(7)
@@ -107,9 +108,11 @@ export async function composeEffects(
         const x = camera ? '0' : `(W-w)*${p.x}/100`,
           y = camera ? '0' : `(H-h)*${p.y}/100`
         const pad = camera ? `,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2` : ''
-        graph.push(
-          `[${slot}:V:0]trim=start=${seconds(offset)}:duration=${seconds(o.end - o.start)},settb=AVTB,setpts=PTS-STARTPTS+${seconds(o.start)}/TB,scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1${pad}${key}${alpha}[extra${i}]`,
-        )
+        const transform = `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1${pad}${key}${alpha}`
+        const source = a.still
+          ? holdStill(transform, after - first)
+          : `trim=start=${seconds(offset)}:duration=${seconds(o.end - o.start)},${transform}`
+        graph.push(`[${slot}:V:0]${source},settb=AVTB,setpts=PTS-STARTPTS+${seconds(o.start)}/TB[extra${i}]`)
         graph.push(`${picture}[extra${i}]overlay=x=${x}:y=${y}:${enable}${v}`)
         picture = v
         break
