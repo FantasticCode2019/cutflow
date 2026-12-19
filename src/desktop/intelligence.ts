@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { compile, outputSpan, toSource, validate } from '../core/timeline'
+import { compile, outputSpan, toSource, validate, validateOutputCuts, type OutputCut } from '../core/timeline'
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
 import { binary } from './media'
 
@@ -182,6 +182,7 @@ function parsePlan(
   if (!data.operations.length) throw new Error('模型未生成可执行的步骤，请补充剪辑要求')
 
   // Only accept edit parameters. Identity, status and source mapping belong to the editor.
+  const ranges: OutputCut[] = []
   const operations = data.operations.map((entry): Operation => {
     if (!entry || typeof entry !== 'object') throw invalid
     const { kind, start, end = start, value, text, assetId } = entry
@@ -247,6 +248,8 @@ function parsePlan(
         op.text = text.trim()
         break
       case 'cut':
+        ranges.push({ start, end, op })
+        break
       case 'split':
       case 'fade':
         break
@@ -256,6 +259,7 @@ function parsePlan(
     validate(op, project)
     return op
   })
+  validateOutputCuts(project, timeline, ranges)
   const applied = operations.map((op) => ({ ...op, status: 'applied' as const }))
   const result = compile({ ...project, operations: [...project.operations, ...applied] })
   if (!result.clips.length) {

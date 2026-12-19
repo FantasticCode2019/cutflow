@@ -75,6 +75,33 @@ function configure() {
   process.env.CUTFLOW_ASR_URL = 'https://speech.invalid/v1/audio/transcriptions'
 }
 
+test('model time ranges cannot overcut a transition, while a safe head trim still maps through speed', async (t) => {
+  configure()
+  const p: Project = {
+    ...project,
+    operations: [
+      ...project.operations,
+      {
+        id: 'fade',
+        kind: 'effect',
+        effect: 'transition',
+        params: { style: 'fade', duration: 0.4 },
+        status: 'applied',
+        start: 0,
+        end: 10,
+      },
+    ],
+  }
+  const edited = compile(p)
+  const request = () => plan('剪片', p, edited, 0, undefined, controller.signal)
+  let span = { start: 1.75, end: 1.85 }
+  t.mock.method(globalThis, 'fetch', async () => chat([{ kind: 'cut', ...span }]))
+  await assert.rejects(request(), /交叠转场/)
+  span = { start: 0, end: 0.65 }
+  const [cut] = await request()
+  assert.deepEqual([cut.start, cut.end, cut.status], [0, 1.3, 'pending'])
+})
+
 test('services are opt-in and a failed local recognizer never falls back to HTTP', async (t) => {
   const network = t.mock.method(globalThis, 'fetch', () => {
     throw new Error('unexpected network request')

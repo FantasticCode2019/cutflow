@@ -6,10 +6,18 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { defaults } from '../src/core/effects'
 import { selectLines } from '../src/core/scriptEdits'
-import { clipAt, compile, outputSpan, toOutput, toSource, validate } from '../src/core/timeline'
+import {
+  clipAt,
+  compile,
+  outputSpan,
+  toOutput,
+  toSource,
+  validate,
+  validateOutputCuts,
+} from '../src/core/timeline'
 import { suggestHighlights } from '../src/core/transcript'
 import { transitionStyles } from '../src/core/transitions'
-import type { Asset, Operation, Project } from '../src/core/types'
+import type { Asset, Operation, Project, Timeline } from '../src/core/types'
 import { binary, probe, render } from '../src/desktop/media'
 import { joinClips } from '../src/desktop/transitions'
 
@@ -52,6 +60,51 @@ const project = (lengths: number[], ...operations: Operation[]): Project => {
   }
 }
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-7, `${a} != ${b}`)
+
+function selection(t: Timeline, start: number, end: number) {
+  return { start, end, op: op('cut', toSource(t, start), toSource(t, end, 'left'), { status: 'pending' }) }
+}
+
+test('dragging across a dissolve cannot silently remove extra footage or alter adjacent overlaps', () => {
+  const p = project([3, 3], transition(0, 6))
+  const t = compile(p)
+  const narrow = selection(t, 2.75, 2.85)
+  close(narrow.op.end - narrow.op.start, 0.5)
+  assert.throws(() => validateOutputCuts(p, t, [narrow]), /交叠转场/)
+  // The new join and the old one both shrink to 0.2s, hiding the error
+  // from a duration-only check.
+  const changed = selection(t, 2.2, 2.6)
+  const result = compile({ ...p, operations: [...p.operations, { ...changed.op, status: 'applied' }] })
+  close(t.duration - result.duration, 0.4)
+  assert.equal(result.transitions?.length, 2)
+  assert.throws(() => validateOutputCuts(p, t, [changed]), /交叠转场/)
+  assert.equal(narrow.op.status, 'pending')
+  assert.equal(p.operations.length, 1)
+})
+
+test('safe retimed trims, overlapping requests and complete removal of a local transition remain possible', () => {
+  const p = project([3, 3], op('speed', 0, 1, { value: 2 }), transition(2.9, 3.25))
+  const t = compile(p)
+  const trims = [selection(t, 0, 0.2), selection(t, 0.1, 0.35), selection(t, 4.7, t.duration)]
+  assert.doesNotThrow(() => validateOutputCuts(p, t, trims))
+  const through = selection(t, 2, 2.6)
+  assert.doesNotThrow(() => validateOutputCuts(p, t, [through]))
+  const result = compile({ ...p, operations: [...p.operations, { ...through.op, status: 'applied' }] })
+  close(t.duration - result.duration, 0.6)
+  assert.equal(result.transitions, undefined)
+})
+
+test('new joins are checked even before the first transition and before a later cut can hide one', () => {
+  const p = project([6], transition(0, 6))
+  const t = compile(p)
+  assert.equal(t.transitions, undefined)
+  const middle = selection(t, 1, 1.3)
+  const prefix = selection(t, 0, 1.3)
+  assert.throws(() => validateOutputCuts(p, t, [middle, prefix]), /交叠转场/)
+  assert.doesNotThrow(() => validateOutputCuts(p, t, [prefix, middle]))
+  p.operations[0].status = 'disabled'
+  assert.doesNotThrow(() => validateOutputCuts(p, compile(p), [middle]))
+})
 
 test('only real cuts, splits and asset boundaries receive transitions, including repeated assets', () => {
   const p = project(

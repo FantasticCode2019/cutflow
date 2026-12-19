@@ -163,6 +163,76 @@ export function outputSpan(t: Timeline, sourceStart: number, sourceEnd: number) 
   return { start, end, duration: end - start }
 }
 
+/** A requested range on the output clock and its proposed source edit. */
+export type OutputCut = { start: number; end: number; op: Operation }
+
+// A time selection promises to remove precisely that part of the output.
+// Whole-clip edits and transcript edits instead refer to the source directly.
+export function validateOutputCuts(project: Project, t: Timeline, cuts: readonly OutputCut[]): void {
+  if (!cuts.length) return
+  // A transition covering a single uncut shot is dormant until a new cut
+  // creates a join. Looking only at t.transitions would miss that case.
+  const operations = project.operations.filter(
+    (o) =>
+      o.status === 'applied' &&
+      (o.kind === 'cut' ||
+        o.kind === 'speed' ||
+        o.kind === 'split' ||
+        (o.kind === 'effect' && o.effect === 'transition')),
+  )
+  if (!operations.some((o) => o.kind === 'effect')) return
+  const unsafe = new Error('此选区会截断或改变交叠转场，无法精确删除。请调整选区或先停用交叠转场')
+  const ranges: { start: number; end: number }[] = []
+  // The assistant may pause after any step. Each prefix must be safe on
+  // its own, with overlapping requests counted only once.
+  for (const { start, end, op } of cuts) {
+    if (
+      op.kind !== 'cut' ||
+      !(start >= 0 && start < end && end <= t.duration + EPS) ||
+      Math.abs(op.start - toSource(t, start)) > EPS ||
+      Math.abs(op.end - toSource(t, end, 'left')) > EPS
+    )
+      throw unsafe
+    const at = firstIndex(ranges, (r) => r.end >= start - EPS)
+    const after = firstIndex(ranges, (r) => r.start > end + EPS, at)
+    ranges.splice(at, after - at, {
+      start: at < after ? Math.min(start, ranges[at].start) : start,
+      end: at < after ? Math.max(end, ranges[after - 1].end) : end,
+    })
+    operations.push({ ...op, status: 'applied' })
+    const result = compile({ ...project, operations })
+    const removed = ranges.reduce((sum, r) => sum + (r.end - r.start), 0)
+    if (Math.abs(t.duration - removed - result.duration) > EPS) throw unsafe
+
+    // Equal lengths alone can hide a shortened transition and an extra
+    // one elsewhere. Surviving overlaps must keep both their sources'
+    // playback interval, shifted only by cuts before them.
+    let i = 0,
+      shifted = 0,
+      kept = 0
+    for (const tr of t.transitions ?? []) {
+      while (i < ranges.length && ranges[i].end <= tr.start + EPS) {
+        shifted += ranges[i].end - ranges[i].start
+        i++
+      }
+      const cut = ranges[i]
+      if (cut && cut.start < tr.end - EPS) {
+        if (cut.start > tr.start + EPS || cut.end < tr.end - EPS) throw unsafe
+        continue
+      }
+      const next = result.transitions?.[kept++]
+      if (
+        !next ||
+        next.id !== tr.id ||
+        Math.abs(next.start - (tr.start - shifted)) > EPS ||
+        Math.abs(next.duration - tr.duration) > EPS
+      )
+        throw unsafe
+    }
+    if (kept !== (result.transitions?.length ?? 0)) throw unsafe
+  }
+}
+
 export function compile(project: Project): Timeline {
   const { spans, assets, duration } = sources(project)
   const t: Timeline = { clips: [], captions: [], music: [], duration: 0, sourceDuration: duration }
