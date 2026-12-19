@@ -62,6 +62,9 @@ jobs:
           npm run test:voice
           npm run test:dialogue
           npm run test:visual
+          npm run test:encoding
+          npm run test:playback
+          npm run test:updates
 
       - name: Archive the macOS app with framework symlinks
         if: runner.os == 'macOS'
