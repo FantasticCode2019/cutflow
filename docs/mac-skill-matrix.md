@@ -22,7 +22,7 @@
 | 工具 | Mac 入口（均为部分覆盖） | 桌面参数与边界 | 预览 / 成片 / JSON | 外部样例与证据 |
 | --- | --- | --- | --- | --- |
 | `cut` | 工具 · 截取原片 | 按原片时间指定起止点，终点 0 表示片尾。截取首路视频和第一音轨。关键帧复制可能多留画面，删除敏感内容请选精确重编码并复核。时间线分割和裁剪仍可按片段交换 | 生成后 / MP4 / 引用 | A `--start 0.5 --end 2.5 --accurate` · [实测](../tests/pictureSkills.test.ts) |
-| `join` | 编辑 · 拼接与交叠转场 | 追加素材或「效果 → 交叠转场」。15 种样式，0.07–3 秒，按 30 fps 量化，短片段自动收窄。JSON 需所有镜头间转场一致，每个镜头长于两倍转场 | 有 / 有 / 有 | A B `--transition fade --duration 0.4` · [转场](../tests/transitions.test.ts) |
+| `join` | 编辑 · 拼接与交叠转场 | 追加素材或「效果 → 交叠转场」。15 种样式，0.07–3 秒，按工程帧率量化，短片段自动收窄。JSON 需所有镜头间转场一致，每个镜头长于两倍转场 | 有 / 有 / 有 | A B `--transition fade --duration 0.4` · [转场](../tests/transitions.test.ts) |
 | `speedramp` | 编辑 · 分段变速 | 选区变速，可连续设置多段 0.25–4 倍恒速。外部范围 0.05–20 倍 | 有 / 有 / 片段 | A `--segment 0-2:2 --segment 2-4:0.75` · [重定时](../tests/interchange.test.ts) |
 | `fit` | 工具 · 画幅适配 | 选择偶数尺寸，模糊填充、完整留黑或居中裁切。可编辑工程另支持原比例、16∶9、9∶16、1∶1 和留边。无跟随路径裁切 | 单帧 / MP4 / 引用 | A `--aspect 9:16 --width 180 --fit blur` · [实测](../tests/pictureSkills.test.ts) |
 | `crop` | 工具 · 指定区域裁切 | 以画面显示方向的左上角为原点，按像素指定起点和偶数宽高，矩形不能越界。可接收黑边检测建议 | 单帧 / MP4 / 引用 | A `--x 20 --y 10 --width 280 --height 160` · [实测](../tests/pictureSkills.test.ts) |
@@ -69,7 +69,7 @@
 | `check` | 工具 · 交付规格检查 | 按本地交付模板分别检查一至两份视频的画幅、编码、帧率和首条音轨响度，另可设置时长和文件上限。不做画面差异或删减内容验证 | 检查结果 / — / — | A `--compare` C · [实测](../tests/inspectionSkills.test.ts) |
 | `export` | 编辑 · 导出视频 | MP4，H.264 或 HEVC + AAC。720p、1080p、2160p，24–60 整数及 23.976、29.97、59.94 fps，视频目标 1–200 Mbps。支持 VideoToolbox 回退。JSON 不保存本次编码设置 | 360p / 有 / 无 | A `--preset x` · [编码](../scripts/encoding.mjs) |
 | `batch` | 编辑 · 批量处理 | 「导出 → 批量处理」按素材逐个处理，复用模板和全片调色、LUT、降噪、防抖及主轨音效、响度，忽略剪切和配乐。不运行任意目录配方 | — / 有 / 无 | 单文件目录 `--recipe recipe.json --jobs 1` · [批量](../src/core/delivery.ts) |
-| `render` | 编辑 · 转换工程 | 可编辑 JSON 导入支持剪辑子集，`frame.fps` 可省略，显式值须为 30。导出前核对素材和操作，选择可编辑工程或合成工程。两者均可重开 | 有 / 有 / 有 | `project.json --cache cache --progress` · [检查](../tests/recipeAudit.test.ts) |
+| `render` | 编辑 · 转换工程 | 可编辑 JSON 导入支持剪辑子集，`frame.fps` 默认 30，支持 24 至 60 的整数以及 23.976、29.97、59.94。导出前核对素材和操作，选择可编辑工程或合成工程。两者均可重开 | 有 / 有 / 有 | `project.json --cache cache --progress` · [检查](../tests/recipeAudit.test.ts) |
 | `metadata` | 工具 · 写入标签和章节 | 无重编码复制兼容 MP4 的媒体流。支持 6 类标签，空白保留旧值。章节可保留、替换或清空。新章节从 0 起严格递增，最多 255 章，章名不超过 255 个 UTF-8 字节。再次剪辑导出未承诺保留这些标签 | 生成后 / MP4 / 引用 | A `--title Cutflow` · [实测](../tests/inspectionSkills.test.ts) |
 | `report` | 工具 · 交付报告 | 选成片，或依次选原片与成片。填写标题、说明及 `check` 的目标，输出离线 HTML，含文件名、截帧、第一音轨响度与规格对照。分享前请核对内容 | — / HTML / — | `--before` A `--after` B `--platform youtube` · [实测](../tests/inspectionSkills.test.ts) |
 | `verify` | 工具 · 工具链验证 | 抽测开头 1–30 秒。快速模式做 5 项读流、流复制、合成转码、回读和解码检查。完整模式加缩略图，有原声时再测响度及静音。临时文件自动清理，项目数与外部验证脚本不同 | 检查结果 / — / — | A `--json` · [实测](../tests/inspectionSkills.test.ts) |
@@ -105,7 +105,7 @@
 
 ## 复核方法与结果
 
-**环境**　2026-12-19，Cutflow 0.12 开发版，macOS 14.5 Apple Silicon，Node.js 24.15.0，Python 3.14.4，FFmpeg 与 FFprobe `20261216-2a475454f8`，外部 `ffmpeg-skill` 4.40.24（`cd9c68ee`）。客户端直接调用随包 FFmpeg 和 FFprobe。上表 5 个单帧预览按同一组滤镜缩小到 640 × 360 以内，不保存文件。时间线合成预览使用 CPU、360p 和 30 fps。
+**环境**　2026-12-19，Cutflow 0.12 开发版，macOS 14.5 Apple Silicon，Node.js 24.15.0，Python 3.14.4，FFmpeg 与 FFprobe `20261216-2a475454f8`，外部 `ffmpeg-skill` 4.40.24（`cd9c68ee`）。客户端直接调用随包 FFmpeg 和 FFprobe。上表 5 个单帧预览按同一组滤镜缩小到 640 × 360 以内，不保存文件。当时的时间线合成预览使用 CPU、360p 和 30 fps。当前版本按工程帧率渲染。
 
 **桌面验证**　工具面板用本地 FFmpeg 处理。常规视频工具重编码为 H.264 和可选 AAC。关键帧截取、标签和章节采用流复制，要求源媒体流能够封装为 MP4。`background`、`grid`、`freeze`、`pad` 和 `reverse` 输出长边不超过 4096，像素总量不超过 4096 × 2160，帧率上限 60 fps。交付规格检查以 Cutflow 本地模板为准，上传前请再核对平台要求。
 
@@ -129,5 +129,5 @@ npm run test:mac-skills
 
 - **入口核对**　[复核脚本](../scripts/skill-matrix.mjs)对照外部 `scripts/_contract.py --json`、[命令行桥接](../scripts/skill.mjs)、[工具面板](../src/core/skills/catalog.ts)、[编辑入口](../src/core/skills/editorTools.ts)和本文。22 个面板、20 个编辑入口、79 个表单字段、单帧预览名单、输出格式和外部样例开关均通过检查。
 - **外部执行**　每行通过 `scripts/skill.mjs` 实跑 1 个样例，42/42 通过，未报告降级。`verify` 的 11 个子检查全部通过。复用旧审计的样例参数，本轮重新制作临时输入，检查退出状态、JSON 结果及写出的文件，对 MP4 成品再用 FFmpeg 解码。个别用途如全景展开、去隔行只验证执行路径，未用专门的全景或交错拍摄原片判断画质。
-- **跨工具对照**　外部 24 fps 样例成功生成视频，桌面可编辑导入按预期拒绝该帧率。另用 30 fps 工程保留 A 的 0.5–2.5 秒和 B 的 0–1.5 秒，交叠淡化 0.3 秒。经桌面导入、导出、JSON 序列化和回读后，工程再次导出的字段相同。调用桌面后端生成 CPU 合成预览和 MP4，再将同一份 JSON 交给外部工具渲染，三份输出均为 30 fps、3.2 秒且包含音轨。没有比较这三份文件的逐帧画面或声道采样。
+- **跨工具对照**　2026-12-20 复测 `render`，外部 24 fps 样例成功生成视频，桌面可编辑导入、导出均保留 24 fps，0.3 秒交叠转场按 7 帧计算。另用 30 fps 工程保留 A 的 0.5–2.5 秒和 B 的 0–1.5 秒，交叠淡化 0.3 秒。经桌面导入、导出、JSON 序列化和回读后，工程再次导出的字段相同。调用桌面后端生成 CPU 合成预览和 MP4，再将同一份 JSON 交给外部工具渲染，三份输出均为 30 fps、3.2 秒且包含音轨。没有比较这三份文件的逐帧画面或声道采样。
 - **编辑能力**　[效果矩阵测试](../tests/skillMatrix.test.ts)和[工程交换测试](../tests/interchange.test.ts)按[桌面效果登记表](../src/core/effects.ts)的 18 类逐项检查。交叠转场 15 种、图形 9 种、动画字幕 4 种、响度 1 组，共 29 组单独使用时可导出并重读 JSON，需要时带 SRT。其他 14 类启用时会拒绝可编辑导出并指明效果名，停用后可以导出。桌面效果类型和外部工具分组不同，两个统计不能相加。

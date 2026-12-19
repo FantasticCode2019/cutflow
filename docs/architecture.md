@@ -14,6 +14,10 @@
 | 批量、预览缓存、后台队列 | [delivery](../src/desktop/delivery.ts)、[exportQueue](../src/desktop/exportQueue.ts) | 每项任务使用自己的输入快照，取消、重试、路径冲突及缓存命中 |
 | FFmpeg 工具 | [参数定义与能力](../src/core/skills)、[面板](../src/ui/SkillPanel.tsx)、[IPC](../src/desktop/ipc/skills.ts)、[处理与文件发布](../src/desktop/skills) | 渲染进程仅传工具名、素材 ID、字段和可选预览时间。主进程复核参数、指纹与输出，导入新素材后通过工程历史记录撤销 |
 | 工程转换检查 | [转换器](../src/core/interchange.ts)、[指令归类](../src/core/recipeAudit.ts)、[转换清单](../src/ui/RecipeReview.tsx) | 预检查和实际写入共用转换器。带 SRT 的可编辑工程先模拟重新导入，转换前复核源文件 |
+| 模型和外部工具 | [智能任务](../src/desktop/aiTasks.ts)、[连接](../src/desktop/connections.ts)、[外部协议](../src/desktop/externalTools.ts)、[IPC](../src/desktop/ipc/services.ts) | 仅主进程解密请求密钥，模型只拟定参数。用户单独批准调用，工具输出仅展示 |
+| 逐字稿与多语字幕 | [独立译文](../src/core/subtitleLibrary.ts)、[字词时间](../src/core/wordTiming.ts)、[口误剪辑](../src/core/wordCuts.ts)、[跨素材分组](../src/core/speakerReview.ts) | 时间对齐和编号先校验，无法一一匹配时保留待核对内容 |
+| 创作与剪辑审阅 | [创作规则](../src/core/creative.ts)、[索引与节拍](../src/desktop/creativeMedia.ts)、[审阅](../src/core/planReview.ts) | 先生成候选，再用本地时间线和轨道锁校验，确认后写入 |
+| 帧率和流畅播放 | [帧时钟](../src/core/editClock.ts)、[运行时代理切换](../src/ui/usePlaybackQuality.ts) | 成片时间和编辑帧率共用一个时钟。流畅代理只用于预览 |
 | 素材准备与渲染 | [media 兼容入口](../src/desktop/media.ts)、[实现目录](../src/desktop/media) | 见下方模块职责与回归命令 |
 
 ## 依赖方向
@@ -26,6 +30,7 @@ flowchart TD
   Main["desktop/main · 窗口与退出"] --> Router
   Router --> Handlers["应用 / 素材 / 工程 / 助手 / 交付"]
   Handlers --> Core
+  Handlers --> AI["剪辑模型、语音与经确认的 API / MCP 调用"]
   Handlers --> Jobs["DesktopJobs · 取消与进度"]
   Handlers --> Registry["AssetRegistry · 素材和本地地址"]
   Registry --> Assets["assets · 探测和代理"]
