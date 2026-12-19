@@ -2,7 +2,7 @@
 
 面向 macOS 和 Windows 的非破坏性视频剪辑工作台。手动剪辑、中文指令和语音操作共用一条时间线。你可以随时暂停助手，修改或撤销其中一步，再继续执行。原始素材保持不变。
 
-[交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
+[交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [Mac 性能实测](docs/mac-performance.md) · [技能矩阵](docs/mac-skill-matrix.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
 
 ## 打开应用
 
@@ -228,6 +228,8 @@ npm start
 | `npm run test:render` | 十分钟素材尾部叠加四轨导出，用 `npm run test:render -- --full` 测量 4K 编码 |
 | `npm run test:encoding` | 验证 4K 导出、自定义帧率、HEVC 后台队列、批量成片和预览尺寸 |
 | `npm run test:mac-offline` | [检查 Mac 包内文件与离线流程](docs/mac-offline.md)，先运行 `npm run pack` |
+| `npm run test:mac-performance` | 指定 `CUTFLOW_APP` 运行 [Mac 长片性能与音画对齐](docs/mac-performance.md)，用 `-- --quick` 缩短连续播放 |
+| `npm run test:mac-skills` | [核对外部工具和工程交换](docs/mac-skill-matrix.md)，需要相邻的 ffmpeg-skill 仓库。用 `-- --inventory` 只核对清单 |
 | `npm run test:playback` | 验证配乐解码器复用、循环、叠加、跳转和静音 |
 | `npm run test:updates` | 模拟 GitHub 响应，验证离线打开帮助、版本检查、重试和正式版链接 |
 | `npm run test:visual` | 生成视频和图片验证画面搜索、相似排序、叠加和按色彩选片 |
