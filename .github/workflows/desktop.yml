@@ -39,6 +39,7 @@ jobs:
       # Idempotent if npm already ran Electron's postinstall via allowScripts.
       - run: node node_modules/electron/install.js
       - run: npm test
+      - run: npm run test:render
       - run: npm run setup:whisper
       - run: npm run test:asr
       - run: npm run pack
@@ -64,6 +65,9 @@ jobs:
           npm run test:visual
           npm run test:encoding
           npm run test:playback
+          npm run test:speakers
+          npm run test:translation
+          npm run test:scenes
           npm run test:updates
 
       - name: Archive the macOS app with framework symlinks
