@@ -65,6 +65,10 @@ jobs:
             npm run test:layer-playback
             npm run test:desktop-skills
             npm run test:studio
+            npm run test:queue-recovery
+            npm run test:timeline-tools
+            npm run test:settings-center
+            npm run test:mac-performance -- --independent --quick
           fi
           npm run test:recovery
           npm run test:arrange
@@ -82,6 +86,15 @@ jobs:
           npm run test:translation
           npm run test:scenes
           npm run test:updates
+
+      - name: Upload independent multi-camera performance report
+        if: runner.os == 'macOS' && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Cutflow-macOS-performance
+          path: release/mac-quick-independent.json
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Archive the macOS app with framework symlinks
         if: runner.os == 'macOS'
