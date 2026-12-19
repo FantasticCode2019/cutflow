@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
 import type { Asset } from '../../core/types'
 import { checkStillHeader, checkStillSize, holdStill, stillDuration, stillFormat, stillFps } from '../stills'
+import { macPreview } from '../macPreview'
 import { cachedPoster } from '../proxyCache'
 import { appleSilicon, input, run } from './runtime'
 import { even, opaqueStill, ratio, seconds, type Stream } from './format'
@@ -88,11 +89,11 @@ export async function probe(path: string, signal?: AbortSignal): Promise<Asset> 
 
 async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
   if (existsSync(path)) return
-  // On Apple Silicon, giving one UHD source four decode threads was faster
-  // than copying hardware frames back to CPU memory for the proxy scaler.
-  const large = appleSilicon && !asset.still && asset.width * asset.height > 1920 * 1080
-  const args = ['-threads', large ? '4' : '2', ...input(asset.path)]
-  if (large) args.push('-filter_threads', '4')
+  const budget = asset.kind === 'video' && !asset.still ? macPreview?.threads : undefined
+  const large = asset.width * asset.height > 1920 * 1080
+  const decode = budget && large ? budget : Math.min(budget ?? 2, 2)
+  const args = ['-threads', String(decode), ...input(asset.path)]
+  if (budget) args.push('-filter_threads', String(budget))
   if (asset.kind === 'video') {
     const scale = Math.min(
       1,
@@ -118,7 +119,7 @@ async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
       '-g',
       '15',
       '-threads:v',
-      '3',
+      String(Math.min(budget ?? 3, 3)),
     )
   }
   if (asset.hasAudio) args.push('-map', '0:a:0', '-c:a', 'aac', '-ac', '2', '-b:a', '128k')

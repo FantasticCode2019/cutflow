@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { Readable } from 'node:stream'
+import { macPreview } from './macPreview'
 
 const formats: Record<string, string> = {
   '.png': 'image/png',
@@ -57,7 +58,10 @@ export async function mediaResponse(request: Request, map: Map<string, string>) 
           // The default adapter counts chunks. Bound queued *bytes* per
           // decoder so jumping across independent videos never reads ahead
           // by thousands of unused chunks.
-          strategy: { highWaterMark: 256 * 1024, size: (chunk: Uint8Array) => chunk.byteLength },
+          strategy: {
+            highWaterMark: macPreview?.readAhead ?? 256 * 1024,
+            size: (chunk: Uint8Array) => chunk.byteLength,
+          },
         }) as ReadableStream)
   return new Response(body, { status: range ? 206 : 200, headers })
 }

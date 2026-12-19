@@ -4,6 +4,16 @@ import { readFile } from 'node:fs/promises'
 import { blank, checkProject, serialize, usedAssets } from '../src/core/document'
 import { frameSize } from '../src/core/bridge'
 import { mediaResponse } from '../src/desktop/streams'
+import { previewBudget } from '../src/desktop/macPreview'
+
+test('preview budgets limit simultaneous proxy stages and read-ahead on smaller Macs', () => {
+  const GiB = 1024 ** 3
+  assert.deepEqual(previewBudget(8, 8 * GiB), { threads: 2, readAhead: 128 * 1024 })
+  assert.deepEqual(previewBudget(8, 16 * GiB), { threads: 3, readAhead: 256 * 1024 })
+  assert.deepEqual(previewBudget(11, 18 * GiB), { threads: 4, readAhead: 256 * 1024 })
+  assert.equal(previewBudget(3, 16 * GiB).threads, 1)
+  assert.equal(previewBudget(24, 64 * GiB).threads, 4)
+})
 
 test('media protocol restricts requests to registered identifiers and serves only requested bytes', async () => {
   const path = 'samples/veo_sea.mp4'
