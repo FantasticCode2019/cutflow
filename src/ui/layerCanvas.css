@@ -1,0 +1,93 @@
+.screen > .preview-layer,
+.screen > .layer-handles {
+  z-index: 1;
+  right: auto;
+  bottom: auto;
+  pointer-events: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.preview-layer > video,
+.preview-layer > img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  vertical-align: top;
+}
+
+.screen > .preview-layer[role='button'] {
+  pointer-events: auto;
+  cursor: move;
+}
+.screen > .preview-layer:not([data-playing]):focus-visible {
+  outline: 1px solid var(--accent);
+}
+
+/* Keep selection controls above all shots without lifting the image in the stack. */
+.screen > .layer-handles {
+  z-index: 4;
+  outline: 1px solid var(--accent);
+  box-shadow: 0 0 0 2px #0007;
+}
+.layer-handles [data-handle] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+}
+.layer-handles [data-handle]:not([data-handle='rotate'])::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1px solid var(--accentText);
+  background: var(--accent);
+  box-shadow: 0 1px 3px #0005;
+}
+.layer-handles [data-handle='nw'],
+.layer-handles [data-handle='se'] {
+  cursor: nwse-resize;
+}
+.layer-handles [data-handle='ne'],
+.layer-handles [data-handle='sw'] {
+  cursor: nesw-resize;
+}
+.layer-handles [data-handle='se'],
+.layer-handles [data-handle='ne'] {
+  left: 100%;
+}
+.layer-handles [data-handle='se'],
+.layer-handles [data-handle='sw'] {
+  top: 100%;
+}
+.layer-handles [data-handle='rotate'] {
+  top: -21px;
+  left: 50%;
+  cursor: grab;
+  background: var(--accent);
+  color: var(--accentText);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0008;
+}
+.layer-handles [data-handle='rotate']:not([data-inset])::before {
+  content: '';
+  position: absolute;
+  top: 100%;
+  background: var(--accent);
+  width: 1px;
+  height: 12px;
+}
+.layer-handles [data-handle='rotate'] svg {
+  width: 13px;
+  height: 13px;
+}
+.layer-handles [data-handle]:hover {
+  filter: brightness(1.2);
+}

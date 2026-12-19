@@ -16,9 +16,10 @@ import { drawGraphics, graphicFrames } from './graphics'
 import { frameSize } from '../core/bridge'
 import type { Asset, Project, Timeline } from '../core/types'
 import { Icon, stamp, Transport } from './common'
+import { LayerCanvas, type LayerControls } from './LayerCanvas'
 import './preview.css'
 
-type Props = {
+type Props = LayerControls & {
   project: Project
   timeline: Timeline
   clock: Transport
@@ -127,11 +128,11 @@ function player(
   onPlaying: (v: boolean) => void,
   error: (v: string) => void,
 ) {
-  const videos = [...screen.querySelectorAll('video')]
+  const videos = [...screen.querySelectorAll<HTMLVideoElement>(':scope > video')]
   const overlay = screen.querySelector<HTMLVideoElement>('.preview-overlay')
   const fade = screen.querySelector<HTMLElement>('.preview-fade')
   const canvas = screen.querySelector('canvas')!
-  const inserts = t.overlays ?? []
+  const inserts = t.overlays?.filter((item) => !item.layer) ?? []
   const upcoming = inserts.toReversed().sort((a, b) => a.start - b.start)
   let shown: (typeof inserts)[number] | undefined
   const byId = new Map(assets.map((a) => [a.id, a]))
@@ -388,6 +389,9 @@ export function Preview({
   pick,
   demo,
   error,
+  activeLayer,
+  pickLayer,
+  transformLayer,
 }: Props) {
   const container = useRef<HTMLDivElement>(null),
     screen = useRef<HTMLDivElement>(null),
@@ -460,7 +464,22 @@ export function Preview({
         >
           <video playsInline preload="auto" />
           <video playsInline preload="auto" />
-          {!!t.overlays?.length && <video className="preview-overlay" playsInline preload="auto" muted />}
+          {t.overlays?.some((item) => !item.layer) && (
+            <video className="preview-overlay" playsInline preload="auto" muted />
+          )}
+          {!!t.overlays?.length && (
+            <LayerCanvas
+              overlays={t.overlays}
+              assets={p.assets}
+              frame={size}
+              clock={clock}
+              playing={playing}
+              activeLayer={activeLayer}
+              pickLayer={original || compared ? undefined : pickLayer}
+              transformLayer={original || compared ? undefined : transformLayer}
+              error={error}
+            />
+          )}
           {!!t.fades?.length && <div className="preview-fade" aria-hidden />}
           <canvas width={size.width} height={size.height} />
         </div>

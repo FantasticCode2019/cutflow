@@ -1,0 +1,343 @@
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { RotateCw } from 'lucide-react'
+import { layerPose, layerPosition, layerSize, layerTracks } from '../core/layers'
+import type { Asset, Overlay, VideoLayer } from '../core/types'
+import type { Transport } from './common'
+import './layerCanvas.css'
+
+export type LayerControls = {
+  activeLayer?: string
+  pickLayer?: (id: string, edit?: boolean) => void
+  transformLayer?: (id: string, layer: VideoLayer) => void
+}
+type Frame = { width: number; height: number }
+type Shot = Overlay & { layer: VideoLayer; asset: Asset }
+type Options = LayerControls & {
+  frame: Frame
+  clock: Transport
+  playing: boolean
+  error: (message: string) => void
+}
+type Patch = Parameters<typeof layerPose>[2]
+type Drag = {
+  pointer: number
+  handle?: string
+  x: number
+  y: number
+  bounds: DOMRect
+  time: number
+  draft?: VideoLayer
+}
+
+const mediaTime = (shot: Shot, now: number) => now - shot.start + (shot.mediaOffset ?? 0)
+const limit = (n: number, min = 0, max = 100) => Math.round(Math.max(min, Math.min(max, n)) * 100) / 100
+const degrees = (n: number) => limit(((n + 540) % 360) - 180, -180, 180)
+
+function dragPatch(layer: VideoLayer, drag: Drag, e: PointerEvent): Patch {
+  const { x, y } = layerPosition(layer, drag.time)
+  const { width, height, left, top } = drag.bounds
+  const dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y
+  if (!drag.handle) return { x: limit(x + (100 * dx) / width), y: limit(y + (100 * dy) / height) }
+  const a = drag.x - (left + (x * width) / 100),
+    b = drag.y - (top + (y * height) / 100)
+  if (drag.handle === 'rotate') {
+    const turn = ((Math.atan2(b + dy, a + dx) - Math.atan2(b, a)) * 180) / Math.PI
+    const rotation = layer.rotation + turn
+    return { rotation: degrees(e.shiftKey ? Math.round(rotation / 15) * 15 : rotation) }
+  }
+  return { scale: limit((layer.scale * Math.hypot(a + dx, b + dy)) / Math.max(1, Math.hypot(a, b)), 5, 200) }
+}
+
+function keyPatch(layer: VideoLayer, time: number, e: KeyboardEvent, frame: Frame): Patch | undefined {
+  const { x, y } = layerPosition(layer, time)
+  const step = e.shiftKey ? 10 : 1
+  switch (e.key) {
+    case 'ArrowLeft':
+      return { x: limit(x - (step * 100) / frame.width) }
+    case 'ArrowRight':
+      return { x: limit(x + (step * 100) / frame.width) }
+    case 'ArrowUp':
+      return { y: limit(y - (step * 100) / frame.height) }
+    case 'ArrowDown':
+      return { y: limit(y + (step * 100) / frame.height) }
+    case '+':
+    case '=':
+      return { scale: limit(layer.scale + step, 5, 200) }
+    case '_':
+    case '-':
+      return { scale: limit(layer.scale - step, 5, 200) }
+    case '[':
+    case '{':
+      return { rotation: degrees(layer.rotation - step) }
+    case ']':
+    case '}':
+      return { rotation: degrees(layer.rotation + step) }
+  }
+}
+
+// The stage clips overflowing artwork. Move only the grips back into view,
+// keeping the real selection outline and its rotation center unchanged.
+function pinHandles(handles: HTMLElement, bounds: Frame, layer: VideoLayer, time: number, size: Frame) {
+  const { x, y } = layerPosition(layer, time)
+  const rad = (layer.rotation * Math.PI) / 180
+  const cos = Math.cos(rad),
+    sin = Math.sin(rad)
+  const inset = (n: number, edge: number) => Math.max(11, Math.min(edge - 11, n)) - n
+  for (const grip of handles.querySelectorAll<HTMLElement>('[data-handle]')) {
+    const key = grip.dataset.handle!
+    const u = key === 'rotate' ? 0 : key.endsWith('w') ? -size.width / 2 : size.width / 2
+    const v =
+      key === 'rotate' ? -size.height / 2 - 21 : key.startsWith('n') ? -size.height / 2 : size.height / 2
+    const dx = inset((x * bounds.width) / 100 + u * cos - v * sin, bounds.width)
+    const dy = inset((y * bounds.height) / 100 + u * sin + v * cos, bounds.height)
+    grip.style.translate = dx || dy ? dx * cos + dy * sin + 'px ' + (dy * cos - dx * sin) + 'px' : ''
+    grip.toggleAttribute('data-inset', !!(dx || dy))
+  }
+}
+
+// A track owns one muted decoder, even with hundreds of consecutive shots.
+// Only shot boundaries update React state. Scrubs and keyframes follow the transport directly.
+function Track({
+  shots,
+  clock,
+  playing,
+  frame,
+  activeLayer,
+  pickLayer,
+  transformLayer,
+  error,
+}: Options & { shots: Shot[] }) {
+  const [shot, show] = useState<Shot>()
+  const media = useRef<HTMLDivElement>(null)
+  const handles = useRef<HTMLDivElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
+  const drag = useRef<Drag | undefined>(undefined)
+  const editable = !!pickLayer && !!transformLayer
+  const selected = editable && shot && activeLayer === shot.id && !playing
+
+  function fail() {
+    clock.pause()
+    error('无法加载叠加画面，请检查素材或重新导入')
+  }
+  useLayoutEffect(() => {
+    const el = video.current!
+    let current: Shot | undefined | null = null
+    let next = 0,
+      closed = false
+    const unsubscribe = clock.subscribe((now) => {
+      // Compiled tracks are sorted and disjoint. Retain the cursor for ordinary playback.
+      if (now >= (shots[next]?.end ?? Infinity) || now < (shots[next - 1]?.end ?? 0)) {
+        let lo = 0,
+          hi = shots.length
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1
+          if (shots[mid].end <= now) lo = mid + 1
+          else hi = mid
+        }
+        next = lo
+      }
+      const candidate = shots[next]
+      const active = candidate?.start <= now ? candidate : undefined
+      const changed = current !== active
+      if (changed) {
+        current = active
+        show(active)
+      }
+      if (!playing || !active || active.asset.imageUrl) {
+        if (!el.paused) el.pause()
+      }
+      // Preseek the next video in gaps. Render original stills directly to preserve alpha.
+      if (!candidate || candidate.asset.imageUrl) return
+      const target = active ? mediaTime(active, now) : (candidate.mediaOffset ?? 0)
+      const load = el.src !== candidate.asset.url
+      if (load) el.src = candidate.asset.url
+      const drift = Math.abs(el.currentTime - target)
+      if (drift > 0.001 && (load || changed || !playing || (!el.seeking && drift > 0.07)))
+        el.currentTime = target
+      if (playing && active && el.paused && !el.ended && !el.error) {
+        void el.play().catch((e) => {
+          if (!closed && active === current && e.name !== 'AbortError') fail()
+        })
+      }
+    })
+    return () => {
+      closed = true
+      unsubscribe()
+      el.pause()
+    }
+  }, [shots, clock, playing])
+
+  function draw(item: Shot, layer: VideoLayer, time: number) {
+    const { width, height } = layerSize(item.asset, frame, layer.scale)
+    const { x, y } = layerPosition(layer, time)
+    if (handles.current) {
+      const bounds = drag.current?.bounds ?? handles.current.parentElement!.getBoundingClientRect()
+      pinHandles(handles.current, bounds, layer, time, {
+        width: (bounds.width * width) / frame.width,
+        height: (bounds.height * height) / frame.height,
+      })
+    }
+    for (const el of [media.current, handles.current]) {
+      if (!el) continue
+      el.style.width = (100 * width) / frame.width + '%'
+      el.style.height = (100 * height) / frame.height + '%'
+      el.style.left = x + '%'
+      el.style.top = y + '%'
+      el.style.transform = 'translate(-50%, -50%) rotate(' + layer.rotation + 'deg)'
+    }
+  }
+
+  useLayoutEffect(() => {
+    drag.current = undefined
+  }, [shot, editable])
+
+  useLayoutEffect(() => {
+    if (!shot) return
+    const refresh = () => {
+      if (!drag.current) draw(shot, shot.layer, mediaTime(shot, clock.time))
+    }
+    const observer = selected ? new ResizeObserver(refresh) : undefined
+    observer?.observe(media.current!.parentElement!)
+    draw(shot, shot.layer, mediaTime(shot, clock.time))
+    const unsubscribe = shot.layer.keys && clock.subscribe(refresh)
+    return () => {
+      observer?.disconnect()
+      unsubscribe?.()
+    }
+  }, [shot, selected, clock, frame.width, frame.height])
+
+  function finish(commit = false) {
+    const gesture = drag.current
+    drag.current = undefined
+    if (!gesture || !shot) return
+    draw(shot, shot.layer, mediaTime(shot, clock.time))
+    if (commit && gesture.draft && gesture.time === mediaTime(shot, clock.time))
+      transformLayer?.(shot.id, gesture.draft)
+  }
+
+  function pose(time: number, patch: Patch) {
+    try {
+      return layerPose(shot!.layer, time, patch)
+    } catch (e) {
+      finish()
+      error((e as Error).message)
+    }
+  }
+
+  function down(e: PointerEvent<HTMLDivElement>) {
+    if (!shot || !editable || e.button !== 0 || !e.isPrimary || drag.current) return
+    e.preventDefault()
+    clock.pause()
+    media.current!.focus({ preventScroll: true })
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = {
+      pointer: e.pointerId,
+      handle: (e.target as Element).closest<HTMLElement>('[data-handle]')?.dataset.handle,
+      x: e.clientX,
+      y: e.clientY,
+      bounds: media.current!.parentElement!.getBoundingClientRect(),
+      time: mediaTime(shot, clock.time),
+    }
+    pickLayer(shot.id)
+  }
+
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    if (!shot || !d || e.pointerId !== d.pointer) return
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 2) {
+      d.draft = undefined
+      draw(shot, shot.layer, d.time)
+      return
+    }
+    d.draft = pose(d.time, dragPatch(shot.layer, d, e))
+    if (d.draft) draw(shot, d.draft, d.time)
+  }
+
+  function key(e: KeyboardEvent<HTMLDivElement>) {
+    if (!shot || !editable || e.nativeEvent.isComposing) return
+    if (drag.current) {
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.key === 'Escape') finish()
+      return
+    }
+    if (e.key === 'Escape') media.current?.blur()
+    if (e.metaKey || e.ctrlKey || e.altKey || (playing && e.key !== 'Enter')) return
+    const position = mediaTime(shot, clock.time)
+    const patch = keyPatch(shot.layer, position, e, frame)
+    if (!patch && e.key !== 'Enter') return
+    e.preventDefault()
+    e.stopPropagation()
+    clock.pause()
+    pickLayer(shot.id, !patch)
+    if (patch) {
+      const layer = pose(position, patch)
+      if (layer) transformLayer(shot.id, layer)
+    }
+  }
+
+  const interaction =
+    editable && shot
+      ? {
+          onPointerDown: down,
+          onPointerMove: move,
+          onPointerUp: (e: PointerEvent) => {
+            if (drag.current?.pointer === e.pointerId) finish(true)
+          },
+          onPointerCancel: () => finish(),
+          onLostPointerCapture: () => finish(),
+          onClick: (e: React.MouseEvent) => e.stopPropagation(),
+          onDoubleClick: () => pickLayer(shot.id, true),
+        }
+      : undefined
+  return (
+    <>
+      <div
+        ref={media}
+        className="preview-layer"
+        data-track={shots[0].layer.track}
+        data-layer-id={shot?.id}
+        data-playing={playing || undefined}
+        hidden={!shot}
+        style={{ opacity: (shot?.layer.opacity ?? 100) / 100 }}
+        role={editable ? 'button' : undefined}
+        tabIndex={editable ? 0 : undefined}
+        aria-label={shot && '叠加 ' + shot.layer.track + ' · ' + shot.asset.name}
+        title={editable ? '拖动移动 · 双击编辑 · 方向键微调 · + / − 缩放 · [ / ] 旋转' : undefined}
+        onKeyDown={key}
+        onBlur={() => finish()}
+        {...interaction}
+      >
+        <video ref={video} playsInline preload="auto" muted hidden={!!shot?.asset.imageUrl} onError={fail} />
+        {shot?.asset.imageUrl && <img src={shot.asset.imageUrl} draggable={false} alt="" onError={fail} />}
+      </div>
+      {selected && (
+        <div ref={handles} className="layer-handles" data-layer-id={shot.id} {...interaction}>
+          {['nw', 'ne', 'se', 'sw'].map((corner) => (
+            <span key={corner} data-handle={corner} title="拖动缩放" />
+          ))}
+          <span data-handle="rotate" title="拖动旋转 · 按住 Shift 每次旋转 15°">
+            <RotateCw />
+          </span>
+        </div>
+      )}
+    </>
+  )
+}
+
+export function LayerCanvas({
+  overlays,
+  assets,
+  ...options
+}: Options & { overlays: Overlay[]; assets: Asset[] }) {
+  const tracks = useMemo(() => {
+    const media = new Map(assets.map((a) => [a.id, a]))
+    const groups: Shot[][] = layerTracks.map(() => [])
+    for (const o of overlays) {
+      if (o.layer) groups[o.layer.track - 1].push({ ...o, layer: o.layer, asset: media.get(o.assetId)! })
+    }
+    return groups
+  }, [overlays, assets])
+  return tracks.map((shots, i) => (shots.length ? <Track key={i} shots={shots} {...options} /> : null))
+}
