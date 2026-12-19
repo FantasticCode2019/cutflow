@@ -12,6 +12,7 @@ const api: Bridge = {
   settings: () => ipcRenderer.invoke('settings'),
   capabilities: () => ipcRenderer.invoke('capabilities'),
   pick: (n) => ipcRenderer.invoke('pick', n),
+  extractAudio: (id, n) => ipcRenderer.invoke('extract-audio', id, n),
   drop: (files, n) =>
     ipcRenderer.invoke(
       'drop',

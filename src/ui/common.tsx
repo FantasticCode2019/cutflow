@@ -40,7 +40,7 @@ export function describe(o: Operation) {
       return labels[o.kind] + ' · ' + o.value + '×'
     case 'music':
     case 'volume':
-      return labels[o.kind] + ' · ' + Math.round((o.value ?? 0.25) * 100) + '%'
+      return (o.detached ? '分离音频' : labels[o.kind]) + ' · ' + Math.round((o.value ?? 0.25) * 100) + '%'
     default:
       return labels[o.kind]
   }

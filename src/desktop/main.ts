@@ -4,6 +4,7 @@ import { extname, join, resolve, isAbsolute, basename, dirname } from 'node:path
 import { lstat, readFile, rename, writeFile, stat, unlink } from 'node:fs/promises'
 import { mediaFingerprint, locateMedia, verifyLoaded, checkSources, type Relink } from './projectMedia'
 import { alignCamera } from './sync'
+import { extractAudio } from './detach'
 import { trimProxyCache } from './proxyCache'
 import { delivery } from '../core/delivery'
 import { batchExport, proof } from './delivery'
@@ -194,6 +195,24 @@ handle('drop', (files: string[], currentCount: number) => {
   checkAssetCount(currentCount + files.length)
   return job('import', (s) => ingest(files, s))
 })
+handle('extract-audio', (id: string, currentCount: number) =>
+  job('import', async (signal) => {
+    checkAssetCount(currentCount + 1)
+    const video = assets.get(id)
+    if (!video || video.kind !== 'video' || !video.hasAudio) throw Error('请选择含原声的视频片段')
+    const { filePaths } = await dialog.showOpenDialog(win, {
+      title: '保存整条原始音频为 FLAC（包含已剪掉的部分）',
+      buttonLabel: '保存原始音频',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (!filePaths[0]) return null
+    signal.throwIfAborted()
+    if ((await mediaFingerprint(video.path)) !== video.fingerprint)
+      throw Error('原片内容已变更，请重新关联素材')
+    const file = await extractAudio(video, filePaths[0], signal)
+    return (await ingest([file], signal))[0]
+  }),
+)
 handle('demo', () =>
   job('import', (s) =>
     ingest(

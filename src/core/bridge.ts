@@ -8,6 +8,7 @@ export interface Bridge {
   settings(): Promise<void>
   capabilities(): Promise<Capability>
   pick(currentCount: number): Promise<Asset[]>
+  extractAudio(assetId: string, currentCount: number): Promise<Asset | null>
   drop(files: File[], currentCount: number): Promise<Asset[]>
   speechSample(): Promise<Asset[]>
   demo(): Promise<Asset[]>

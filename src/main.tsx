@@ -16,6 +16,7 @@ import type { Capability, RecentFile } from './core/bridge'
 import { priorSteps, type Entry } from './core/history'
 import { captionOps } from './core/transcript'
 import { insertClip, moveClip, type Arrangement } from './core/rearrange'
+import { checkDetach, detachAudio } from './core/detach'
 import { appendMedia } from './core/sequence'
 import { blank, sample, checkProject, checkAssetCount, editSnapshot } from './core/document'
 import {
@@ -358,7 +359,7 @@ function App() {
     clock.seek(start)
   }, [edited, clock])
   function rearrange(action: string, edit: () => Arrangement | null) {
-    if (original || loading || dialog) return
+    if (original || candidate || loading || dialog) return
     pause()
     clock.pause()
     try {
@@ -369,6 +370,28 @@ function App() {
       if (next.splitText) notify('跨切点的字幕已分段保留原文，请校对文字')
     } catch (e) {
       report(e)
+    }
+  }
+  async function separate(clip: Clip) {
+    if (original || candidate || loading || dialog) return
+    const id = ++importId.current
+    pause()
+    clock.pause()
+    try {
+      const source = checkDetach(p, edited, clip)
+      load('正在分离整条原始音频 · 包含已剪掉的部分')
+      const audio = await api.extractAudio(source.id, p.assets.length)
+      if (id !== importId.current || !audio) return
+      const ops = detachAudio(p, edited, clip, audio)
+      const next = { ...p, assets: [...p.assets, audio], operations: [...p.operations, ...ops] }
+      checkProject(next)
+      commit(next, '分离音频 · ' + source.name)
+      highlight(ops[1])
+      notify('已保存原始音频 · ' + audio.name + '，撤销会保留文件')
+    } catch (e) {
+      if (id === importId.current) report(e)
+    } finally {
+      if (id === importId.current) load('')
     }
   }
   function add(a: Asset) {
@@ -1117,6 +1140,7 @@ function App() {
         focus={candidate ? viewStep : focus}
         modify={modify}
         trimRange={trimRange}
+        detach={separate}
         moveClip={(from, before) => rearrange('移动片段', () => moveClip(p, from, before))}
         insertClip={(id, before) => rearrange('插入素材', () => insertClip(p, id, { before }))}
         batchId={op?.batchId}

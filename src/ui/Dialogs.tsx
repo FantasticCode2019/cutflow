@@ -26,7 +26,7 @@ export function Edit({
   const max = draft.kind === 'motion' ? 1.5 : draft.kind === 'speed' ? 4 : draft.kind === 'zoom' ? 3 : 1
   const min = draft.kind === 'motion' ? 1 : draft.kind === 'speed' ? 0.25 : draft.kind === 'zoom' ? 1 : 0
   return (
-    <Modal title={labels[op.kind]} close={close}>
+    <Modal title={draft.detached ? '分离音频' : labels[op.kind]} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -91,10 +91,20 @@ export function Edit({
         )}
         {(op.kind === 'music' || op.kind === 'overlay') && (
           <label>
-            {op.kind === 'music' ? '音乐素材' : '画面素材 · 保留主轨声音'}
+            {draft.detached
+              ? '原始音频 · 更换后转为普通配乐'
+              : op.kind === 'music'
+                ? '音乐素材'
+                : '画面素材 · 保留主轨声音'}
             <select
               value={draft.assetId}
-              onChange={(e) => patch({ assetId: e.target.value, mediaOffset: undefined })}
+              onChange={(e) =>
+                patch({
+                  assetId: e.target.value,
+                  mediaOffset: e.target.value === op.assetId ? op.mediaOffset : undefined,
+                  detached: e.target.value === op.assetId ? op.detached : undefined,
+                })
+              }
             >
               {project.assets
                 .filter((a) => a.kind === (op.kind === 'music' ? 'audio' : 'video'))
