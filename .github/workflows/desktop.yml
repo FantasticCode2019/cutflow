@@ -55,6 +55,8 @@ jobs:
           export CUTFLOW_APP
           npm run test:recovery
           npm run test:arrange
+          npm run test:proof
+          npm run test:queue
 
       - name: Archive the macOS app with framework symlinks
         if: runner.os == 'macOS'
