@@ -55,10 +55,42 @@ export async function verifyLayers({ app, page, savePath, output, click, ffmpeg,
   await layer.waitFor({ state: 'hidden' })
   await click('显示叠加画面')
   await layer.waitFor()
-  await click('添加位置关键帧')
-  await input('叠加画面播放位置').click()
+  await click('添加关键帧')
+  const seek = input('叠加画面播放位置')
+  const curve = (name) =>
+    page.getByRole('group', { name: '关键帧缓动' }).getByRole('button', { name, exact: true })
+  await curve('缓入').click()
+  await seek.fill('0.5')
   await set('水平', 75)
+  await set('缩放', 60)
+  await set('旋转', 40)
+  await set('不透明度', 85)
   assert.equal(await page.locator('.key-strip button').count(), 2)
+  await click('上一个关键帧')
+  assert.equal(await curve('缓入').getAttribute('aria-pressed'), 'true')
+  await seek.fill('0.25')
+  // Halfway in time is only a quarter of the movement with ease-in.
+  for (const [label, value] of [
+    ['水平', 37.5],
+    ['缩放', 46.5],
+    ['旋转', 10],
+    ['不透明度', 96.25],
+  ])
+    assert.equal(Number(await input(label).inputValue()), value, label)
+  assert.ok(Math.abs((await layer.evaluate((el) => Number(el.style.opacity))) - 0.9625) < 0.001)
+  await drag(input('不透明度滑块'), -15, 0)
+  assert.equal(await page.locator('.key-strip button').count(), 3)
+  await undo()
+  assert.equal(await page.locator('.key-strip button').count(), 2)
+  assert.equal(await input('不透明度').inputValue(), '96.25')
+  await click('上一个关键帧')
+  await curve('保持').click()
+  await seek.fill('0.25')
+  assert.equal(await input('水平').inputValue(), '25')
+  await click('上一个关键帧')
+  await curve('缓入').click()
+  await click('下一个关键帧')
+  assert.equal(await input('不透明度').inputValue(), '85')
   await click('分割画面')
   assert.equal(await block.count(), 3)
   await undo()
@@ -67,7 +99,7 @@ export async function verifyLayers({ app, page, savePath, output, click, ffmpeg,
   assert.ok(Number(await input('开始').inputValue()) > 0)
   await undo()
   await input('叠加轨道').selectOption('3')
-  await set('不透明度', 85)
+  await page.locator('.key-strip button').first().click()
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1060, 700))
   await page.waitForFunction(() => window.innerWidth === 1060)
   const panel = page.locator('.layer-inspector')
@@ -77,14 +109,16 @@ export async function verifyLayers({ app, page, savePath, output, click, ffmpeg,
   await click('保存工程 ⌘/Ctrl S')
   await page.getByText('已保存工程', { exact: true }).waitFor()
   const doc = JSON.parse(await readFile(savePath, 'utf8'))
-  assert.equal(doc.version, 3)
+  assert.equal(doc.version, 4)
   const top = doc.operations.find((o) => o.layer?.track === 3)
   assert.deepEqual(
     top.layer.keys.map((k) => k.x),
     [25, 75],
   )
   assert.ok(Math.abs(top.layer.keys[1].time - 2) < 0.2)
-  assert.equal(top.layer.opacity, 85)
+  assert.equal(top.layer.keys[0].easing, 'ease-in')
+  assert.deepEqual(top.layer.keys[1], { time: 2, x: 75, y: 25, scale: 60, rotation: 40, opacity: 85 })
+  assert.equal(top.layer.opacity, 100)
   await click('新建工程')
   await block.first().waitFor({ state: 'detached' })
   await click('打开工程 ⌘/Ctrl O')
@@ -92,6 +126,9 @@ export async function verifyLayers({ app, page, savePath, output, click, ffmpeg,
   await page.waitForFunction(
     () => document.querySelector('.preview-layer[data-track="3"] video')?.readyState >= 2,
   )
+  await block.filter({ hasText: '原片.mp4' }).click()
+  await seek.fill('0.25')
+  assert.equal(await input('旋转').inputValue(), '10')
   await click('合成预览')
   await page.waitForFunction(() => document.querySelector('.proof video')?.readyState >= 2, null, {
     timeout: 90000,
@@ -125,5 +162,5 @@ export async function verifyLayers({ app, page, savePath, output, click, ffmpeg,
     blend = pixel(2.8)
   assert.ok(blue[2] > 210 && blue[0] < 30, 'Blue still is visible under the moving shot')
   assert.ok(blend[0] > 180 && blend[2] >= 20 && blend[2] < 80, 'Red shot blends over blue at its final key')
-  console.log('Canvas gestures, layer dragging, v3 keyframes, alpha and encoded pixels passed')
+  console.log('Canvas gestures, layer dragging, v4 poses, easing, opacity undo and encoded pixels passed')
 }

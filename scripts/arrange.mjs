@@ -104,9 +104,15 @@ try {
   await click('变速')
   await page.getByLabel('调整数值').press('End')
   await click('应用')
-  await page.getByText(/分离音频与变速片段重叠/).waitFor()
-  await click('取消')
+  await order(v, p, '4× · ' + v, p)
+  assert.match(await sound.innerText(), /4×/)
+  const [videoWidth, recordingWidth] = await Promise.all(
+    [clips.nth(2), sound].map(async (el) => (await el.boundingBox()).width),
+  )
+  assert.ok(Math.abs(videoWidth - recordingWidth) < 2)
+  await undo()
   await order(v, p, v, p)
+  await clips.nth(2).click()
   await click('所选片段前移一位')
   await order(v, v, p, p)
   await click('保存工程 ⌘/Ctrl S')
@@ -158,6 +164,85 @@ try {
   assert.deepEqual(errors, [])
   console.log('Desktop reordering, insert, images, detach, v2 recovery and rendered picture/audio passed')
   await verifyLayers({ app, page, savePath, output, click, ffmpeg, undo })
+  // A retimed shot meets a second occurrence of the same file. Exercise the
+  // real media elements so changing the visible video can't silence one side.
+  await click('新建工程')
+  await order()
+  await click('导入素材')
+  await order(v, p)
+  await clips.last().click()
+  await click('删除所选区域或片段 ⌫')
+  await order(v)
+  const asset = page.locator('.asset').filter({ hasText: v })
+  await asset.hover()
+  await asset.getByTitle('追加到时间线').click()
+  await order(v, v)
+  await clips.first().click()
+  await click('变速')
+  await page.getByLabel('调整数值').fill('2')
+  await click('应用')
+  await order('2× · ' + v, v)
+  await click('效果')
+  await page.getByLabel('转场样式').selectOption('fade')
+  await click('应用效果')
+  await page.waitForFunction(() => document.querySelector('.times')?.textContent.includes('05.60'))
+  await page.evaluate(() => {
+    window.takes = []
+    window.Audio = class extends Audio {
+      constructor(...args) {
+        super(...args)
+        window.takes.push(this)
+      }
+    }
+  })
+  const ruler = page.locator('.ruler')
+  const seek = async (time) => {
+    const { width } = await ruler.boundingBox()
+    await ruler.click({ position: { x: (width * time) / 5.6, y: 8 }, modifiers: ['Alt'] })
+  }
+  for (const i of [0, 1]) {
+    await clips.nth(i).click()
+    await click('分离音频')
+    await sound.nth(i).waitFor()
+    await seek(1.8)
+    await page.waitForFunction(() => {
+      const live = window.takes.filter((a) => a.hasAttribute('src'))
+      return live.length === 2 && live.every((a) => a.readyState >= 2 && !a.seeking)
+    })
+    const levels = await page.evaluate(() =>
+      window.takes.filter((a) => a.hasAttribute('src')).map((a) => [a.playbackRate, a.volume, a.currentTime]),
+    )
+    assert.deepEqual(
+      levels.map(([speed]) => speed),
+      [2, 1],
+    )
+    assert.ok(
+      levels.every(([, volume]) => Math.abs(volume - 0.5) < 0.05),
+      JSON.stringify(levels),
+    )
+    assert.ok(
+      Math.abs(levels[0][2] - 3.6) < 0.04 && Math.abs(levels[1][2] - 0.2) < 0.04,
+      JSON.stringify(levels),
+    )
+  }
+  assert.equal(await page.locator('.music-lane.detached').count(), 2)
+  await seek(1.4)
+  await click('播放 Space')
+  await page.waitForFunction(() =>
+    window.takes.some(
+      (a) => a.hasAttribute('src') && !a.paused && a.currentTime > 0.65 && a.playbackRate === 1,
+    ),
+  )
+  await click('暂停 Space')
+  assert.ok(await page.evaluate(() => window.takes.every((a) => a.paused)))
+  await click('保存工程 ⌘/Ctrl S')
+  await page.getByText('已保存工程', { exact: true }).waitFor()
+  await click('新建工程')
+  await order()
+  await click('打开工程 ⌘/Ctrl O')
+  await sound.nth(1).waitFor()
+  assert.match(await sound.first().innerText(), /2×/)
+  console.log('Retimed one- and two-sided detached preview, real audio clocks, fade levels and reopen passed')
   assert.deepEqual(errors, [])
 } finally {
   if (app) {
