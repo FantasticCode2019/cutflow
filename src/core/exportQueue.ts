@@ -1,4 +1,4 @@
-import type { Quality } from './bridge'
+import type { Quality } from './frameSize'
 import type { Encoding } from './encoding'
 import type { Project } from './types'
 

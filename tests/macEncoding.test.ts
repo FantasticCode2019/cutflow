@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { defaultEncoding, validateEncoding, frameClock } from '../src/core/encoding'
-import { appleVideoArgs, createAppleProbe, encodeMovie, InvalidMovie } from '../src/desktop/macEncoding'
+import { appleVideoArgs, createAppleProbe, encodeMovie } from '../src/desktop/macEncoding'
+import { InvalidMovie } from '../src/desktop/media/output'
 
 test('VideoToolbox uses explicit codec, GOP and quality or Mbps, no implicit software fallback', () => {
   const e = validateEncoding({

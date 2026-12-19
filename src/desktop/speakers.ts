@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { validateTranscript } from '../core/transcript'
 import type { Asset, Cue, Project } from '../core/types'
 import { audioSpans } from './audioSpans'
-import { run } from './media'
+import { run } from './media/runtime'
 import { fileSignature } from './transcriptCache'
 
 const rate = 8000

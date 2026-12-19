@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, open, rename, rm, unlink } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
 import type { Asset } from '../core/types'
-import { run } from './media'
+import { run } from './media/runtime'
 
 export async function extractAudio(asset: Asset, dir: string, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted()

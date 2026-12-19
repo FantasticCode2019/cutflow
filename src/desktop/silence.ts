@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Asset, Operation, Project } from '../core/types'
 import { audioSpans, projectAudio } from './audioSpans'
-import { binary, detectSilence } from './media'
+import { binary, input, run } from './media/runtime'
 import { AnalysisCache, executableSignature, fileSignature } from './transcriptCache'
 
 export async function analyzeSilence(
@@ -40,4 +40,33 @@ export async function analyzeSilence(
     batchId,
     prompt: '删除静音',
   }))
+}
+
+export async function detectSilence(
+  asset: Asset,
+  signal?: AbortSignal,
+): Promise<Array<{ start: number; end: number }>> {
+  if (!asset.hasAudio) return []
+  const cuts: Array<{ start: number; end: number }> = []
+  let start: number | undefined
+  await run(
+    'ffmpeg',
+    [...input(asset.path), '-map', '0:a:0', '-af', 'silencedetect=n=-35dB:d=0.55', '-f', 'null', '-'],
+    {
+      signal,
+      log(line) {
+        const match = /\[(?:Parsed_)?silencedetect[^\]]*\]\s*silence_(start|end):\s*([\d.eE+-]+)/.exec(line)
+        if (!match) return
+        const value = Number(match[2])
+        // Leave 100 ms of room tone at each edge, protecting syllable onsets.
+        if (match[1] === 'start') start = Math.max(0, value) + 0.1
+        else if (start != null) {
+          const end = Math.min(asset.duration, value) - 0.1
+          if (end > start) cuts.push({ start, end })
+          start = undefined
+        }
+      },
+    },
+  )
+  return cuts
 }

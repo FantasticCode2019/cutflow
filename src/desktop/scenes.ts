@@ -9,7 +9,7 @@ import {
 } from '../core/scenes'
 import type { Asset } from '../core/types'
 import { describePoster } from '../core/visual'
-import { run } from './media'
+import { run } from './media/runtime'
 
 // Decode a user-selected window from the existing preview file. The frame
 // limit bounds stdout to 1,200 tiny BGRA frames, including on malformed media.

@@ -7,7 +7,7 @@ import { compile } from './timeline'
 import { graphicStyles, subtitleStyles, countdownFrom } from './graphics'
 import { transitionStyles } from './transitions'
 import { parseSrt, serializeSrt } from './transcript'
-import { frameSize } from './bridge'
+import { frameSize } from './frameSize'
 
 type Row = Record<string, unknown>
 const eps = 1e-7

@@ -1,0 +1,327 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, extname, join, resolve } from 'node:path'
+import type { Asset } from '../../core/types'
+import { checkStillHeader, checkStillSize, holdStill, stillDuration, stillFormat, stillFps } from '../stills'
+import { cachedPoster } from '../proxyCache'
+import { appleSilicon, input, run } from './runtime'
+import { even, opaqueStill, ratio, seconds, type Stream } from './format'
+
+const compatible = new WeakMap<Asset, boolean>()
+
+export async function probe(path: string): Promise<Asset> {
+  path = resolve(path)
+  const info = await stat(path)
+  if (!info.isFile()) throw new Error('请选择本地视频、音频或图片文件')
+  const still = !!stillFormat(path)
+  if (still) await checkStillHeader(path, info.size)
+  const result = await run('ffprobe', [
+    ...(still ? ['-count_frames', '-read_intervals', '%+#2'] : []),
+    '-show_entries',
+    'format=duration:stream=codec_type,codec_name,pix_fmt,duration,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_read_frames:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate' +
+      (still ? ':frame_side_data=rotation' : ''),
+    '-of',
+    'json',
+    ...input(path),
+  ])
+  const { streams, format, frames }: { streams: Stream[]; format: { duration?: string }; frames?: Stream[] } =
+    JSON.parse(result.toString())
+  const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
+  const audio = streams.find((s) => s.codec_type === 'audio')
+  if (still) {
+    checkStillSize(video?.width ?? 0, video?.height ?? 0)
+    if (audio || video?.nb_read_frames !== '1') throw Error('图片解码失败，请使用单帧静态图片')
+  } else if (video && ['apng', 'webp_anim', 'gif'].includes(video.codec_name)) {
+    throw Error('暂不支持动画图片，请先转换为视频或静态图片')
+  }
+  const duration = still ? stillDuration : Number((video || audio)?.duration) || Number(format.duration)
+  if ((!video && !audio) || !(Number.isFinite(duration) && duration > 0))
+    throw new Error(`无法读取素材时长：${basename(path)}`)
+  const rotation = Number(
+    video?.side_data_list?.find((s) => s.rotation != null)?.rotation ??
+      frames?.[0]?.side_data_list?.find((s) => s.rotation != null)?.rotation ??
+      video?.tags?.rotate ??
+      0,
+  )
+  const width = Math.round((video?.width ?? 0) * (still ? 1 : ratio(video?.sample_aspect_ratio) || 1))
+  const height = video?.height ?? 0
+  const rotated = Math.abs(rotation) % 180 === 90
+  const asset: Asset = {
+    id: randomUUID(),
+    path,
+    url: '',
+    name: basename(path),
+    duration,
+    ...(still ? { still: true } : {}),
+    kind: video ? 'video' : 'audio',
+    width: rotated ? height : width,
+    height: rotated ? width : height,
+    hasAudio: !!audio,
+    fps: still ? stillFps : ratio(video?.avg_frame_rate) || ratio(video?.r_frame_rate),
+  }
+  const ext = extname(path).toLowerCase()
+  const mp4 =
+    ['.mp4', '.m4v', '.m4a'].includes(ext) &&
+    (!video || video.codec_name === 'h264') &&
+    (!audio || ['aac', 'mp3'].includes(audio.codec_name))
+  const webm =
+    ext === '.webm' &&
+    (!video || ['vp8', 'vp9'].includes(video.codec_name)) &&
+    (!audio || ['opus', 'vorbis'].includes(audio.codec_name))
+  const sound =
+    !video &&
+    ['.mp3', '.flac', '.ogg', '.wav'].includes(ext) &&
+    ['mp3', 'flac', 'opus', 'vorbis', 'pcm_s16le', 'pcm_u8'].includes(audio!.codec_name)
+  compatible.set(
+    asset,
+    (mp4 || webm || sound) &&
+      (!video || (video.pix_fmt === 'yuv420p' && width * height <= 1920 * 1080 && asset.fps <= 60.1)),
+  )
+  return asset
+}
+
+async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
+  if (existsSync(path)) return
+  // On Apple Silicon, giving one UHD source four decode threads was faster
+  // than copying hardware frames back to CPU memory for the proxy scaler.
+  const large = appleSilicon && !asset.still && asset.width * asset.height > 1920 * 1080
+  const args = ['-threads', large ? '4' : '2', ...input(asset.path)]
+  if (large) args.push('-filter_threads', '4')
+  if (asset.kind === 'video') {
+    const scale = Math.min(
+      1,
+      1280 / Math.max(asset.width, asset.height),
+      720 / Math.min(asset.width, asset.height),
+    )
+    const filter = `scale=${even(asset.width * scale)}:${even(asset.height * scale)},setsar=1`
+    args.push(
+      '-map',
+      '0:V:0',
+      '-vf',
+      asset.still
+        ? holdStill(filter + ',' + opaqueStill, stillDuration * stillFps)
+        : (asset.fps > 30 ? 'fps=30,' : '') + filter,
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '25',
+      '-g',
+      '15',
+      '-threads:v',
+      '3',
+    )
+  }
+  if (asset.hasAudio) args.push('-map', '0:a:0', '-c:a', 'aac', '-ac', '2', '-b:a', '128k')
+  const temp = `${path}.${randomUUID()}${extname(path)}`
+  try {
+    await run('ffmpeg', [...args, '-movflags', '+faststart', temp], { signal })
+    signal?.throwIfAborted()
+    await rename(temp, path)
+  } finally {
+    await rm(temp, { force: true })
+  }
+}
+
+// Bounded memory even for hours of PCM. Use max absolute amplitude per bucket
+// so that short bursts are visible at the project overview zoom level.
+async function waveform(path: string, duration: number, signal?: AbortSignal) {
+  const peaks = new Array<number>(1024).fill(0)
+  const samplesPerBin = (8000 * duration) / peaks.length
+  let count = 0
+  await run('ffmpeg', [...input(path), '-map', '0:a:0', '-ac', '1', '-ar', '8000', '-f', 'u8', 'pipe:1'], {
+    signal,
+    data(chunk) {
+      for (let i = 0; i < chunk.length; i++) {
+        const bin = Math.min(peaks.length - 1, Math.floor(count++ / samplesPerBin))
+        peaks[bin] = Math.max(peaks[bin], Math.abs(chunk[i] - 128))
+      }
+    },
+  })
+  const max = Math.max(1, ...peaks)
+  return peaks.map((v) => Math.round((v / max) * 1000) / 1000)
+}
+
+// Read complete audio tracks serially. Publication of each playable URL and
+// the independent thumbnail queue are not blocked by these scans.
+let audioQueue = Promise.resolve()
+function queueWaveform(path: string, duration: number, signal?: AbortSignal) {
+  const task = audioQueue.then(() => waveform(path, duration, signal))
+  audioQueue = task.then(
+    () => {},
+    () => {},
+  )
+  return task
+}
+
+type Preview = { path: string; poster?: string; peaks?: number[] }
+
+async function cacheKey(path: string) {
+  const { size, mtimeMs } = await stat(path)
+  return createHash('sha256')
+    .update(JSON.stringify([stillFormat(path) ? 2 : 1, path, size, mtimeMs]))
+    .digest('hex')
+}
+
+export async function prepare(
+  asset: Asset,
+  cacheDir: string,
+  signal?: AbortSignal,
+  onReady?: (preview: Preview) => void,
+): Promise<Preview> {
+  signal?.throwIfAborted()
+  const key = await cacheKey(asset.path)
+  await mkdir(cacheDir, { recursive: true })
+  const preview: Preview = { path: asset.path }
+  const direct = compatible.get(asset) ?? compatible.get(await probe(asset.path))
+  if (!direct) {
+    preview.path = join(cacheDir, key + (asset.kind === 'video' ? '.mp4' : '.m4a'))
+    await makeProxy(asset, preview.path, signal)
+  }
+  if (asset.kind === 'video') {
+    preview.poster = await cachedPoster(
+      cacheDir,
+      key,
+      () =>
+        run(
+          'ffmpeg',
+          [
+            '-ss',
+            seconds(Math.min(1, asset.duration * 0.1)),
+            '-threads',
+            '2',
+            ...input(preview.path),
+            '-map',
+            '0:V:0',
+            '-frames:v',
+            '1',
+            '-vf',
+            'scale=320:200:force_original_aspect_ratio=decrease',
+            '-f',
+            'image2pipe',
+            '-c:v',
+            'mjpeg',
+            'pipe:1',
+          ],
+          { signal },
+        ).catch(() => undefined),
+      signal,
+    )
+  }
+  signal?.throwIfAborted()
+  onReady?.({ ...preview })
+  if (asset.hasAudio) {
+    // Missing or damaged auxiliary data must not prevent playback.
+    const cache = join(cacheDir, key + '.peaks')
+    try {
+      const values = JSON.parse(await readFile(cache, 'utf8'))
+      if (values.length === 1024 && values.every(Number.isFinite)) preview.peaks = values
+    } catch {
+      /* cache miss */
+    }
+    if (!preview.peaks) {
+      preview.peaks = await queueWaveform(preview.path, asset.duration, signal).catch(() => undefined)
+      if (preview.peaks) await writeFile(cache, JSON.stringify(preview.peaks)).catch(() => {})
+    }
+  }
+  signal?.throwIfAborted()
+  return preview
+}
+
+export async function filmstrip(
+  path: string,
+  duration: number,
+  cacheDir: string,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  signal.throwIfAborted()
+  if (!Number.isFinite(duration) || duration <= 0) return
+  try {
+    const cache = join(cacheDir, (await cacheKey(path)) + '.8x128x72.jpg')
+    const cached = await readFile(cache).catch(() => undefined)
+    signal.throwIfAborted()
+    if (cached?.length) return 'data:image/jpeg;base64,' + cached.toString('base64')
+
+    // Input-side seeks decode only from the nearest keyframe, regardless of
+    // recording length. Keep one decoder alive at a time even for 4K sources.
+    const frames: Buffer[] = []
+    for (let i = 0; i < 8; i++) {
+      const frame = await run(
+        'ffmpeg',
+        [
+          '-ss',
+          seconds((duration * i) / 8),
+          '-threads',
+          '1',
+          ...input(path),
+          '-map',
+          '0:V:0',
+          '-frames:v',
+          '1',
+          '-filter_threads',
+          '1',
+          '-threads:v',
+          '1',
+          '-vf',
+          'scale=128:72:force_original_aspect_ratio=increase,crop=128:72,setsar=1',
+          '-pix_fmt',
+          'rgb24',
+          '-f',
+          'rawvideo',
+          'pipe:1',
+        ],
+        { signal },
+      )
+      // On very short clips the last seek can land after the last frame's PTS.
+      if (!frame.length && !frames.length) return
+      frames.push(frame.length ? frame : frames[i - 1])
+    }
+    const jpeg = await run(
+      'ffmpeg',
+      [
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgb24',
+        '-video_size',
+        '128x72',
+        '-i',
+        'pipe:0',
+        '-vf',
+        'tile=8x1',
+        '-frames:v',
+        '1',
+        '-filter_threads',
+        '1',
+        '-threads:v',
+        '1',
+        '-c:v',
+        'mjpeg',
+        '-q:v',
+        '4',
+        '-f',
+        'image2pipe',
+        'pipe:1',
+      ],
+      { signal, stdin: Buffer.concat(frames) },
+    )
+    if (!jpeg.length) return
+    await mkdir(cacheDir, { recursive: true })
+    const temp = cache + '.' + randomUUID()
+    try {
+      await writeFile(temp, jpeg)
+      signal.throwIfAborted()
+      await rename(temp, cache)
+    } finally {
+      await rm(temp, { force: true })
+    }
+    return 'data:image/jpeg;base64,' + jpeg.toString('base64')
+  } catch {
+    signal.throwIfAborted()
+    return undefined
+  }
+}

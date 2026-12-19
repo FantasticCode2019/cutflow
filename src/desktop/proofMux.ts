@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { run } from './media'
+import { run } from './media/runtime'
 
 const hz = 48_000
 const ticks = hz / 30

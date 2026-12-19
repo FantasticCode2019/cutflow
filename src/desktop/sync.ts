@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import type { Asset } from '../core/types'
-import { binary } from './media'
+import { binary } from './media/runtime'
 
 const exec = promisify(execFile)
 const rate = 8000

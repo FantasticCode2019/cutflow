@@ -1,4 +1,5 @@
 import type { Encoding, FrameClock } from '../core/encoding'
+import { InvalidMovie } from './media/output'
 
 export type Encoder = 'software' | 'videotoolbox'
 
@@ -63,8 +64,6 @@ export function createAppleProbe(
   }
   return { available, unavailable }
 }
-
-export class InvalidMovie extends Error {}
 
 export async function encodeMovie(
   preferHardware: boolean,

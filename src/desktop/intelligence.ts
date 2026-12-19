@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { compile, outputSpan, toSource, validate, validateOutputCuts, type OutputCut } from '../core/timeline'
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
-import { binary } from './media'
+import { binary } from './media/runtime'
 import { visibleCues } from '../core/captionTranslation'
 import { soundtrackAssets } from '../core/finishing'
 

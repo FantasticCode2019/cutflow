@@ -4,13 +4,12 @@ import { parseCube, validateEffect } from '../core/effects'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { overlaySource } from './overlaySource'
-const even = (n: number) => Math.max(2, 2 * Math.round(n / 2))
-const stereo = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
+import { even, seconds, stereo } from './media/format'
+
 // Decoder packets have different sizes for the same samples (e.g. MOV vs
 // FLAC). Give timed effects and both sides of the ducking compressor five
 // identical blocks per 30 fps frame. Never pad the last partial block.
 const audioBlocks = 'asetnsamples=n=320:p=0,asettb=1/48000,asetpts=N'
-const seconds = (v: number) => v.toFixed(7)
 const db = (v: unknown) => Math.pow(10, Number(v) / 20).toFixed(7)
 export async function composeEffects(
   t: Timeline,

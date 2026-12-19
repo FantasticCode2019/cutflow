@@ -7,7 +7,7 @@ import { parseSrt, speakerName, validateTranscript } from '../core/transcript'
 import type { Asset, Cue, Project, SourceRange } from '../core/types'
 import { audioSpans, projectAudio } from './audioSpans'
 import { env, post, simplified } from './intelligence'
-import { binary } from './media'
+import { binary } from './media/runtime'
 import { AnalysisCache, clearAnalysisCache, executableSignature, fileSignature } from './transcriptCache'
 
 type Language = 'auto' | 'zh' | 'en' | 'translate-en'

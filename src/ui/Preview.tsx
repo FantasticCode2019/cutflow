@@ -16,7 +16,7 @@ import { musicPlayback, musicPosition, nextAudio, recordingPlayback } from '../c
 import { playbackIndex } from '../core/playbackIndex'
 import { graphicKey } from '../core/graphics'
 import { drawGraphics, graphicFrames } from './graphics'
-import { frameSize } from '../core/bridge'
+import { frameSize } from '../core/frameSize'
 import type { Asset, Project, Timeline } from '../core/types'
 import { Icon, stamp, Transport } from './common'
 import { LayerCanvas, type LayerControls } from './LayerCanvas'

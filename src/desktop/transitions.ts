@@ -1,8 +1,7 @@
 import { transitionStyles } from '../core/transitions'
 import { frameClock } from '../core/encoding'
 import type { Timeline } from '../core/types'
-
-const HZ = 48_000
+import { HZ } from './media/format'
 
 /** Inputs are the nonempty video/audio labels produced by the per-clip filters. */
 export function joinClips(
