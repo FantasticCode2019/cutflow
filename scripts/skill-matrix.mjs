@@ -7,10 +7,58 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { checkProject } from '../src/core/document.ts'
 import { fromRecipe, toRecipe } from '../src/core/interchange.ts'
+import { skills } from '../src/core/skills/catalog.ts'
+import { editorTools } from '../src/core/skills/editorTools.ts'
+import { previewTools } from '../src/core/skills/picture.ts'
+import { validateSkill } from '../src/core/skills/schema.ts'
 import { proof } from '../src/desktop/delivery.ts'
 import { probe, render } from '../src/desktop/media.ts'
 
 assert(process.platform === 'darwin' && process.arch === 'arm64', 'This audit targets Apple Silicon')
+const [target, ...extra] = process.argv.slice(2)
+
+// Keep the exact limits and choices next to the practical examples. For
+// source-dependent defaults (crop, freeze), this lists the static schema.
+function parameterRows() {
+  return Object.keys(skills)
+    .sort()
+    .map((name) => {
+      const def = skills[name]
+      const defaults = validateSkill(def, {})
+      const fields = Object.entries(def.fields).map(([key, field]) => {
+        const prefix = '`' + key + '` ' + field.label + ' '
+        if (field.type === 'number')
+          return prefix + field.min + '–' + field.max + '，步长 ' + field.step + '，默认 ' + defaults[key]
+        if (field.type === 'choice')
+          return (
+            prefix +
+            Object.entries(field.choices)
+              .map(([value, label]) => {
+                validateSkill(def, { [key]: value })
+                return label + ' `' + value + '`' + (value === defaults[key] ? '（默认）' : '')
+              })
+              .join('、')
+          )
+        if (field.type === 'text')
+          return (
+            prefix +
+            (field.multiline ? '多行' : '单行') +
+            '，最多 ' +
+            field.max +
+            ' 字符' +
+            (defaults[key] ? '，默认「' + defaults[key] + '」' : '')
+          )
+        return prefix + '默认 `' + defaults[key] + '`'
+      })
+      return '| ' + def.title + ' | ' + fields.join('<br>') + ' |'
+    })
+    .join('\n')
+}
+const parameters = parameterRows()
+if (target === '--parameters' && !extra.length) {
+  console.log(parameters)
+  process.exit(0)
+}
 const root = resolve(import.meta.dirname, '..')
 const skill = resolve(root, '../ffmpeg-skill')
 const bridge = join(root, 'scripts/skill.mjs')
@@ -46,12 +94,40 @@ assert.deepEqual(
 )
 const all = [...names, 'crop'].sort()
 const matrix = readFileSync(join(root, 'docs/mac-skill-matrix.md'), 'utf8')
-assert.deepEqual([...matrix.matchAll(/^\| `([a-z]+)` \|/gm)].map((m) => m[1]).sort(), all)
+// Concatenation also catches a name present in both desktop registries.
+assert.deepEqual([...Object.keys(skills), ...Object.keys(editorTools)].sort(), all)
+const rows = [...matrix.matchAll(/^\| `([a-z]+)` \| (.+?) \| (.+?) \| (.+?) \| (.+?) \|$/gm)]
+assert.deepEqual(rows.map((m) => m[1]).sort(), all)
+for (const [, name, entry, , support, example] of rows) {
+  const def = skills[name]
+  const expected = def ? '工具 · ' + def.title : '编辑 · ' + editorTools[name].title
+  assert.equal(entry, expected, name + ' desktop entry changed')
+  assert.equal(support.split(' / ').length, 3, name + ' missing preview, output or JSON status')
+  assert.equal(support.startsWith('单帧'), previewTools.has(name), name + ' preview changed')
+  if (def && def.output !== 'analysis') {
+    const format = def.output === 'video' ? 'MP4' : def.output.toUpperCase()
+    assert.equal(support.split(' / ')[1], format, name + ' output format changed')
+  }
+  const schema = tools.find((t) => t.name === name).input_schema
+  const flags = new Set(Object.values(schema.properties).flatMap((p) => p.cli ?? []))
+  for (const [, flag] of example.matchAll(/(?:^|[\s`])(-{1,2}[a-zA-Z][\w-]*)/g))
+    assert(flags.has(flag), name + ' unknown example flag ' + flag)
+}
+assert(
+  matrix.includes(parameters),
+  'Refresh the parameter table with npm run --silent test:mac-skills -- --parameters',
+)
 console.log(
   'ffmpeg-skill',
   upstream.version,
   names.length,
-  'tools + crop → fit. Contract, bridge and matrix agree.',
+  'tools + crop → fit. Contract, bridge, desktop and matrix agree.',
+  Object.keys(skills).length,
+  'forms,',
+  Object.keys(editorTools).length,
+  'editor actions,',
+  Object.values(skills).reduce((n, def) => n + Object.keys(def.fields).length, 0),
+  'parameters.',
 )
 
 // Reuse only the checked-in fixtures and arguments. Old pass/fail results
@@ -183,10 +259,9 @@ async function interchange(dir) {
   )
 }
 
-const [target, ...extra] = process.argv.slice(2)
 assert(
   !extra.length && (!target || target === '--inventory' || all.includes(target)),
-  'Expected --inventory or one tool',
+  'Expected --inventory, --parameters or one tool',
 )
 if (target !== '--inventory') {
   const dir = mkdtempSync(join(tmpdir(), 'cutflow-skill-'))

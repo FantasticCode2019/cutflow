@@ -12,6 +12,8 @@
 | 进程通信与窗口 | [Bridge](../src/core/bridge.ts)、[ipc](../src/desktop/ipc)、[主进程入口](../src/desktop/main.ts) | 接口清单、参数与响应、窗口来源、重复或遗漏注册 |
 | 输出画幅、帧率与码率 | [frameSize](../src/core/frameSize.ts)、[encoding](../src/core/encoding.ts) | 界面摘要、队列、工程交换与导出使用同一尺寸算法。帧率用精确分数计算 |
 | 批量、预览缓存、后台队列 | [delivery](../src/desktop/delivery.ts)、[exportQueue](../src/desktop/exportQueue.ts) | 每项任务使用自己的输入快照，取消、重试、路径冲突及缓存命中 |
+| FFmpeg 工具 | [参数定义与能力](../src/core/skills)、[面板](../src/ui/SkillPanel.tsx)、[IPC](../src/desktop/ipc/skills.ts)、[处理与文件发布](../src/desktop/skills) | 渲染进程仅传工具名、素材 ID、字段和可选预览时间。主进程复核参数、指纹与输出，导入新素材后通过工程历史记录撤销 |
+| 工程转换检查 | [转换器](../src/core/interchange.ts)、[指令归类](../src/core/recipeAudit.ts)、[转换清单](../src/ui/RecipeReview.tsx) | 预检查和实际写入共用转换器。带 SRT 的可编辑工程先模拟重新导入，转换前复核源文件 |
 | 素材准备与渲染 | [media 兼容入口](../src/desktop/media.ts)、[实现目录](../src/desktop/media) | 见下方模块职责与回归命令 |
 
 ## 依赖方向
