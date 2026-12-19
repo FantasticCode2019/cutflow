@@ -70,6 +70,8 @@ export function checkProject(p: Project) {
     throw Error('工程中存在重复编号')
   for (const op of p.operations) {
     if (!op || (op.prompt != null && typeof op.prompt !== 'string')) throw Error('剪辑指令格式错误')
+    if (op.batchId !== undefined && (typeof op.batchId !== 'string' || !op.batchId.trim()))
+      throw Error('剪辑批次编号无效')
     validate(op, p)
   }
   const timeline = compile(p)

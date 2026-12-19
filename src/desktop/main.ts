@@ -354,6 +354,7 @@ handle('silence', (p: Project) =>
   job('assistant', async (signal) => {
     hydrate(p)
     const edits: Operation[] = []
+    const batchId = randomUUID()
     let offset = 0
     for (const id of p.sequence) {
       const a = assets.get(id)!
@@ -365,6 +366,7 @@ handle('silence', (p: Project) =>
             start: offset + gap.start,
             end: offset + Math.min(a.duration, gap.end),
             status: 'pending',
+            batchId,
             prompt: '删除静音',
           })
         }

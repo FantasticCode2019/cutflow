@@ -28,6 +28,7 @@ export type OpKind =
 /** start/end are seconds on the unedited concatenation of sequence, including deleted material */
 export interface Operation {
   id: string
+  batchId?: string
   kind: OpKind
   effect?: string
   params?: Record<string, number | string | boolean>
