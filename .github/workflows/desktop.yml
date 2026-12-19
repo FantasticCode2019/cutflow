@@ -60,6 +60,9 @@ jobs:
           test -f "${app[0]}"
           CUTFLOW_APP=$(node -e 'console.log(require("path").resolve(process.argv[1]))' "${app[0]}")
           export CUTFLOW_APP
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            npm run test:mac-offline
+          fi
           npm run test:recovery
           npm run test:arrange
           npm run test:proof

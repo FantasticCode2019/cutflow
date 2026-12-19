@@ -33,6 +33,7 @@
     "test:dialogue": "node scripts/dialogue.mjs",
     "test:encoding": "node scripts/encoding.mjs",
     "test:playback": "node scripts/playback.mjs",
+    "test:mac-offline": "node scripts/mac-offline.mjs",
     "test:speakers": "node scripts/speakers.mjs",
     "test:translation": "node scripts/translation.mjs",
     "test:scenes": "node scripts/scenes.mjs",

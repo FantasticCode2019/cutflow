@@ -227,6 +227,7 @@ npm start
 | `npm run test:scenes` | 检查切镜、相似场景、预览定位、追加和工程保存 |
 | `npm run test:render` | 十分钟素材尾部叠加四轨导出，用 `npm run test:render -- --full` 测量 4K 编码 |
 | `npm run test:encoding` | 验证 4K 导出、自定义帧率、HEVC 后台队列、批量成片和预览尺寸 |
+| `npm run test:mac-offline` | [检查 Mac 包内文件与离线流程](docs/mac-offline.md)，先运行 `npm run pack` |
 | `npm run test:playback` | 验证配乐解码器复用、循环、叠加、跳转和静音 |
 | `npm run test:updates` | 模拟 GitHub 响应，验证离线打开帮助、版本检查、重试和正式版链接 |
 | `npm run test:visual` | 生成视频和图片验证画面搜索、相似排序、叠加和按色彩选片 |
