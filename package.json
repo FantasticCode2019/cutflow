@@ -21,7 +21,8 @@
     "setup:whisper": "node scripts/setup-whisper.mjs",
     "test:asr": "node --import tsx scripts/check-asr.mjs",
     "test:workflow": "node scripts/workflow.mjs",
-    "format": "prettier --write src tests scripts vite.config.ts"
+    "format": "prettier --write src tests scripts vite.config.ts",
+    "test:recovery": "node scripts/recovery.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",
