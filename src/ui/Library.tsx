@@ -9,6 +9,7 @@ import {
   Layers,
   List,
   Plus,
+  PanelLeftOpen,
   Search,
   Upload,
   X,
@@ -21,6 +22,7 @@ interface Props {
   project: Project
   pick: () => void
   add: (a: Asset) => void
+  insert?: (a: Asset) => void
   locate: (a: Asset) => void
   remove: (a: Asset) => void
   demo: () => void
@@ -35,6 +37,7 @@ export function Library({
   project: p,
   pick,
   add,
+  insert,
   locate,
   remove,
   demo,
@@ -119,7 +122,15 @@ export function Library({
                   (a.width ? a.width + ' × ' + a.height + ' · ' + a.fps.toFixed(1) + ' fps' : '音频')
                 }
               >
-                <button onClick={() => locate(a)}>
+                <button
+                  onClick={() => locate(a)}
+                  draggable={a.kind === 'video' && !!insert}
+                  onDragStart={(e) => {
+                    if (a.kind !== 'video' || !insert) return
+                    e.dataTransfer.effectAllowed = 'copy'
+                    e.dataTransfer.setData('application/x-cutflow-asset', a.id)
+                  }}
+                >
                   <div className="thumb" style={{ backgroundImage: a.poster ? 'url(' + a.poster + ')' : '' }}>
                     {!a.poster && (a.kind === 'video' ? <Film /> : <AudioLines />)}
                     <small>{stamp(a.duration, false)}</small>
@@ -135,6 +146,15 @@ export function Library({
                 >
                   <Plus />
                 </Icon>
+                {a.kind === 'video' && insert && (
+                  <Icon
+                    className="insert-asset"
+                    title="插入到播放头 · 也可拖动素材到主轨"
+                    onClick={() => insert(a)}
+                  >
+                    <PanelLeftOpen />
+                  </Icon>
+                )}
                 {!used.has(a.id) && (
                   <Icon title="从素材库移除，保留原文件" className="remove-asset" onClick={() => remove(a)}>
                     <X />

@@ -15,6 +15,7 @@ import type { Asset, Clip, Operation, Project, Cue, Variant } from './core/types
 import type { Capability, RecentFile } from './core/bridge'
 import { priorSteps, type Entry } from './core/history'
 import { captionOps } from './core/transcript'
+import { insertClip, moveClip, type Arrangement } from './core/rearrange'
 import { appendMedia } from './core/sequence'
 import { blank, sample, checkProject, checkAssetCount, editSnapshot } from './core/document'
 import {
@@ -344,6 +345,28 @@ function App() {
         saved(p)
         notify('已保存工程')
       }
+    } catch (e) {
+      report(e)
+    }
+  }
+  const editedPosition = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (editedPosition.current === undefined) return
+    const start = editedPosition.current
+    editedPosition.current = undefined
+    select(edited.clips.find((c) => Math.abs(c.start - start) < 1e-8))
+    clock.seek(start)
+  }, [edited, clock])
+  function rearrange(action: string, edit: () => Arrangement | null) {
+    if (original || loading || dialog) return
+    pause()
+    clock.pause()
+    try {
+      const next = edit()
+      if (!next) return
+      commit(next.project, action)
+      editedPosition.current = next.time
+      if (next.splitText) notify('跨切点的字幕已分段保留原文，请校对文字')
     } catch (e) {
       report(e)
     }
@@ -855,6 +878,7 @@ function App() {
     <main
       onDragOver={(e) => {
         e.preventDefault()
+        if (e.dataTransfer.types.includes('application/x-cutflow-asset')) return
         if (e.dataTransfer.types.includes('Files')) setDragging(true)
       }}
       onDragLeave={(e) => {
@@ -863,7 +887,12 @@ function App() {
       onDrop={(e) => {
         e.preventDefault()
         setDragging(false)
-        if (!dialog) void importMedia([...e.dataTransfer.files])
+        if (
+          !dialog &&
+          e.dataTransfer.files.length &&
+          !e.dataTransfer.types.includes('application/x-cutflow-asset')
+        )
+          void importMedia([...e.dataTransfer.files])
       }}
     >
       <div className="top">
@@ -951,6 +980,11 @@ function App() {
           demo={() => importMedia('demo')}
           add={add}
           locate={locate}
+          insert={
+            original
+              ? undefined
+              : (a) => rearrange('插入 · ' + a.name, () => insertClip(p, a.id, { time: clock.time }))
+          }
           remove={(a) => {
             commit({ assets: p.assets.filter((asset) => asset.id !== a.id) }, '移除素材 · ' + a.name)
             notify('已从素材库移除，原文件已保留。可撤销')
@@ -1083,6 +1117,8 @@ function App() {
         focus={candidate ? viewStep : focus}
         modify={modify}
         trimRange={trimRange}
+        moveClip={(from, before) => rearrange('移动片段', () => moveClip(p, from, before))}
+        insertClip={(id, before) => rearrange('插入素材', () => insertClip(p, id, { before }))}
         batchId={op?.batchId}
         undo={undo}
         redo={redo}

@@ -1283,3 +1283,13 @@ dialog .emphasis-field input[type='checkbox'] {
 .asset .remove-asset:hover {
   color: var(--danger);
 }
+
+.asset .insert-asset {
+  right: 28px;
+}
+.asset button[draggable='true'] {
+  cursor: grab;
+}
+.asset button[draggable='true']:active {
+  cursor: grabbing;
+}
