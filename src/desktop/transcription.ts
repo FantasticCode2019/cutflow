@@ -10,7 +10,7 @@ import { env, post, simplified } from './intelligence'
 import { binary } from './media'
 import { AnalysisCache, clearAnalysisCache, executableSignature, fileSignature } from './transcriptCache'
 
-type Language = 'auto' | 'zh' | 'en'
+type Language = 'auto' | 'zh' | 'en' | 'translate-en'
 type Segment = Pick<Cue, 'start' | 'end' | 'text' | 'speaker'>
 // A 5-minute mono PCM16 chunk is 9.6 MB. Keep one chunk on disk at a time.
 const chunkSeconds = 300
@@ -104,8 +104,15 @@ async function run(
     stop.addEventListener('abort', kill, { once: true })
     let log = ''
     let percent = 0
+    let unsupported = false
     child.stderr.on('data', (data: Buffer) => {
       log = (log + data.toString()).slice(-4096)
+      // whisper-cli otherwise continues in English transcription mode.
+      if (args.includes('-tr') && /model is not multilingual/i.test(log)) {
+        unsupported = true
+        kill()
+        return
+      }
       if (!onPercent || stop.aborted) return
       for (const match of log.matchAll(/progress\s*=\s*(\d+)%/gi)) {
         const next = Number(match[1])
@@ -118,6 +125,7 @@ async function run(
     child.once('close', (code) => {
       stop.removeEventListener('abort', kill)
       if (signal.aborted) reject(signal.reason)
+      else if (unsupported) reject(new Error('原声译英需要本地 Whisper 多语言模型'))
       else if (timeout.aborted) reject(new Error('转录超时，请检查语音模型或设备性能'))
       else if (code !== 0) reject(new Error(message))
       else accept(log)
@@ -177,14 +185,14 @@ async function local(
 ) {
   const file = wav + '.srt'
   await rm(file, { force: true })
-  const failure = '本地转录失败，请检查 whisper-cli 和多语言模型路径'
+  const translate = language === 'translate-en'
+  const failure = (translate ? '原声译英' : '本地转录') + '失败，请检查 whisper-cli 和多语言模型路径'
   await run(
     cli,
     [
       '-m',
       model,
-      '-l',
-      language,
+      ...(translate ? ['-tr', '-l', 'auto'] : ['-l', language]),
       '-f',
       wav,
       '-osrt',
@@ -194,7 +202,7 @@ async function local(
       '-mc',
       '0',
       '-ml',
-      language === 'en' ? '42' : '20',
+      translate || language === 'en' ? '42' : '20',
       ...(language === 'zh' ? [] : ['-sow']),
     ],
     signal,
@@ -237,12 +245,15 @@ export async function transcribeTimeline(
   cacheDir?: string,
 ): Promise<Cue[]> {
   signal.throwIfAborted()
-  if (!['auto', 'zh', 'en'].includes(language)) throw new Error('请选择有效的转录语言')
+  if (!['auto', 'zh', 'en', 'translate-en'].includes(language)) throw new Error('请选择有效的转录语言')
   if (!project.sequence.length) throw new Error('请先添加视频到时间线')
   const spans = audioSpans(project)
   if (!spans.assets.size) throw new Error('时间线中的视频没有音轨')
   const model = env('WHISPER_MODEL')
+  const translate = language === 'translate-en'
+  if (translate && !model) throw new Error('原声译英需要本地 Whisper 多语言模型')
   if (!model && !env('ASR_URL')) throw new Error('请先配置本地 Whisper 模型或语音识别服务')
+  const task = translate ? '原声译英' : model ? '本地转录' : '服务转录'
   const cli = env('WHISPER_BIN') || 'whisper-cli'
   const disk = model && cacheDir ? new AnalysisCache(cacheDir, 'whisper') : undefined
   const memory = completed
@@ -251,6 +262,7 @@ export async function transcribeTimeline(
     const weights = await fileSignature(model)
     const command = disk ? await executableSignature(cli) : await fileSignature(cli)
     if (disk && (!weights || !command)) return null
+    // Keep translation distinct from both auto-detected and English transcription.
     return [language, model, weights, cli, command]
   }
   const localIdentity = await recognizer()
@@ -293,7 +305,8 @@ export async function transcribeTimeline(
         }
         if (hit) {
           await verify()
-          onProgress((disk ? '复用本机转录缓存 · ' : '复用本地转录 · ') + progress)
+          const action = translate ? '译英' : '转录'
+          onProgress((disk ? `复用本机${action}缓存 · ` : `复用本地${action} · `) + progress)
           signal.throwIfAborted()
           for (const segment of hit) parts.push(segment)
           continue
@@ -304,11 +317,9 @@ export async function transcribeTimeline(
           await save([])
           continue
         }
-        onProgress((model ? '本地转录' : '服务转录') + ' · ' + progress)
+        onProgress(task + ' · ' + progress)
         const segments = model
-          ? await local(wav, cli, model, language, signal, (n) =>
-              onProgress(`本地转录 · ${progress} · ${n}%`),
-            )
+          ? await local(wav, cli, model, language, signal, (n) => onProgress(`${task} · ${progress} · ${n}%`))
           : await remote(wav, language, signal)
         signal.throwIfAborted()
         const before = parts.length

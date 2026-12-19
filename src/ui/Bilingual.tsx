@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, FileText } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, FileText, Languages, Loader } from 'lucide-react'
 import {
   alignTranslations,
   bilingualCaptions,
@@ -21,26 +21,38 @@ const pageSize = 20
 
 type Props = {
   project: Project
+  local: boolean
   close: () => void
   commit: (change: Pick<Project, 'operations'>, action: string) => Timeline | undefined
 }
 
-export function Bilingual({ project, close, commit }: Props) {
+export function Bilingual({ project, local, close, commit }: Props) {
   const cues = project.transcript ?? []
   const [{ translations, layout }, setDraft] = useState(() => readTranslations(project))
   const [unmatched, setUnmatched] = useState<Cue[]>([])
   const [index, focus] = useState(0)
   const [extra, browse] = useState(0)
   const [error, setError] = useState('')
-  const [loading, load] = useState(false)
+  const [loading, load] = useState<'speech' | 'file'>()
+  const [message, report] = useState('')
+  const pending = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => pending.current?.(), [])
   const fields = useRef<(HTMLTextAreaElement | null)[]>([])
   const active = cues[index]
   const start = Math.floor(index / pageSize) * pageSize
   const unused = unmatched[extra]
   const missing = cues.length - translations.size
+  // Focus after the new page has mounted, before any subsequent keystroke.
+  const nextField = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (nextField.current === undefined) return
+    fields.current[nextField.current]?.focus()
+    nextField.current = undefined
+  }, [start])
   function jump(next: number) {
     focus(next)
-    requestAnimationFrame(() => fields.current[next % pageSize]?.focus())
+    if (next >= start && next < start + pageSize) fields.current[next - start]?.focus()
+    else nextField.current = next % pageSize
   }
   function nextMissing() {
     for (let i = 1; i <= cues.length; i++) {
@@ -60,23 +72,67 @@ export function Bilingual({ project, close, commit }: Props) {
     browse(Math.max(0, Math.min(extra, unmatched.length - 2)))
     jump(index)
   }
-  async function importFile() {
-    load(true)
+  function stop() {
+    pending.current?.()
+    load(undefined)
+    report('已取消译英，保留现有译文。')
+  }
+  function dismiss() {
+    pending.current?.()
+    close()
+  }
+  async function read(from: 'speech' | 'file') {
+    if (pending.current) return
+    const speech = from === 'speech'
+    load(from)
     setError('')
+    report(speech ? '正在准备原声译英…' : '')
+    const off = speech ? window.cutflow.onTranscript(report) : undefined
+    const cancel = () => {
+      pending.current = undefined
+      off?.()
+      if (speech) window.cutflow.cancel('assistant')
+    }
+    pending.current = cancel
     try {
-      const cuesInFile = await window.cutflow.importSrt()
-      if (!cuesInFile) return
-      const result = alignTranslations(cues, cuesInFile)
-      const merged = new Map(translations)
-      for (const [id, text] of result.translations) merged.set(id, text)
-      setDraft({ translations: merged, layout: layout === 'source' ? 'source-first' : layout })
-      setUnmatched(result.unmatched)
-      browse(0)
-      jump(0)
+      const input = await (speech ? window.cutflow.translateSpeech(project) : window.cutflow.importSrt())
+      if (pending.current !== cancel || !input) return
+      const result = alignTranslations(cues, input)
+      // Keep the editor usable while Whisper runs. Respect both previously
+      // filled fields and corrections made during recognition.
+      setDraft((current) => {
+        const merged = new Map(current.translations)
+        for (const [id, text] of result.translations) {
+          if (!speech || (!merged.has(id) && !translations.has(id))) merged.set(id, text)
+        }
+        return { translations: merged, layout: current.layout === 'source' ? 'source-first' : current.layout }
+      })
+      if (speech) {
+        const key = (cue: Cue) => JSON.stringify([cue.start, cue.end, cue.text])
+        setUnmatched((existing) => {
+          const seen = new Set(existing.map(key))
+          return existing.concat(result.unmatched.filter((cue) => !seen.has(key(cue))))
+        })
+        report(
+          result.translations.size
+            ? '译英完成，请核对英文草稿后应用。'
+            : '未找到对齐的原文，请手动分配译文。',
+        )
+      } else {
+        setUnmatched(result.unmatched)
+        browse(0)
+        jump(0)
+      }
     } catch (e) {
+      if (pending.current !== cancel) return
+      report('')
       setError((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
     } finally {
-      load(false)
+      if (pending.current === cancel) {
+        pending.current = undefined
+        off?.()
+        load(undefined)
+      }
     }
   }
   function apply() {
@@ -86,14 +142,26 @@ export function Bilingual({ project, close, commit }: Props) {
   }
   if (!active) return null
   return (
-    <Modal title="双语字幕" close={close}>
+    <Modal title="双语字幕" close={dismiss}>
       <div className="bilingual">
         <div className="translation-tools">
-          <button className="secondary" disabled={loading} onClick={importFile}>
+          <button className="secondary" disabled={!!loading} onClick={() => read('file')}>
             <FileText />
             导入译文 SRT / VTT
           </button>
-          <small>按原片时间匹配，替换对应译文</small>
+          {local &&
+            (loading === 'speech' ? (
+              <button className="secondary" onClick={stop}>
+                <Loader className="spin" />
+                取消译英
+              </button>
+            ) : (
+              <button className="secondary" disabled={!!loading || !missing} onClick={() => read('speech')}>
+                <Languages />
+                原声译英
+              </button>
+            ))}
+          <small>导入文件按原片时间替换对应译文</small>
           <div className="spacer" />
           <select
             aria-label="字幕排版"
@@ -107,6 +175,11 @@ export function Bilingual({ project, close, commit }: Props) {
             ))}
           </select>
         </div>
+        {local && (
+          <small role="status" className={message ? 'accent' : undefined}>
+            {message || '本地 Whisper 自动识别原声音轨并译成英文，只补空白。手动修改的逐字稿不参与翻译。'}
+          </small>
+        )}
         {error && (
           <div role="alert" className="error">
             {error}
@@ -194,8 +267,8 @@ export function Bilingual({ project, close, commit }: Props) {
               : '缺译时保留原文。未匹配的译文不会写入字幕。'}
           </small>
           <div className="spacer" />
-          <button onClick={close}>取消</button>
-          <button className="primary" disabled={loading} onClick={apply}>
+          <button onClick={dismiss}>取消</button>
+          <button className="primary" disabled={!!loading} onClick={apply}>
             应用字幕
           </button>
         </footer>

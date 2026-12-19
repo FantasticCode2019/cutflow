@@ -390,6 +390,19 @@ handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en') =>
     return transcribeTimeline(p, language, signal, (msg) => send('transcript-progress', msg), analysisDir())
   }),
 )
+handle('translate-speech', (p: Project) =>
+  job('assistant', (signal) => {
+    hydrate(p)
+    if (capabilities().asr !== 'local') throw Error('原声译英需要本地 Whisper 多语言模型')
+    return transcribeTimeline(
+      p,
+      'translate-en',
+      signal,
+      (msg) => send('transcript-progress', msg),
+      analysisDir(),
+    )
+  }),
+)
 handle('identify-speakers', (p: Project) =>
   job('assistant', (signal) => {
     hydrate(p)

@@ -242,6 +242,89 @@ test('a failing local recognizer never falls back to the configured service', as
   assert.equal(requests.mock.callCount(), 0)
 })
 
+test('translation refuses remote ASR, including when local translation fails or is cancelled', async (t) => {
+  const { project, dir } = await fixture(t)
+  process.env.CUTFLOW_ASR_URL = service
+  const requests = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected upload'))
+  await assert.rejects(transcribeTimeline(project, 'translate-en', signal(), quiet), /多语言模型/)
+  process.env.CUTFLOW_WHISPER_MODEL = join(dir, 'model.bin')
+  process.env.CUTFLOW_WHISPER_BIN = join(dir, 'missing-cli')
+  await assert.rejects(transcribeTimeline(project, 'translate-en', signal(), quiet), /原声译英失败/)
+  await assert.rejects(transcribeTimeline(project, 'translate-en', AbortSignal.abort(), quiet), {
+    name: 'AbortError',
+  })
+  assert.equal(requests.mock.callCount(), 0)
+})
+
+test(
+  'speech translation detects the source language, splits English words and isolates both caches',
+  { skip: process.platform === 'win32' && 'fixture uses a POSIX shebang' },
+  async (t) => {
+    const { project, dir } = await fixture(t)
+    const executable = join(dir, 'mock whisper')
+    const model = join(dir, 'model.bin')
+    const log = join(dir, 'calls.txt')
+    await writeFile(model, 'model')
+    await writeFile(
+      executable,
+      `#!/usr/bin/env node
+      const fs = require('node:fs')
+      const arg = name => process.argv[process.argv.indexOf(name) + 1]
+      const tr = process.argv.includes('-tr')
+      if (tr && (arg('-l') !== 'auto' || arg('-ml') !== '42' || !process.argv.includes('-sow'))) process.exit(1)
+      const text = tr ? 'Translation' : arg('-l')
+      fs.appendFileSync(${JSON.stringify(log)},text + ' ')
+      fs.writeFileSync(arg('-of') + '.srt', '1\\n00:00:00,250 --> 00:00:01,100\\n' + text + '\\n')
+      process.stderr.write('progress = 50%')
+    `,
+      { mode: 0o700 },
+    )
+    process.env.CUTFLOW_WHISPER_MODEL = model
+    process.env.CUTFLOW_WHISPER_BIN = executable
+    process.env.CUTFLOW_ASR_URL = service
+    const requests = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected upload'))
+    for (const cache of [undefined, join(dir, 'cache')]) {
+      const progress: string[] = []
+      const call = async (mode: 'auto' | 'en' | 'translate-en') => {
+        const [cue] = await transcribeTimeline(project, mode, signal(), (s) => progress.push(s), cache)
+        assert.deepEqual([cue.start, cue.end], [0.25, 1.1])
+        return cue.text
+      }
+      assert.equal(await call('auto'), 'auto')
+      assert.equal(await call('en'), 'en')
+      assert.equal(await call('translate-en'), 'Translation')
+      assert.ok(progress.includes('原声译英 · 1 / 1 · 50%'))
+      assert.equal(await call('translate-en'), 'Translation')
+      assert.match(progress.at(-1)!, /复用.*译英/)
+      assert.equal(await call('auto'), 'auto')
+      assert.equal(await call('en'), 'en')
+    }
+    assert.equal(await readFile(log, 'utf8'), 'auto en Translation auto en Translation ')
+    assert.equal(requests.mock.callCount(), 0)
+  },
+)
+
+test(
+  'an English-only model cannot silently substitute transcription for speech translation',
+  { skip: process.platform === 'win32' && 'fixture uses a POSIX shebang' },
+  async (t) => {
+    const { project, dir } = await fixture(t)
+    const executable = join(dir, 'mock whisper')
+    await writeFile(
+      executable,
+      `#!/usr/bin/env node
+      const out = process.argv[process.argv.indexOf('-of') + 1] + '.srt'
+      require('node:fs').writeFileSync(out, '1\\n00:00:00,250 --> 00:00:01,100\\nNot translated\\n')
+      process.stderr.write('WARNING: model is not multilingual, ignoring language and translation options')
+    `,
+      { mode: 0o700 },
+    )
+    process.env.CUTFLOW_WHISPER_MODEL = 'mock-model.en.bin'
+    process.env.CUTFLOW_WHISPER_BIN = executable
+    await assert.rejects(transcribeTimeline(project, 'translate-en', signal(), quiet), /多语言模型/)
+  },
+)
+
 test(
   'local CLI writes timestamped SRT and temporary audio is cleaned up',
   {
