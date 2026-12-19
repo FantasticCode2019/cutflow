@@ -1,0 +1,3636 @@
+{
+  "date": "2026-12-19T13:39:16.314Z",
+  "macOS": "14.5",
+  "cpu": "Apple M3 Pro",
+  "cores": 11,
+  "ramGiB": 18,
+  "quick": false,
+  "tests": [
+    {
+      "clip": "uhd",
+      "cache": "cold",
+      "seeks": [
+        {"target":12.795857988165679,"ms":17},
+        {"target":1.4053254437869822,"ms":17},
+        {"target":8.801775147928995,"ms":17},
+        {"target":16.198224852071007,"ms":17},
+        {"target":4.792899408284024,"ms":17},
+        {"target":12.204142011834321,"ms":17},
+        {"target":0.7988165680473374,"ms":17},
+        {"target":8.195266272189349,"ms":17},
+        {"target":15.606508875739644,"ms":17},
+        {"target":4.201183431952662,"ms":16},
+        {"target":11.597633136094673,"ms":17},
+        {"target":18.994082840236686,"ms":17},
+        {"target":7.603550295857988,"ms":17},
+        {"target":15,"ms":17},
+        {"target":3.594674556213018,"ms":17},
+        {"target":11.005917159763314,"ms":17},
+        {"target":18.402366863905325,"ms":17},
+        {"target":6.997041420118343,"ms":17},
+        {"target":14.393491124260356,"ms":17},
+        {"target":3.0029585798816565,"ms":17},
+        {"target":10.399408284023668,"ms":17},
+        {"target":17.79585798816568,"ms":17},
+        {"target":6.405325443786982,"ms":17},
+        {"target":13.801775147928995,"ms":17},
+        {"target":2.396449704142012,"ms":17},
+        {"target":9.792899408284024,"ms":17},
+        {"target":17.20414201183432,"ms":17},
+        {"target":5.798816568047337,"ms":17},
+        {"target":13.19526627218935,"ms":17},
+        {"target":1.804733727810651,"ms":17}
+      ],
+      "firstFrameMs": 1924,
+      "width": 1280,
+      "decoders": 1,
+      "sharedLayers": 0,
+      "p95Ms": 17
+    },
+    {
+      "clip": "uhd",
+      "cache": "warm",
+      "seeks": [
+        {"target":12.795857988165679,"ms":28},
+        {"target":1.4053254437869822,"ms":16},
+        {"target":8.801775147928995,"ms":17},
+        {"target":16.198224852071007,"ms":16},
+        {"target":4.792899408284024,"ms":16},
+        {"target":12.204142011834321,"ms":15},
+        {"target":0.7988165680473374,"ms":18},
+        {"target":8.195266272189349,"ms":17},
+        {"target":15.606508875739644,"ms":17},
+        {"target":4.201183431952662,"ms":16},
+        {"target":11.597633136094673,"ms":16},
+        {"target":18.994082840236686,"ms":18},
+        {"target":7.603550295857988,"ms":16},
+        {"target":15,"ms":17},
+        {"target":3.594674556213018,"ms":16},
+        {"target":11.005917159763314,"ms":16},
+        {"target":18.402366863905325,"ms":17},
+        {"target":6.997041420118343,"ms":17},
+        {"target":14.393491124260356,"ms":17},
+        {"target":3.0029585798816565,"ms":17},
+        {"target":10.399408284023668,"ms":16},
+        {"target":17.79585798816568,"ms":16},
+        {"target":6.405325443786982,"ms":17},
+        {"target":13.801775147928995,"ms":17},
+        {"target":2.396449704142012,"ms":17},
+        {"target":9.792899408284024,"ms":17},
+        {"target":17.20414201183432,"ms":17},
+        {"target":5.798816568047337,"ms":17},
+        {"target":13.19526627218935,"ms":16},
+        {"target":1.804733727810651,"ms":17}
+      ],
+      "firstFrameMs": 241,
+      "width": 1280,
+      "decoders": 1,
+      "sharedLayers": 0,
+      "p95Ms": 18
+    },
+    {
+      "clip": "screen",
+      "cache": "cold",
+      "seeks": [
+        {"target":2303.2331116531063,"ms":41},
+        {"target":252.95623769600593,"ms":25},
+        {"target":1584.3048571486686,"ms":19},
+        {"target":2915.6534766013315,"ms":30},
+        {"target":862.7139054053255,"ms":27},
+        {"target":2196.7252220968935,"ms":23},
+        {"target":143.7856509008876,"ms":33},
+        {"target":1475.1342703535504,"ms":34},
+        {"target":2809.145587045118,"ms":26},
+        {"target":756.2060158491124,"ms":16},
+        {"target":2087.5546353017753,"ms":32},
+        {"target":3418.903254754438,"ms":34},
+        {"target":1368.6263807973373,"ms":25},
+        {"target":2699.97500025,"ms":33},
+        {"target":647.0354290539941,"ms":33},
+        {"target":1981.0467457455622,"ms":25},
+        {"target":3312.395365198225,"ms":16},
+        {"target":1259.455794002219,"ms":35},
+        {"target":2590.804413454882,"ms":26},
+        {"target":540.527539497781,"ms":17},
+        {"target":1871.8761589504438,"ms":31},
+        {"target":3203.2247784031065,"ms":41},
+        {"target":1152.9479044460059,"ms":25},
+        {"target":2484.2965238986685,"ms":33},
+        {"target":431.35695270266274,"ms":32},
+        {"target":1762.7055721553256,"ms":26},
+        {"target":3096.7168888468937,"ms":19},
+        {"target":1043.7773176508877,"ms":30},
+        {"target":2375.1259371035503,"ms":29},
+        {"target":324.84906314644974,"ms":23}
+      ],
+      "firstFrameMs": 433,
+      "width": 1280,
+      "decoders": 1,
+      "sharedLayers": 4,
+      "p95Ms": 41
+    },
+    {
+      "clip": "screen",
+      "cache": "warm",
+      "seeks": [
+        {"target":2303.2331116531063,"ms":30},
+        {"target":252.95623769600593,"ms":26},
+        {"target":1584.3048571486686,"ms":26},
+        {"target":2915.6534766013315,"ms":33},
+        {"target":862.7139054053255,"ms":25},
+        {"target":2196.7252220968935,"ms":25},
+        {"target":143.7856509008876,"ms":34},
+        {"target":1475.1342703535504,"ms":34},
+        {"target":2809.145587045118,"ms":24},
+        {"target":756.2060158491124,"ms":18},
+        {"target":2087.5546353017753,"ms":34},
+        {"target":3418.903254754438,"ms":24},
+        {"target":1368.6263807973373,"ms":26},
+        {"target":2699.97500025,"ms":33},
+        {"target":647.0354290539941,"ms":27},
+        {"target":1981.0467457455622,"ms":22},
+        {"target":3312.395365198225,"ms":19},
+        {"target":1259.455794002219,"ms":25},
+        {"target":2590.804413454882,"ms":32},
+        {"target":540.527539497781,"ms":26},
+        {"target":1871.8761589504438,"ms":33},
+        {"target":3203.2247784031065,"ms":35},
+        {"target":1152.9479044460059,"ms":22},
+        {"target":2484.2965238986685,"ms":19},
+        {"target":431.35695270266274,"ms":33},
+        {"target":1762.7055721553256,"ms":25},
+        {"target":3096.7168888468937,"ms":25},
+        {"target":1043.7773176508877,"ms":34},
+        {"target":2375.1259371035503,"ms":33},
+        {"target":324.84906314644974,"ms":27}
+      ],
+      "firstFrameMs": 396,
+      "width": 1280,
+      "decoders": 1,
+      "sharedLayers": 4,
+      "p95Ms": 34,
+      "samples": [
+        {"wall":1797687572268,"workingSetKiB":619712,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true}],"shared":[{"draws":59,"time":324.849063},{"draws":59,"time":324.849063},{"draws":59,"time":324.849063},{"draws":59,"time":324.849063}]},
+        {"wall":1797687577296,"workingSetKiB":580272,"videos":[{"time":329.78944,"frames":1837,"drops":0,"paused":false}],"shared":[{"draws":167,"time":329.733941},{"draws":167,"time":329.733941},{"draws":167,"time":329.733941},{"draws":167,"time":329.733941}]},
+        {"wall":1797687582303,"workingSetKiB":582128,"videos":[{"time":334.796361,"frames":1957,"drops":0,"paused":false}],"shared":[{"draws":288,"time":334.792246},{"draws":288,"time":334.792246},{"draws":288,"time":334.792246},{"draws":288,"time":334.792246}]},
+        {"wall":1797687587309,"workingSetKiB":579296,"videos":[{"time":339.80233,"frames":2067,"drops":0,"paused":false}],"shared":[{"draws":398,"time":339.800446},{"draws":398,"time":339.800446},{"draws":398,"time":339.800446},{"draws":398,"time":339.800446}]},
+        {"wall":1797687592314,"workingSetKiB":579424,"videos":[{"time":344.808571,"frames":2187,"drops":0,"paused":false}],"shared":[{"draws":518,"time":344.804713},{"draws":518,"time":344.804713},{"draws":518,"time":344.804713},{"draws":518,"time":344.804713}]},
+        {"wall":1797687597320,"workingSetKiB":580496,"videos":[{"time":349.812886,"frames":2297,"drops":0,"paused":false}],"shared":[{"draws":628,"time":349.803285},{"draws":628,"time":349.803285},{"draws":628,"time":349.803285},{"draws":628,"time":349.803285}]},
+        {"wall":1797687602327,"workingSetKiB":567312,"videos":[{"time":354.820205,"frames":2418,"drops":0,"paused":false}],"shared":[{"draws":748,"time":354.792837},{"draws":748,"time":354.792837},{"draws":748,"time":354.792837},{"draws":748,"time":354.792837}]},
+        {"wall":1797687607336,"workingSetKiB":517600,"videos":[{"time":359.827163,"frames":2527,"drops":0,"paused":false}],"shared":[{"draws":858,"time":359.7923},{"draws":858,"time":359.7923},{"draws":858,"time":359.7923},{"draws":858,"time":359.7923}]},
+        {"wall":1797687612341,"workingSetKiB":514320,"videos":[{"time":364.835105,"frames":2648,"drops":0,"paused":false}],"shared":[{"draws":979,"time":364.825535},{"draws":979,"time":364.825535},{"draws":979,"time":364.825535},{"draws":979,"time":364.825535}]},
+        {"wall":1797687617347,"workingSetKiB":509696,"videos":[{"time":369.840555,"frames":2757,"drops":0,"paused":false}],"shared":[{"draws":1088,"time":369.79646},{"draws":1088,"time":369.79646},{"draws":1088,"time":369.79646},{"draws":1088,"time":369.79646}]},
+        {"wall":1797687622354,"workingSetKiB":485040,"videos":[{"time":374.847631,"frames":2878,"drops":0,"paused":false}],"shared":[{"draws":1209,"time":374.82976},{"draws":1209,"time":374.82976},{"draws":1209,"time":374.82976},{"draws":1209,"time":374.82976}]},
+        {"wall":1797687627359,"workingSetKiB":483328,"videos":[{"time":379.852977,"frames":2988,"drops":0,"paused":false}],"shared":[{"draws":1318,"time":379.795332},{"draws":1318,"time":379.795332},{"draws":1318,"time":379.795332},{"draws":1318,"time":379.795332}]},
+        {"wall":1797687632366,"workingSetKiB":432544,"videos":[{"time":384.860353,"frames":3109,"drops":0,"paused":false}],"shared":[{"draws":1439,"time":384.829613},{"draws":1439,"time":384.829613},{"draws":1439,"time":384.829613},{"draws":1439,"time":384.829613}]},
+        {"wall":1797687637376,"workingSetKiB":435888,"videos":[{"time":389.868494,"frames":3218,"drops":0,"paused":false}],"shared":[{"draws":1549,"time":389.864187},{"draws":1549,"time":389.864187},{"draws":1549,"time":389.864187},{"draws":1549,"time":389.864187}]},
+        {"wall":1797687642381,"workingSetKiB":438080,"videos":[{"time":394.875116,"frames":3339,"drops":0,"paused":false}],"shared":[{"draws":1670,"time":394.86284},{"draws":1670,"time":394.86284},{"draws":1670,"time":394.86284},{"draws":1670,"time":394.86284}]},
+        {"wall":1797687647388,"workingSetKiB":436816,"videos":[{"time":399.881344,"frames":3448,"drops":0,"paused":false}],"shared":[{"draws":1779,"time":399.862891},{"draws":1779,"time":399.862891},{"draws":1779,"time":399.862891},{"draws":1779,"time":399.862891}]},
+        {"wall":1797687652394,"workingSetKiB":444160,"videos":[{"time":404.887666,"frames":3570,"drops":0,"paused":false}],"shared":[{"draws":1900,"time":404.862785},{"draws":1900,"time":404.862785},{"draws":1900,"time":404.862785},{"draws":1900,"time":404.862785}]},
+        {"wall":1797687657400,"workingSetKiB":444848,"videos":[{"time":409.893095,"frames":3678,"drops":0,"paused":false}],"shared":[{"draws":2009,"time":409.86286},{"draws":2009,"time":409.86286},{"draws":2009,"time":409.86286},{"draws":2009,"time":409.86286}]},
+        {"wall":1797687662405,"workingSetKiB":440608,"videos":[{"time":414.898835,"frames":3800,"drops":0,"paused":false}],"shared":[{"draws":2131,"time":414.891066},{"draws":2131,"time":414.891066},{"draws":2131,"time":414.891066},{"draws":2131,"time":414.891066}]},
+        {"wall":1797687667411,"workingSetKiB":437888,"videos":[{"time":419.904321,"frames":3908,"drops":0,"paused":false}],"shared":[{"draws":2239,"time":419.858742},{"draws":2239,"time":419.858742},{"draws":2239,"time":419.858742},{"draws":2239,"time":419.858742}]},
+        {"wall":1797687672417,"workingSetKiB":438816,"videos":[{"time":424.910341,"frames":4030,"drops":0,"paused":false}],"shared":[{"draws":2361,"time":424.891931},{"draws":2361,"time":424.891931},{"draws":2361,"time":424.891931},{"draws":2361,"time":424.891931}]},
+        {"wall":1797687677423,"workingSetKiB":437184,"videos":[{"time":429.916101,"frames":4138,"drops":0,"paused":false}],"shared":[{"draws":2469,"time":429.858938},{"draws":2469,"time":429.858938},{"draws":2469,"time":429.858938},{"draws":2469,"time":429.858938}]},
+        {"wall":1797687682427,"workingSetKiB":425504,"videos":[{"time":434.921719,"frames":4260,"drops":0,"paused":false}],"shared":[{"draws":2591,"time":434.891896},{"draws":2591,"time":434.891896},{"draws":2591,"time":434.891896},{"draws":2591,"time":434.891896}]},
+        {"wall":1797687687433,"workingSetKiB":425120,"videos":[{"time":439.927077,"frames":4369,"drops":0,"paused":false}],"shared":[{"draws":2699,"time":439.862659},{"draws":2699,"time":439.862659},{"draws":2699,"time":439.862659},{"draws":2699,"time":439.862659}]},
+        {"wall":1797687692439,"workingSetKiB":423280,"videos":[{"time":444.933189,"frames":4491,"drops":0,"paused":false}],"shared":[{"draws":2822,"time":444.929337},{"draws":2822,"time":444.929337},{"draws":2822,"time":444.929337},{"draws":2822,"time":444.929337}]},
+        {"wall":1797687697447,"workingSetKiB":425840,"videos":[{"time":449.93988,"frames":4599,"drops":0,"paused":false}],"shared":[{"draws":2930,"time":449.929385},{"draws":2930,"time":449.929385},{"draws":2930,"time":449.929385},{"draws":2930,"time":449.929385}]},
+        {"wall":1797687702451,"workingSetKiB":427584,"videos":[{"time":454.944892,"frames":4721,"drops":0,"paused":false}],"shared":[{"draws":3052,"time":454.929634},{"draws":3052,"time":454.929634},{"draws":3052,"time":454.929634},{"draws":3052,"time":454.929634}]},
+        {"wall":1797687707454,"workingSetKiB":428624,"videos":[{"time":459.948668,"frames":4829,"drops":0,"paused":false}],"shared":[{"draws":3160,"time":459.929333},{"draws":3160,"time":459.929333},{"draws":3160,"time":459.929333},{"draws":3160,"time":459.929333}]},
+        {"wall":1797687712458,"workingSetKiB":430320,"videos":[{"time":464.951755,"frames":4951,"drops":0,"paused":false}],"shared":[{"draws":3282,"time":464.92915},{"draws":3282,"time":464.92915},{"draws":3282,"time":464.92915},{"draws":3282,"time":464.92915}]},
+        {"wall":1797687717463,"workingSetKiB":430992,"videos":[{"time":469.957382,"frames":5060,"drops":0,"paused":false}],"shared":[{"draws":3390,"time":469.929462},{"draws":3390,"time":469.929462},{"draws":3390,"time":469.929462},{"draws":3390,"time":469.929462}]},
+        {"wall":1797687722469,"workingSetKiB":431984,"videos":[{"time":474.962545,"frames":5182,"drops":0,"paused":false}],"shared":[{"draws":3513,"time":474.958445},{"draws":3513,"time":474.958445},{"draws":3513,"time":474.958445},{"draws":3513,"time":474.958445}]},
+        {"wall":1797687727478,"workingSetKiB":431456,"videos":[{"time":479.970737,"frames":5290,"drops":0,"paused":false}],"shared":[{"draws":3621,"time":479.958442},{"draws":3621,"time":479.958442},{"draws":3621,"time":479.958442},{"draws":3621,"time":479.958442}]},
+        {"wall":1797687732483,"workingSetKiB":437808,"videos":[{"time":484.977402,"frames":5412,"drops":0,"paused":false}],"shared":[{"draws":3743,"time":484.962379},{"draws":3743,"time":484.962379},{"draws":3743,"time":484.962379},{"draws":3743,"time":484.962379}]},
+        {"wall":1797687737488,"workingSetKiB":439216,"videos":[{"time":489.981872,"frames":5520,"drops":0,"paused":false}],"shared":[{"draws":3851,"time":489.963198},{"draws":3851,"time":489.963198},{"draws":3851,"time":489.963198},{"draws":3851,"time":489.963198}]},
+        {"wall":1797687742496,"workingSetKiB":435264,"videos":[{"time":494.989085,"frames":5643,"drops":0,"paused":false}],"shared":[{"draws":3973,"time":494.962446},{"draws":3973,"time":494.962446},{"draws":3973,"time":494.962446},{"draws":3973,"time":494.962446}]},
+        {"wall":1797687747500,"workingSetKiB":434048,"videos":[{"time":499.993988,"frames":5751,"drops":0,"paused":false}],"shared":[{"draws":4081,"time":499.962527},{"draws":4081,"time":499.962527},{"draws":4081,"time":499.962527},{"draws":4081,"time":499.962527}]},
+        {"wall":1797687752508,"workingSetKiB":424688,"videos":[{"time":505.001894,"frames":5873,"drops":0,"paused":false}],"shared":[{"draws":4204,"time":504.991657},{"draws":4204,"time":504.991657},{"draws":4204,"time":504.991657},{"draws":4204,"time":504.991657}]},
+        {"wall":1797687757513,"workingSetKiB":426560,"videos":[{"time":510.007053,"frames":5981,"drops":0,"paused":false}],"shared":[{"draws":4312,"time":509.99178},{"draws":4312,"time":509.99178},{"draws":4312,"time":509.99178},{"draws":4312,"time":509.99178}]},
+        {"wall":1797687762519,"workingSetKiB":420912,"videos":[{"time":515.012957,"frames":6103,"drops":0,"paused":false}],"shared":[{"draws":4434,"time":514.991649},{"draws":4434,"time":514.991649},{"draws":4434,"time":514.991649},{"draws":4434,"time":514.991649}]},
+        {"wall":1797687767525,"workingSetKiB":423264,"videos":[{"time":520.018725,"frames":6211,"drops":0,"paused":false}],"shared":[{"draws":4542,"time":519.991628},{"draws":4542,"time":519.991628},{"draws":4542,"time":519.991628},{"draws":4542,"time":519.991628}]},
+        {"wall":1797687772530,"workingSetKiB":427584,"videos":[{"time":525.023727,"frames":6333,"drops":0,"paused":false}],"shared":[{"draws":4664,"time":524.990465},{"draws":4664,"time":524.990465},{"draws":4664,"time":524.990465},{"draws":4664,"time":524.990465}]},
+        {"wall":1797687777534,"workingSetKiB":427472,"videos":[{"time":530.028426,"frames":6442,"drops":0,"paused":false}],"shared":[{"draws":4773,"time":530.024851},{"draws":4773,"time":530.024851},{"draws":4773,"time":530.024851},{"draws":4773,"time":530.024851}]},
+        {"wall":1797687782539,"workingSetKiB":426496,"videos":[{"time":535.033124,"frames":6563,"drops":0,"paused":false}],"shared":[{"draws":4894,"time":534.995614},{"draws":4894,"time":534.995614},{"draws":4894,"time":534.995614},{"draws":4894,"time":534.995614}]},
+        {"wall":1797687787544,"workingSetKiB":425040,"videos":[{"time":540.038453,"frames":6672,"drops":0,"paused":false}],"shared":[{"draws":5003,"time":540.025072},{"draws":5003,"time":540.025072},{"draws":5003,"time":540.025072},{"draws":5003,"time":540.025072}]},
+        {"wall":1797687792550,"workingSetKiB":424288,"videos":[{"time":545.044417,"frames":6793,"drops":0,"paused":false}],"shared":[{"draws":5124,"time":544.991427},{"draws":5124,"time":544.991427},{"draws":5124,"time":544.991427},{"draws":5124,"time":544.991427}]},
+        {"wall":1797687797558,"workingSetKiB":417744,"videos":[{"time":550.051687,"frames":6902,"drops":0,"paused":false}],"shared":[{"draws":5233,"time":550.024832},{"draws":5233,"time":550.024832},{"draws":5233,"time":550.024832},{"draws":5233,"time":550.024832}]},
+        {"wall":1797687802565,"workingSetKiB":417792,"videos":[{"time":555.058086,"frames":7024,"drops":0,"paused":false}],"shared":[{"draws":5354,"time":554.991517},{"draws":5354,"time":554.991517},{"draws":5354,"time":554.991517},{"draws":5354,"time":554.991517}]},
+        {"wall":1797687807570,"workingSetKiB":418112,"videos":[{"time":560.063372,"frames":7133,"drops":0,"paused":false}],"shared":[{"draws":5464,"time":560.058145},{"draws":5464,"time":560.058145},{"draws":5464,"time":560.058145},{"draws":5464,"time":560.058145}]},
+        {"wall":1797687812578,"workingSetKiB":425728,"videos":[{"time":565.071553,"frames":7254,"drops":0,"paused":false}],"shared":[{"draws":5585,"time":565.058084},{"draws":5585,"time":565.058084},{"draws":5585,"time":565.058084},{"draws":5585,"time":565.058084}]},
+        {"wall":1797687817584,"workingSetKiB":427008,"videos":[{"time":570.077746,"frames":7363,"drops":0,"paused":false}],"shared":[{"draws":5694,"time":570.058085},{"draws":5694,"time":570.058085},{"draws":5694,"time":570.058085},{"draws":5694,"time":570.058085}]},
+        {"wall":1797687822589,"workingSetKiB":429040,"videos":[{"time":575.083209,"frames":7484,"drops":0,"paused":false}],"shared":[{"draws":5815,"time":575.062198},{"draws":5815,"time":575.062198},{"draws":5815,"time":575.062198},{"draws":5815,"time":575.062198}]},
+        {"wall":1797687827595,"workingSetKiB":430960,"videos":[{"time":580.088948,"frames":7594,"drops":0,"paused":false}],"shared":[{"draws":5924,"time":580.062124},{"draws":5924,"time":580.062124},{"draws":5924,"time":580.062124},{"draws":5924,"time":580.062124}]},
+        {"wall":1797687832604,"workingSetKiB":433344,"videos":[{"time":585.097719,"frames":7714,"drops":0,"paused":false}],"shared":[{"draws":6045,"time":585.062198},{"draws":6045,"time":585.062198},{"draws":6045,"time":585.062198},{"draws":6045,"time":585.062198}]},
+        {"wall":1797687837609,"workingSetKiB":434128,"videos":[{"time":590.103278,"frames":7824,"drops":0,"paused":false}],"shared":[{"draws":6155,"time":590.091251},{"draws":6155,"time":590.091251},{"draws":6155,"time":590.091251},{"draws":6155,"time":590.091251}]},
+        {"wall":1797687842615,"workingSetKiB":428016,"videos":[{"time":595.109228,"frames":7944,"drops":0,"paused":false}],"shared":[{"draws":6275,"time":595.061987},{"draws":6275,"time":595.061987},{"draws":6275,"time":595.061987},{"draws":6275,"time":595.061987}]},
+        {"wall":1797687847620,"workingSetKiB":428800,"videos":[{"time":600.114009,"frames":8054,"drops":0,"paused":false}],"shared":[{"draws":6385,"time":600.095469},{"draws":6385,"time":600.095469},{"draws":6385,"time":600.095469},{"draws":6385,"time":600.095469}]},
+        {"wall":1797687852627,"workingSetKiB":429408,"videos":[{"time":605.121263,"frames":8175,"drops":0,"paused":false}],"shared":[{"draws":6505,"time":605.063061},{"draws":6505,"time":605.063061},{"draws":6505,"time":605.063061},{"draws":6505,"time":605.063061}]},
+        {"wall":1797687857633,"workingSetKiB":424720,"videos":[{"time":610.126915,"frames":8285,"drops":0,"paused":false}],"shared":[{"draws":6615,"time":610.095443},{"draws":6615,"time":610.095443},{"draws":6615,"time":610.095443},{"draws":6615,"time":610.095443}]},
+        {"wall":1797687862638,"workingSetKiB":418496,"videos":[{"time":615.132714,"frames":8405,"drops":0,"paused":false}],"shared":[{"draws":6736,"time":615.124517},{"draws":6736,"time":615.124517},{"draws":6736,"time":615.124517},{"draws":6736,"time":615.124517}]},
+        {"wall":1797687867645,"workingSetKiB":418720,"videos":[{"time":620.138671,"frames":8515,"drops":0,"paused":false}],"shared":[{"draws":6846,"time":620.124595},{"draws":6846,"time":620.124595},{"draws":6846,"time":620.124595},{"draws":6846,"time":620.124595}]},
+        {"wall":1797687872657,"workingSetKiB":419120,"videos":[{"time":625.150433,"frames":8635,"drops":0,"paused":false}],"shared":[{"draws":6966,"time":625.124567},{"draws":6966,"time":625.124567},{"draws":6966,"time":625.124567},{"draws":6966,"time":625.124567}]},
+        {"wall":1797687877663,"workingSetKiB":420896,"videos":[{"time":630.156838,"frames":8745,"drops":0,"paused":false}],"shared":[{"draws":7076,"time":630.12445},{"draws":7076,"time":630.12445},{"draws":7076,"time":630.12445},{"draws":7076,"time":630.12445}]},
+        {"wall":1797687882669,"workingSetKiB":422448,"videos":[{"time":635.163274,"frames":8865,"drops":0,"paused":false}],"shared":[{"draws":7196,"time":635.124447},{"draws":7196,"time":635.124447},{"draws":7196,"time":635.124447},{"draws":7196,"time":635.124447}]},
+        {"wall":1797687887675,"workingSetKiB":425232,"videos":[{"time":640.169396,"frames":8976,"drops":0,"paused":false}],"shared":[{"draws":7307,"time":640.157731},{"draws":7307,"time":640.157731},{"draws":7307,"time":640.157731},{"draws":7307,"time":640.157731}]},
+        {"wall":1797687892682,"workingSetKiB":427152,"videos":[{"time":645.176206,"frames":9095,"drops":0,"paused":false}],"shared":[{"draws":7426,"time":645.124555},{"draws":7426,"time":645.124555},{"draws":7426,"time":645.124555},{"draws":7426,"time":645.124555}]},
+        {"wall":1797687897686,"workingSetKiB":435600,"videos":[{"time":650.181007,"frames":9206,"drops":0,"paused":false}],"shared":[{"draws":7537,"time":650.15779},{"draws":7537,"time":650.15779},{"draws":7537,"time":650.15779},{"draws":7537,"time":650.15779}]},
+        {"wall":1797687902691,"workingSetKiB":435392,"videos":[{"time":655.185743,"frames":9325,"drops":0,"paused":false}],"shared":[{"draws":7656,"time":655.124359},{"draws":7656,"time":655.124359},{"draws":7656,"time":655.124359},{"draws":7656,"time":655.124359}]},
+        {"wall":1797687907698,"workingSetKiB":431376,"videos":[{"time":660.191596,"frames":9437,"drops":0,"paused":false}],"shared":[{"draws":7768,"time":660.189283},{"draws":7768,"time":660.189283},{"draws":7768,"time":660.189283},{"draws":7768,"time":660.189283}]},
+        {"wall":1797687912704,"workingSetKiB":430928,"videos":[{"time":665.197758,"frames":9556,"drops":0,"paused":false}],"shared":[{"draws":7887,"time":665.191346},{"draws":7887,"time":665.191346},{"draws":7887,"time":665.191346},{"draws":7887,"time":665.191346}]},
+        {"wall":1797687917710,"workingSetKiB":428544,"videos":[{"time":670.203837,"frames":9667,"drops":0,"paused":false}],"shared":[{"draws":7998,"time":670.190328},{"draws":7998,"time":670.190328},{"draws":7998,"time":670.190328},{"draws":7998,"time":670.190328}]},
+        {"wall":1797687922717,"workingSetKiB":414800,"videos":[{"time":675.210683,"frames":9786,"drops":0,"paused":false}],"shared":[{"draws":8117,"time":675.190958},{"draws":8117,"time":675.190958},{"draws":8117,"time":675.190958},{"draws":8117,"time":675.190958}]},
+        {"wall":1797687927724,"workingSetKiB":416736,"videos":[{"time":680.217933,"frames":9897,"drops":0,"paused":false}],"shared":[{"draws":8228,"time":680.19099},{"draws":8228,"time":680.19099},{"draws":8228,"time":680.19099},{"draws":8228,"time":680.19099}]},
+        {"wall":1797687932733,"workingSetKiB":421024,"videos":[{"time":685.227792,"frames":10016,"drops":0,"paused":false}],"shared":[{"draws":8347,"time":685.191777},{"draws":8347,"time":685.191777},{"draws":8347,"time":685.191777},{"draws":8347,"time":685.191777}]},
+        {"wall":1797687937740,"workingSetKiB":422448,"videos":[{"time":690.234476,"frames":10128,"drops":0,"paused":false}],"shared":[{"draws":8459,"time":690.224347},{"draws":8459,"time":690.224347},{"draws":8459,"time":690.224347},{"draws":8459,"time":690.224347}]},
+        {"wall":1797687942747,"workingSetKiB":423808,"videos":[{"time":695.240713,"frames":10246,"drops":0,"paused":false}],"shared":[{"draws":8577,"time":695.19506},{"draws":8577,"time":695.19506},{"draws":8577,"time":695.19506},{"draws":8577,"time":695.19506}]},
+        {"wall":1797687947752,"workingSetKiB":426432,"videos":[{"time":700.246431,"frames":10358,"drops":0,"paused":false}],"shared":[{"draws":8689,"time":700.224224},{"draws":8689,"time":700.224224},{"draws":8689,"time":700.224224},{"draws":8689,"time":700.224224}]},
+        {"wall":1797687952758,"workingSetKiB":426048,"videos":[{"time":705.252437,"frames":10476,"drops":0,"paused":false}],"shared":[{"draws":8807,"time":705.190865},{"draws":8807,"time":705.190865},{"draws":8807,"time":705.190865},{"draws":8807,"time":705.190865}]},
+        {"wall":1797687957762,"workingSetKiB":427680,"videos":[{"time":710.256787,"frames":10589,"drops":0,"paused":false}],"shared":[{"draws":8919,"time":710.228257},{"draws":8919,"time":710.228257},{"draws":8919,"time":710.228257},{"draws":8919,"time":710.228257}]},
+        {"wall":1797687962769,"workingSetKiB":428560,"videos":[{"time":715.263531,"frames":10707,"drops":0,"paused":false}],"shared":[{"draws":9038,"time":715.261465},{"draws":9038,"time":715.261465},{"draws":9038,"time":715.261465},{"draws":9038,"time":715.261465}]},
+        {"wall":1797687967775,"workingSetKiB":428720,"videos":[{"time":720.269155,"frames":10819,"drops":0,"paused":false}],"shared":[{"draws":9149,"time":720.228155},{"draws":9149,"time":720.228155},{"draws":9149,"time":720.228155},{"draws":9149,"time":720.228155}]},
+        {"wall":1797687972780,"workingSetKiB":425600,"videos":[{"time":725.274295,"frames":10937,"drops":0,"paused":false}],"shared":[{"draws":9268,"time":725.269821},{"draws":9268,"time":725.269821},{"draws":9268,"time":725.269821},{"draws":9268,"time":725.269821}]},
+        {"wall":1797687977785,"workingSetKiB":437008,"videos":[{"time":730.27973,"frames":11049,"drops":0,"paused":false}],"shared":[{"draws":9380,"time":730.270338},{"draws":9380,"time":730.270338},{"draws":9380,"time":730.270338},{"draws":9380,"time":730.270338}]},
+        {"wall":1797687982792,"workingSetKiB":433840,"videos":[{"time":735.285647,"frames":11167,"drops":0,"paused":false}],"shared":[{"draws":9498,"time":735.269924},{"draws":9498,"time":735.269924},{"draws":9498,"time":735.269924},{"draws":9498,"time":735.269924}]},
+        {"wall":1797687987799,"workingSetKiB":434816,"videos":[{"time":740.292315,"frames":11280,"drops":0,"paused":false}],"shared":[{"draws":9610,"time":740.269837},{"draws":9610,"time":740.269837},{"draws":9610,"time":740.269837},{"draws":9610,"time":740.269837}]},
+        {"wall":1797687992809,"workingSetKiB":426848,"videos":[{"time":745.303676,"frames":11397,"drops":0,"paused":false}],"shared":[{"draws":9728,"time":745.269858},{"draws":9728,"time":745.269858},{"draws":9728,"time":745.269858},{"draws":9728,"time":745.269858}]},
+        {"wall":1797687997815,"workingSetKiB":427696,"videos":[{"time":750.309433,"frames":11510,"drops":0,"paused":false}],"shared":[{"draws":9841,"time":750.298921},{"draws":9841,"time":750.298921},{"draws":9841,"time":750.298921},{"draws":9841,"time":750.298921}]},
+        {"wall":1797688002821,"workingSetKiB":428544,"videos":[{"time":755.315135,"frames":11627,"drops":0,"paused":false}],"shared":[{"draws":9958,"time":755.265529},{"draws":9958,"time":755.265529},{"draws":9958,"time":755.265529},{"draws":9958,"time":755.265529}]},
+        {"wall":1797688007825,"workingSetKiB":429488,"videos":[{"time":760.320435,"frames":11740,"drops":0,"paused":false}],"shared":[{"draws":10071,"time":760.298716},{"draws":10071,"time":760.298716},{"draws":10071,"time":760.298716},{"draws":10071,"time":760.298716}]},
+        {"wall":1797688012831,"workingSetKiB":432176,"videos":[{"time":765.325406,"frames":11858,"drops":0,"paused":false}],"shared":[{"draws":10188,"time":765.268438},{"draws":10188,"time":765.268438},{"draws":10188,"time":765.268438},{"draws":10188,"time":765.268438}]},
+        {"wall":1797688017836,"workingSetKiB":434240,"videos":[{"time":770.330174,"frames":11971,"drops":0,"paused":false}],"shared":[{"draws":10301,"time":770.294598},{"draws":10301,"time":770.294598},{"draws":10301,"time":770.294598},{"draws":10301,"time":770.294598}]},
+        {"wall":1797688022842,"workingSetKiB":434768,"videos":[{"time":775.336272,"frames":12088,"drops":0,"paused":false}],"shared":[{"draws":10418,"time":775.270563},{"draws":10418,"time":775.270563},{"draws":10418,"time":775.270563},{"draws":10418,"time":775.270563}]},
+        {"wall":1797688027848,"workingSetKiB":429312,"videos":[{"time":780.342175,"frames":12201,"drops":0,"paused":false}],"shared":[{"draws":10532,"time":780.336316},{"draws":10532,"time":780.336316},{"draws":10532,"time":780.336316},{"draws":10532,"time":780.336316}]},
+        {"wall":1797688032853,"workingSetKiB":429792,"videos":[{"time":785.347066,"frames":12318,"drops":0,"paused":false}],"shared":[{"draws":10649,"time":785.332133},{"draws":10649,"time":785.332133},{"draws":10649,"time":785.332133},{"draws":10649,"time":785.332133}]},
+        {"wall":1797688037857,"workingSetKiB":431232,"videos":[{"time":790.351646,"frames":12431,"drops":0,"paused":false}],"shared":[{"draws":10762,"time":790.324271},{"draws":10762,"time":790.324271},{"draws":10762,"time":790.324271},{"draws":10762,"time":790.324271}]},
+        {"wall":1797688042863,"workingSetKiB":430416,"videos":[{"time":795.355811,"frames":12548,"drops":0,"paused":false}],"shared":[{"draws":10879,"time":795.33217},{"draws":10879,"time":795.33217},{"draws":10879,"time":795.33217},{"draws":10879,"time":795.33217}]},
+        {"wall":1797688047867,"workingSetKiB":429328,"videos":[{"time":800.36132,"frames":12662,"drops":0,"paused":false}],"shared":[{"draws":10992,"time":800.332106},{"draws":10992,"time":800.332106},{"draws":10992,"time":800.332106},{"draws":10992,"time":800.332106}]},
+        {"wall":1797688052879,"workingSetKiB":424640,"videos":[{"time":805.372934,"frames":12778,"drops":0,"paused":false}],"shared":[{"draws":11109,"time":805.32417},{"draws":11109,"time":805.32417},{"draws":11109,"time":805.32417},{"draws":11109,"time":805.32417}]},
+        {"wall":1797688057884,"workingSetKiB":424256,"videos":[{"time":810.378164,"frames":12892,"drops":0,"paused":false}],"shared":[{"draws":11223,"time":810.357203},{"draws":11223,"time":810.357203},{"draws":11223,"time":810.357203},{"draws":11223,"time":810.357203}]},
+        {"wall":1797688062890,"workingSetKiB":432288,"videos":[{"time":815.384353,"frames":13008,"drops":0,"paused":false}],"shared":[{"draws":11339,"time":815.323867},{"draws":11339,"time":815.323867},{"draws":11339,"time":815.323867},{"draws":11339,"time":815.323867}]},
+        {"wall":1797688067898,"workingSetKiB":431824,"videos":[{"time":820.392309,"frames":13123,"drops":0,"paused":false}],"shared":[{"draws":11454,"time":820.389779},{"draws":11454,"time":820.389779},{"draws":11454,"time":820.389779},{"draws":11454,"time":820.389779}]},
+        {"wall":1797688072903,"workingSetKiB":432080,"videos":[{"time":825.398072,"frames":13239,"drops":0,"paused":false}],"shared":[{"draws":11570,"time":825.394567},{"draws":11570,"time":825.394567},{"draws":11570,"time":825.394567},{"draws":11570,"time":825.394567}]},
+        {"wall":1797688077907,"workingSetKiB":433888,"videos":[{"time":830.401724,"frames":13353,"drops":0,"paused":false}],"shared":[{"draws":11684,"time":830.394795},{"draws":11684,"time":830.394795},{"draws":11684,"time":830.394795},{"draws":11684,"time":830.394795}]},
+        {"wall":1797688082914,"workingSetKiB":430880,"videos":[{"time":835.408054,"frames":13469,"drops":0,"paused":false}],"shared":[{"draws":11800,"time":835.394829},{"draws":11800,"time":835.394829},{"draws":11800,"time":835.394829},{"draws":11800,"time":835.394829}]},
+        {"wall":1797688087922,"workingSetKiB":431440,"videos":[{"time":840.414985,"frames":13583,"drops":0,"paused":false}],"shared":[{"draws":11914,"time":840.390343},{"draws":11914,"time":840.390343},{"draws":11914,"time":840.390343},{"draws":11914,"time":840.390343}]},
+        {"wall":1797688092928,"workingSetKiB":432416,"videos":[{"time":845.422408,"frames":13699,"drops":0,"paused":false}],"shared":[{"draws":12030,"time":845.390357},{"draws":12030,"time":845.390357},{"draws":12030,"time":845.390357},{"draws":12030,"time":845.390357}]},
+        {"wall":1797688097934,"workingSetKiB":434336,"videos":[{"time":850.428985,"frames":13814,"drops":0,"paused":false}],"shared":[{"draws":12145,"time":850.423615},{"draws":12145,"time":850.423615},{"draws":12145,"time":850.423615},{"draws":12145,"time":850.423615}]},
+        {"wall":1797688102942,"workingSetKiB":426576,"videos":[{"time":855.435979,"frames":13929,"drops":0,"paused":false}],"shared":[{"draws":12260,"time":855.390238},{"draws":12260,"time":855.390238},{"draws":12260,"time":855.390238},{"draws":12260,"time":855.390238}]},
+        {"wall":1797688107947,"workingSetKiB":429216,"videos":[{"time":860.441745,"frames":14044,"drops":0,"paused":false}],"shared":[{"draws":12375,"time":860.427636},{"draws":12375,"time":860.427636},{"draws":12375,"time":860.427636},{"draws":12375,"time":860.427636}]},
+        {"wall":1797688112958,"workingSetKiB":423728,"videos":[{"time":865.451828,"frames":14159,"drops":0,"paused":false}],"shared":[{"draws":12490,"time":865.393262},{"draws":12490,"time":865.393262},{"draws":12490,"time":865.393262},{"draws":12490,"time":865.393262}]},
+        {"wall":1797688117965,"workingSetKiB":425024,"videos":[{"time":870.459161,"frames":14275,"drops":0,"paused":false}],"shared":[{"draws":12606,"time":870.456868},{"draws":12606,"time":870.456868},{"draws":12606,"time":870.456868},{"draws":12606,"time":870.456868}]},
+        {"wall":1797688122969,"workingSetKiB":426064,"videos":[{"time":875.462851,"frames":14390,"drops":0,"paused":false}],"shared":[{"draws":12721,"time":875.456935},{"draws":12721,"time":875.456935},{"draws":12721,"time":875.456935},{"draws":12721,"time":875.456935}]},
+        {"wall":1797688127975,"workingSetKiB":426912,"videos":[{"time":880.469729,"frames":14505,"drops":0,"paused":false}],"shared":[{"draws":12836,"time":880.456845},{"draws":12836,"time":880.456845},{"draws":12836,"time":880.456845},{"draws":12836,"time":880.456845}]},
+        {"wall":1797688132981,"workingSetKiB":427808,"videos":[{"time":885.475494,"frames":14620,"drops":0,"paused":false}],"shared":[{"draws":12951,"time":885.460985},{"draws":12951,"time":885.460985},{"draws":12951,"time":885.460985},{"draws":12951,"time":885.460985}]},
+        {"wall":1797688137987,"workingSetKiB":425824,"videos":[{"time":890.481218,"frames":14735,"drops":0,"paused":false}],"shared":[{"draws":13066,"time":890.460943},{"draws":13066,"time":890.460943},{"draws":13066,"time":890.460943},{"draws":13066,"time":890.460943}]},
+        {"wall":1797688142993,"workingSetKiB":434480,"videos":[{"time":895.487366,"frames":14850,"drops":0,"paused":false}],"shared":[{"draws":13181,"time":895.456865},{"draws":13181,"time":895.456865},{"draws":13181,"time":895.456865},{"draws":13181,"time":895.456865}]},
+        {"wall":1797688148002,"workingSetKiB":430496,"videos":[{"time":900.495557,"frames":14966,"drops":0,"paused":false}],"shared":[{"draws":13297,"time":900.490136},{"draws":13297,"time":900.490136},{"draws":13297,"time":900.490136},{"draws":13297,"time":900.490136}]},
+        {"wall":1797688153009,"workingSetKiB":430496,"videos":[{"time":905.503289,"frames":15080,"drops":0,"paused":false}],"shared":[{"draws":13411,"time":905.460481},{"draws":13411,"time":905.460481},{"draws":13411,"time":905.460481},{"draws":13411,"time":905.460481}]},
+        {"wall":1797688158014,"workingSetKiB":429952,"videos":[{"time":910.508686,"frames":15196,"drops":0,"paused":false}],"shared":[{"draws":13527,"time":910.489997},{"draws":13527,"time":910.489997},{"draws":13527,"time":910.489997},{"draws":13527,"time":910.489997}]},
+        {"wall":1797688163023,"workingSetKiB":428640,"videos":[{"time":915.517275,"frames":15310,"drops":0,"paused":false}],"shared":[{"draws":13641,"time":915.460775},{"draws":13641,"time":915.460775},{"draws":13641,"time":915.460775},{"draws":13641,"time":915.460775}]},
+        {"wall":1797688168029,"workingSetKiB":428528,"videos":[{"time":920.523065,"frames":15427,"drops":0,"paused":false}],"shared":[{"draws":13757,"time":920.495052},{"draws":13757,"time":920.495052},{"draws":13757,"time":920.495052},{"draws":13757,"time":920.495052}]},
+        {"wall":1797688173040,"workingSetKiB":422448,"videos":[{"time":925.534633,"frames":15541,"drops":0,"paused":false}],"shared":[{"draws":13872,"time":925.52749},{"draws":13872,"time":925.52749},{"draws":13872,"time":925.52749},{"draws":13872,"time":925.52749}]}
+      ],
+      "playback": {
+        "seconds": 600.68557,
+        "wallSeconds": 600.772,
+        "peakWorkingSetMiB": 605,
+        "sharedDraws": [13813, 13813, 13813, 13813],
+        "tracks": [
+          {
+            "frames": 13813,
+            "drops": 0
+          }
+        ]
+      }
+    }
+  ],
+  "intervalsMs": [33, 67],
+  "screen": {
+    "width": 1280,
+    "height": 720,
+    "avg_frame_rate": "2484000/107999",
+    "duration": "3599.966667",
+    "nb_frames": "82800",
+    "keyframes": [0, 4, 8, 12, 16],
+    "bytes": 51985446
+  },
+  "uhd": {
+    "width": 3840,
+    "height": 2160,
+    "avg_frame_rate": "30/1",
+    "duration": "20.000000",
+    "nb_frames": "600",
+    "keyframes": [0, 8, 16],
+    "bytes": 83984776
+  },
+  "version": "0.12.0",
+  "sync": [
+    {
+      "start": 0,
+      "input": {
+        "videoMs": 500,
+        "audioMs": 500.0416666666667,
+        "offsetMs": -0.041666666666685614
+      },
+      "output": {
+        "videoMs": 500,
+        "audioMs": 500.0625,
+        "offsetMs": -0.0625
+      }
+    },
+    {
+      "start": 1800,
+      "input": {
+        "videoMs": 500,
+        "audioMs": 500.0416666666667,
+        "offsetMs": -0.041666666666685614
+      },
+      "output": {
+        "videoMs": 500,
+        "audioMs": 500.0625,
+        "offsetMs": -0.0625
+      }
+    },
+    {
+      "start": 3598,
+      "input": {
+        "videoMs": 500,
+        "audioMs": 500.0416666666667,
+        "offsetMs": -0.041666666666685614
+      },
+      "output": {
+        "videoMs": 500,
+        "audioMs": 500.0625,
+        "offsetMs": -0.0625
+      }
+    }
+  ],
+  "controls": {
+    "before-offsets": {
+      "date": "2026-12-19T13:51:53.638Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":14},
+            {"target":1.4053254437869822,"ms":17},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":16},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":16},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":33},
+            {"target":7.603550295857988,"ms":14},
+            {"target":15,"ms":14},
+            {"target":3.594674556213018,"ms":14},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":16},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":16},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":16},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":16},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":16},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 1933,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":20},
+            {"target":1.4053254437869822,"ms":17},
+            {"target":8.801775147928995,"ms":16},
+            {"target":16.198224852071007,"ms":16},
+            {"target":4.792899408284024,"ms":18},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":16},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":16},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":16},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":16},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 238,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 18
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":73},
+            {"target":252.95623769600593,"ms":60},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":59},
+            {"target":862.7139054053255,"ms":73},
+            {"target":2196.7252220968935,"ms":58},
+            {"target":143.7856509008876,"ms":52},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":73},
+            {"target":756.2060158491124,"ms":51},
+            {"target":2087.5546353017753,"ms":50},
+            {"target":3418.903254754438,"ms":74},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":68},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":66},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":59},
+            {"target":540.527539497781,"ms":50},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":66},
+            {"target":2484.2965238986685,"ms":42},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":66},
+            {"target":3096.7168888468937,"ms":51},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":59},
+            {"target":324.84906314644974,"ms":59}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 615,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 73
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":69},
+            {"target":252.95623769600593,"ms":58},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":50},
+            {"target":862.7139054053255,"ms":68},
+            {"target":2196.7252220968935,"ms":57},
+            {"target":143.7856509008876,"ms":42},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":50},
+            {"target":3418.903254754438,"ms":67},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":58},
+            {"target":647.0354290539941,"ms":59},
+            {"target":1981.0467457455622,"ms":66},
+            {"target":3312.395365198225,"ms":59},
+            {"target":1259.455794002219,"ms":67},
+            {"target":2590.804413454882,"ms":57},
+            {"target":540.527539497781,"ms":50},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":51},
+            {"target":1152.9479044460059,"ms":58},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":59},
+            {"target":1762.7055721553256,"ms":66},
+            {"target":3096.7168888468937,"ms":48},
+            {"target":1043.7773176508877,"ms":51},
+            {"target":2375.1259371035503,"ms":51},
+            {"target":324.84906314644974,"ms":57}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 478,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 68,
+          "samples": [
+            {"wall":1797688333045,"workingSetKiB":614128,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688334086,"workingSetKiB":586272,"videos":[{"time":325.79148,"frames":1745,"drops":0,"paused":false},{"time":326.327516,"frames":1535,"drops":0,"paused":false},{"time":326.827514,"frames":1230,"drops":0,"paused":false},{"time":327.327515,"frames":1235,"drops":0,"paused":false},{"time":327.827518,"frames":1607,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688335091,"workingSetKiB":594544,"videos":[{"time":326.799084,"frames":1774,"drops":0,"paused":false},{"time":327.33464,"frames":1560,"drops":0,"paused":false},{"time":327.834629,"frames":1248,"drops":0,"paused":false},{"time":328.334626,"frames":1257,"drops":0,"paused":false},{"time":328.834602,"frames":1637,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688336096,"workingSetKiB":588384,"videos":[{"time":327.804069,"frames":1791,"drops":0,"paused":false},{"time":328.33977,"frames":1582,"drops":0,"paused":false},{"time":328.83976,"frames":1277,"drops":0,"paused":false},{"time":329.339755,"frames":1281,"drops":0,"paused":false},{"time":329.839709,"frames":1654,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688337102,"workingSetKiB":589120,"videos":[{"time":328.809789,"frames":1820,"drops":0,"paused":false},{"time":329.345451,"frames":1606,"drops":0,"paused":false},{"time":329.845443,"frames":1294,"drops":0,"paused":false},{"time":330.345439,"frames":1303,"drops":0,"paused":false},{"time":330.845429,"frames":1683,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688338106,"workingSetKiB":551104,"videos":[{"time":329.815113,"frames":1837,"drops":0,"paused":false},{"time":330.349951,"frames":1628,"drops":0,"paused":false},{"time":330.849945,"frames":1323,"drops":0,"paused":false},{"time":331.349918,"frames":1327,"drops":0,"paused":false},{"time":331.849914,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688339113,"workingSetKiB":551152,"videos":[{"time":330.820326,"frames":1866,"drops":0,"paused":false},{"time":331.355456,"frames":1652,"drops":0,"paused":false},{"time":331.855451,"frames":1340,"drops":0,"paused":false},{"time":332.355452,"frames":1349,"drops":0,"paused":false},{"time":332.855448,"frames":1729,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.971263000000022,
+            "wallSeconds": 6.068,
+            "peakWorkingSetMiB": 600,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    "after-offsets": {
+      "date": "2026-12-19T13:52:21.902Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":18},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":16},
+            {"target":15,"ms":19},
+            {"target":3.594674556213018,"ms":15},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":16},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 2043,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 18
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":21},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":16},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":16},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":18},
+            {"target":3.594674556213018,"ms":17},
+            {"target":11.005917159763314,"ms":16},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":16},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":16},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 220,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 18
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":78},
+            {"target":252.95623769600593,"ms":57},
+            {"target":1584.3048571486686,"ms":51},
+            {"target":2915.6534766013315,"ms":50},
+            {"target":862.7139054053255,"ms":66},
+            {"target":2196.7252220968935,"ms":60},
+            {"target":143.7856509008876,"ms":49},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":75},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":51},
+            {"target":3418.903254754438,"ms":67},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":57},
+            {"target":647.0354290539941,"ms":60},
+            {"target":1981.0467457455622,"ms":66},
+            {"target":3312.395365198225,"ms":51},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":58},
+            {"target":540.527539497781,"ms":51},
+            {"target":1871.8761589504438,"ms":49},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":59},
+            {"target":2484.2965238986685,"ms":42},
+            {"target":431.35695270266274,"ms":68},
+            {"target":1762.7055721553256,"ms":62},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":51},
+            {"target":2375.1259371035503,"ms":49},
+            {"target":324.84906314644974,"ms":58}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 567,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 75
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":100},
+            {"target":252.95623769600593,"ms":71},
+            {"target":1584.3048571486686,"ms":53},
+            {"target":2915.6534766013315,"ms":71},
+            {"target":862.7139054053255,"ms":67},
+            {"target":2196.7252220968935,"ms":59},
+            {"target":143.7856509008876,"ms":52},
+            {"target":1475.1342703535504,"ms":61},
+            {"target":2809.145587045118,"ms":74},
+            {"target":756.2060158491124,"ms":56},
+            {"target":2087.5546353017753,"ms":53},
+            {"target":3418.903254754438,"ms":86},
+            {"target":1368.6263807973373,"ms":53},
+            {"target":2699.97500025,"ms":63},
+            {"target":647.0354290539941,"ms":51},
+            {"target":1981.0467457455622,"ms":63},
+            {"target":3312.395365198225,"ms":54},
+            {"target":1259.455794002219,"ms":64},
+            {"target":2590.804413454882,"ms":59},
+            {"target":540.527539497781,"ms":54},
+            {"target":1871.8761589504438,"ms":52},
+            {"target":3203.2247784031065,"ms":56},
+            {"target":1152.9479044460059,"ms":65},
+            {"target":2484.2965238986685,"ms":40},
+            {"target":431.35695270266274,"ms":60},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":51},
+            {"target":1043.7773176508877,"ms":57},
+            {"target":2375.1259371035503,"ms":50},
+            {"target":324.84906314644974,"ms":59}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 553,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 86,
+          "samples": [
+            {"wall":1797688360996,"workingSetKiB":607936,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688362024,"workingSetKiB":605040,"videos":[{"time":325.789673,"frames":1745,"drops":0,"paused":false},{"time":326.320454,"frames":1536,"drops":0,"paused":false},{"time":326.820451,"frames":1231,"drops":0,"paused":false},{"time":327.32045,"frames":1235,"drops":0,"paused":false},{"time":327.820447,"frames":1608,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688363029,"workingSetKiB":616768,"videos":[{"time":326.793111,"frames":1774,"drops":0,"paused":false},{"time":327.325101,"frames":1560,"drops":0,"paused":false},{"time":327.825098,"frames":1248,"drops":0,"paused":false},{"time":328.325099,"frames":1257,"drops":0,"paused":false},{"time":328.825109,"frames":1637,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688364034,"workingSetKiB":614256,"videos":[{"time":327.798013,"frames":1791,"drops":0,"paused":false},{"time":328.329979,"frames":1582,"drops":0,"paused":false},{"time":328.829974,"frames":1277,"drops":0,"paused":false},{"time":329.329965,"frames":1281,"drops":0,"paused":false},{"time":329.829964,"frames":1654,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688365040,"workingSetKiB":614608,"videos":[{"time":328.803301,"frames":1820,"drops":0,"paused":false},{"time":329.332576,"frames":1606,"drops":0,"paused":false},{"time":329.832563,"frames":1294,"drops":0,"paused":false},{"time":330.332553,"frames":1303,"drops":0,"paused":false},{"time":330.832543,"frames":1683,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688366048,"workingSetKiB":614688,"videos":[{"time":329.811957,"frames":1838,"drops":0,"paused":false},{"time":330.344102,"frames":1629,"drops":0,"paused":false},{"time":330.844097,"frames":1324,"drops":0,"paused":false},{"time":331.344088,"frames":1328,"drops":0,"paused":false},{"time":331.844067,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688367053,"workingSetKiB":613936,"videos":[{"time":330.817344,"frames":1867,"drops":0,"paused":false},{"time":331.349112,"frames":1653,"drops":0,"paused":false},{"time":331.849109,"frames":1340,"drops":0,"paused":false},{"time":332.349106,"frames":1350,"drops":0,"paused":false},{"time":332.8491,"frames":1730,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.96828099999999,
+            "wallSeconds": 6.057,
+            "peakWorkingSetMiB": 602,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 140,
+                "drops": 0
+              },
+              {
+                "frames": 140,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    "before-visible": {
+      "date": "2026-12-19T13:53:15.064Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": true,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":13},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":16},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":16},
+            {"target":18.994082840236686,"ms":18},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":16},
+            {"target":3.594674556213018,"ms":13},
+            {"target":11.005917159763314,"ms":14},
+            {"target":18.402366863905325,"ms":15},
+            {"target":6.997041420118343,"ms":10},
+            {"target":14.393491124260356,"ms":15},
+            {"target":3.0029585798816565,"ms":15},
+            {"target":10.399408284023668,"ms":16},
+            {"target":17.79585798816568,"ms":16},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":15},
+            {"target":2.396449704142012,"ms":14},
+            {"target":9.792899408284024,"ms":12},
+            {"target":17.20414201183432,"ms":15},
+            {"target":5.798816568047337,"ms":16},
+            {"target":13.19526627218935,"ms":16},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 1892,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":10},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":18},
+            {"target":0.7988165680473374,"ms":16},
+            {"target":8.195266272189349,"ms":16},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":16},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":16},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":16},
+            {"target":3.0029585798816565,"ms":15},
+            {"target":10.399408284023668,"ms":13},
+            {"target":17.79585798816568,"ms":13},
+            {"target":6.405325443786982,"ms":14},
+            {"target":13.801775147928995,"ms":14},
+            {"target":2.396449704142012,"ms":10},
+            {"target":9.792899408284024,"ms":15},
+            {"target":17.20414201183432,"ms":13},
+            {"target":5.798816568047337,"ms":12},
+            {"target":13.19526627218935,"ms":14},
+            {"target":1.804733727810651,"ms":12}
+          ],
+          "firstFrameMs": 198,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":90},
+            {"target":252.95623769600593,"ms":40},
+            {"target":1584.3048571486686,"ms":30},
+            {"target":2915.6534766013315,"ms":91},
+            {"target":862.7139054053255,"ms":72},
+            {"target":2196.7252220968935,"ms":44},
+            {"target":143.7856509008876,"ms":82},
+            {"target":1475.1342703535504,"ms":87},
+            {"target":2809.145587045118,"ms":42},
+            {"target":756.2060158491124,"ms":24},
+            {"target":2087.5546353017753,"ms":84},
+            {"target":3418.903254754438,"ms":82},
+            {"target":1368.6263807973373,"ms":35},
+            {"target":2699.97500025,"ms":90},
+            {"target":647.0354290539941,"ms":83},
+            {"target":1981.0467457455622,"ms":43},
+            {"target":3312.395365198225,"ms":33},
+            {"target":1259.455794002219,"ms":84},
+            {"target":2590.804413454882,"ms":71},
+            {"target":540.527539497781,"ms":34},
+            {"target":1871.8761589504438,"ms":83},
+            {"target":3203.2247784031065,"ms":74},
+            {"target":1152.9479044460059,"ms":33},
+            {"target":2484.2965238986685,"ms":18},
+            {"target":431.35695270266274,"ms":83},
+            {"target":1762.7055721553256,"ms":75},
+            {"target":3096.7168888468937,"ms":33},
+            {"target":1043.7773176508877,"ms":92},
+            {"target":2375.1259371035503,"ms":73},
+            {"target":324.84906314644974,"ms":39}
+          ],
+          "firstFrameMs": 564,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 91
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":86},
+            {"target":252.95623769600593,"ms":38},
+            {"target":1584.3048571486686,"ms":33},
+            {"target":2915.6534766013315,"ms":93},
+            {"target":862.7139054053255,"ms":74},
+            {"target":2196.7252220968935,"ms":41},
+            {"target":143.7856509008876,"ms":91},
+            {"target":1475.1342703535504,"ms":84},
+            {"target":2809.145587045118,"ms":43},
+            {"target":756.2060158491124,"ms":24},
+            {"target":2087.5546353017753,"ms":84},
+            {"target":3418.903254754438,"ms":82},
+            {"target":1368.6263807973373,"ms":42},
+            {"target":2699.97500025,"ms":98},
+            {"target":647.0354290539941,"ms":81},
+            {"target":1981.0467457455622,"ms":41},
+            {"target":3312.395365198225,"ms":26},
+            {"target":1259.455794002219,"ms":83},
+            {"target":2590.804413454882,"ms":67},
+            {"target":540.527539497781,"ms":33},
+            {"target":1871.8761589504438,"ms":84},
+            {"target":3203.2247784031065,"ms":74},
+            {"target":1152.9479044460059,"ms":34},
+            {"target":2484.2965238986685,"ms":17},
+            {"target":431.35695270266274,"ms":83},
+            {"target":1762.7055721553256,"ms":75},
+            {"target":3096.7168888468937,"ms":33},
+            {"target":1043.7773176508877,"ms":92},
+            {"target":2375.1259371035503,"ms":75},
+            {"target":324.84906314644974,"ms":43}
+          ],
+          "firstFrameMs": 424,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 93,
+          "samples": [
+            {"wall":1797688413741,"workingSetKiB":645632,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":324.849063,"frames":1728,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688414765,"workingSetKiB":651984,"videos":[{"time":325.778772,"frames":1745,"drops":0,"paused":false},{"time":325.812368,"frames":1745,"drops":0,"paused":false},{"time":325.812361,"frames":1745,"drops":0,"paused":false},{"time":325.812358,"frames":1745,"drops":0,"paused":false},{"time":325.812356,"frames":1745,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688415775,"workingSetKiB":662112,"videos":[{"time":326.788388,"frames":1774,"drops":0,"paused":false},{"time":326.822991,"frames":1775,"drops":1,"paused":false},{"time":326.822974,"frames":1775,"drops":1,"paused":false},{"time":326.822973,"frames":1775,"drops":1,"paused":false},{"time":326.822994,"frames":1775,"drops":1,"paused":false}],"shared":[]},
+            {"wall":1797688416779,"workingSetKiB":651072,"videos":[{"time":327.793628,"frames":1791,"drops":0,"paused":false},{"time":327.826918,"frames":1792,"drops":1,"paused":false},{"time":327.826917,"frames":1792,"drops":1,"paused":false},{"time":327.826915,"frames":1792,"drops":1,"paused":false},{"time":327.826911,"frames":1792,"drops":1,"paused":false}],"shared":[]},
+            {"wall":1797688417791,"workingSetKiB":644736,"videos":[{"time":328.803726,"frames":1820,"drops":0,"paused":false},{"time":328.835888,"frames":1821,"drops":1,"paused":false},{"time":328.835861,"frames":1821,"drops":1,"paused":false},{"time":328.835856,"frames":1821,"drops":1,"paused":false},{"time":328.835848,"frames":1821,"drops":1,"paused":false}],"shared":[]},
+            {"wall":1797688418798,"workingSetKiB":644768,"videos":[{"time":329.811568,"frames":1838,"drops":0,"paused":false},{"time":329.843195,"frames":1838,"drops":1,"paused":false},{"time":329.843188,"frames":1838,"drops":1,"paused":false},{"time":329.843184,"frames":1838,"drops":1,"paused":false},{"time":329.843181,"frames":1838,"drops":1,"paused":false}],"shared":[]},
+            {"wall":1797688419803,"workingSetKiB":644704,"videos":[{"time":330.817105,"frames":1866,"drops":0,"paused":false},{"time":330.850353,"frames":1867,"drops":1,"paused":false},{"time":330.850346,"frames":1867,"drops":1,"paused":false},{"time":330.85034,"frames":1867,"drops":1,"paused":false},{"time":330.850333,"frames":1867,"drops":1,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.968042000000025,
+            "wallSeconds": 6.062,
+            "peakWorkingSetMiB": 647,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    "after-visible": {
+      "date": "2026-12-19T13:52:50.252Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": true,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":18},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":16},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":13},
+            {"target":11.005917159763314,"ms":14},
+            {"target":18.402366863905325,"ms":12},
+            {"target":6.997041420118343,"ms":12},
+            {"target":14.393491124260356,"ms":15},
+            {"target":3.0029585798816565,"ms":16},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":14},
+            {"target":13.801775147928995,"ms":14},
+            {"target":2.396449704142012,"ms":12},
+            {"target":9.792899408284024,"ms":12},
+            {"target":17.20414201183432,"ms":15},
+            {"target":5.798816568047337,"ms":16},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 1829,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":18},
+            {"target":1.4053254437869822,"ms":17},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":16},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":16},
+            {"target":8.195266272189349,"ms":18},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":16},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":15},
+            {"target":15,"ms":13},
+            {"target":3.594674556213018,"ms":12},
+            {"target":11.005917159763314,"ms":12},
+            {"target":18.402366863905325,"ms":16},
+            {"target":6.997041420118343,"ms":15},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":16},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":14},
+            {"target":13.801775147928995,"ms":14},
+            {"target":2.396449704142012,"ms":12},
+            {"target":9.792899408284024,"ms":15},
+            {"target":17.20414201183432,"ms":16},
+            {"target":5.798816568047337,"ms":16},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":14}
+          ],
+          "firstFrameMs": 220,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 18
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":26},
+            {"target":252.95623769600593,"ms":25},
+            {"target":1584.3048571486686,"ms":19},
+            {"target":2915.6534766013315,"ms":31},
+            {"target":862.7139054053255,"ms":32},
+            {"target":2196.7252220968935,"ms":26},
+            {"target":143.7856509008876,"ms":34},
+            {"target":1475.1342703535504,"ms":34},
+            {"target":2809.145587045118,"ms":20},
+            {"target":756.2060158491124,"ms":14},
+            {"target":2087.5546353017753,"ms":32},
+            {"target":3418.903254754438,"ms":34},
+            {"target":1368.6263807973373,"ms":18},
+            {"target":2699.97500025,"ms":31},
+            {"target":647.0354290539941,"ms":33},
+            {"target":1981.0467457455622,"ms":25},
+            {"target":3312.395365198225,"ms":18},
+            {"target":1259.455794002219,"ms":33},
+            {"target":2590.804413454882,"ms":35},
+            {"target":540.527539497781,"ms":16},
+            {"target":1871.8761589504438,"ms":31},
+            {"target":3203.2247784031065,"ms":24},
+            {"target":1152.9479044460059,"ms":21},
+            {"target":2484.2965238986685,"ms":14},
+            {"target":431.35695270266274,"ms":28},
+            {"target":1762.7055721553256,"ms":20},
+            {"target":3096.7168888468937,"ms":22},
+            {"target":1043.7773176508877,"ms":33},
+            {"target":2375.1259371035503,"ms":34},
+            {"target":324.84906314644974,"ms":24}
+          ],
+          "firstFrameMs": 412,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 4,
+          "p95Ms": 34
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":27},
+            {"target":252.95623769600593,"ms":25},
+            {"target":1584.3048571486686,"ms":17},
+            {"target":2915.6534766013315,"ms":33},
+            {"target":862.7139054053255,"ms":25},
+            {"target":2196.7252220968935,"ms":25},
+            {"target":143.7856509008876,"ms":33},
+            {"target":1475.1342703535504,"ms":34},
+            {"target":2809.145587045118,"ms":25},
+            {"target":756.2060158491124,"ms":19},
+            {"target":2087.5546353017753,"ms":31},
+            {"target":3418.903254754438,"ms":33},
+            {"target":1368.6263807973373,"ms":25},
+            {"target":2699.97500025,"ms":33},
+            {"target":647.0354290539941,"ms":33},
+            {"target":1981.0467457455622,"ms":25},
+            {"target":3312.395365198225,"ms":17},
+            {"target":1259.455794002219,"ms":33},
+            {"target":2590.804413454882,"ms":26},
+            {"target":540.527539497781,"ms":17},
+            {"target":1871.8761589504438,"ms":32},
+            {"target":3203.2247784031065,"ms":33},
+            {"target":1152.9479044460059,"ms":25},
+            {"target":2484.2965238986685,"ms":17},
+            {"target":431.35695270266274,"ms":33},
+            {"target":1762.7055721553256,"ms":33},
+            {"target":3096.7168888468937,"ms":25},
+            {"target":1043.7773176508877,"ms":34},
+            {"target":2375.1259371035503,"ms":33},
+            {"target":324.84906314644974,"ms":24}
+          ],
+          "firstFrameMs": 395,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 4,
+          "p95Ms": 34,
+          "samples": [
+            {"wall":1797688386044,"workingSetKiB":711600,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true}],"shared":[{"draws":57,"time":324.849063},{"draws":57,"time":324.849063},{"draws":57,"time":324.849063},{"draws":57,"time":324.849063}]},
+            {"wall":1797688387066,"workingSetKiB":725200,"videos":[{"time":325.780794,"frames":1744,"drops":0,"paused":false}],"shared":[{"draws":73,"time":325.734443},{"draws":73,"time":325.734443},{"draws":73,"time":325.734443},{"draws":73,"time":325.734443}]},
+            {"wall":1797688388071,"workingSetKiB":735024,"videos":[{"time":326.78411,"frames":1772,"drops":0,"paused":false}],"shared":[{"draws":101,"time":326.768761},{"draws":101,"time":326.768761},{"draws":101,"time":326.768761},{"draws":101,"time":326.768761}]},
+            {"wall":1797688389076,"workingSetKiB":707040,"videos":[{"time":327.78861,"frames":1790,"drops":0,"paused":false}],"shared":[{"draws":119,"time":327.722887},{"draws":119,"time":327.722887},{"draws":119,"time":327.722887},{"draws":119,"time":327.722887}]},
+            {"wall":1797688390079,"workingSetKiB":733776,"videos":[{"time":328.793318,"frames":1819,"drops":0,"paused":false}],"shared":[{"draws":148,"time":328.789775},{"draws":148,"time":328.789775},{"draws":148,"time":328.789775},{"draws":148,"time":328.789775}]},
+            {"wall":1797688391084,"workingSetKiB":742928,"videos":[{"time":329.797342,"frames":1837,"drops":0,"paused":false}],"shared":[{"draws":166,"time":329.789825},{"draws":166,"time":329.789825},{"draws":166,"time":329.789825},{"draws":166,"time":329.789825}]},
+            {"wall":1797688392088,"workingSetKiB":768032,"videos":[{"time":330.802091,"frames":1865,"drops":0,"paused":false}],"shared":[{"draws":194,"time":330.789905},{"draws":194,"time":330.789905},{"draws":194,"time":330.789905},{"draws":194,"time":330.789905}]}
+          ],
+          "playback": {
+            "seconds": 5.9530280000000175,
+            "wallSeconds": 6.044,
+            "peakWorkingSetMiB": 750,
+            "sharedDraws": [137, 137, 137, 137],
+            "tracks": [
+              {
+                "frames": 137,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    "before-offsets-2": {
+      "date": "2026-12-19T13:54:19.730Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":17},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":18},
+            {"target":11.597633136094673,"ms":16},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":16},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":17},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 1871,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":20},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":16},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":16},
+            {"target":4.201183431952662,"ms":16},
+            {"target":11.597633136094673,"ms":18},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":16},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":16},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":16},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 265,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 18
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":64},
+            {"target":252.95623769600593,"ms":58},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":50},
+            {"target":862.7139054053255,"ms":75},
+            {"target":2196.7252220968935,"ms":59},
+            {"target":143.7856509008876,"ms":50},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":76},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":49},
+            {"target":3418.903254754438,"ms":67},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":58},
+            {"target":647.0354290539941,"ms":59},
+            {"target":1981.0467457455622,"ms":65},
+            {"target":3312.395365198225,"ms":51},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":59},
+            {"target":540.527539497781,"ms":49},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":67},
+            {"target":2484.2965238986685,"ms":43},
+            {"target":431.35695270266274,"ms":66},
+            {"target":1762.7055721553256,"ms":66},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":59},
+            {"target":2375.1259371035503,"ms":59},
+            {"target":324.84906314644974,"ms":57}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 597,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 75
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":69},
+            {"target":252.95623769600593,"ms":59},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":50},
+            {"target":862.7139054053255,"ms":67},
+            {"target":2196.7252220968935,"ms":58},
+            {"target":143.7856509008876,"ms":51},
+            {"target":1475.1342703535504,"ms":57},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":51},
+            {"target":3418.903254754438,"ms":66},
+            {"target":1368.6263807973373,"ms":59},
+            {"target":2699.97500025,"ms":58},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":76},
+            {"target":3312.395365198225,"ms":57},
+            {"target":1259.455794002219,"ms":68},
+            {"target":2590.804413454882,"ms":58},
+            {"target":540.527539497781,"ms":49},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":59},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":68},
+            {"target":1762.7055721553256,"ms":66},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":50},
+            {"target":324.84906314644974,"ms":58}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 455,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 69,
+          "samples": [
+            {"wall":1797688478091,"workingSetKiB":644352,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688479115,"workingSetKiB":651056,"videos":[{"time":325.784157,"frames":1745,"drops":0,"paused":false},{"time":326.310228,"frames":1535,"drops":0,"paused":false},{"time":326.810219,"frames":1230,"drops":1,"paused":false},{"time":327.310215,"frames":1235,"drops":0,"paused":false},{"time":327.810208,"frames":1607,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688480119,"workingSetKiB":623152,"videos":[{"time":326.787966,"frames":1774,"drops":0,"paused":false},{"time":327.316783,"frames":1560,"drops":0,"paused":false},{"time":327.816777,"frames":1247,"drops":1,"paused":false},{"time":328.316775,"frames":1256,"drops":0,"paused":false},{"time":328.816783,"frames":1636,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688481125,"workingSetKiB":624496,"videos":[{"time":327.792066,"frames":1791,"drops":0,"paused":false},{"time":328.319072,"frames":1581,"drops":0,"paused":false},{"time":328.819064,"frames":1276,"drops":1,"paused":false},{"time":329.319061,"frames":1281,"drops":0,"paused":false},{"time":329.819057,"frames":1653,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688482132,"workingSetKiB":624736,"videos":[{"time":328.797966,"frames":1820,"drops":0,"paused":false},{"time":329.325981,"frames":1606,"drops":0,"paused":false},{"time":329.825969,"frames":1293,"drops":1,"paused":false},{"time":330.325963,"frames":1302,"drops":0,"paused":false},{"time":330.825957,"frames":1682,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688483139,"workingSetKiB":624800,"videos":[{"time":329.805437,"frames":1837,"drops":0,"paused":false},{"time":330.334451,"frames":1628,"drops":0,"paused":false},{"time":330.834334,"frames":1323,"drops":1,"paused":false},{"time":331.334303,"frames":1327,"drops":0,"paused":false},{"time":331.834298,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688484143,"workingSetKiB":573888,"videos":[{"time":330.810084,"frames":1867,"drops":0,"paused":false},{"time":331.338493,"frames":1652,"drops":0,"paused":false},{"time":331.838489,"frames":1340,"drops":1,"paused":false},{"time":332.338487,"frames":1349,"drops":0,"paused":false},{"time":332.838454,"frames":1729,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.961021000000017,
+            "wallSeconds": 6.052,
+            "peakWorkingSetMiB": 636,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    "after-offsets-2": {
+      "date": "2026-12-19T13:53:51.152Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":18},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":16},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":16},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":16},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 1913,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":19},
+            {"target":1.4053254437869822,"ms":15},
+            {"target":8.801775147928995,"ms":15},
+            {"target":16.198224852071007,"ms":16},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":14},
+            {"target":7.603550295857988,"ms":14},
+            {"target":15,"ms":14},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":16},
+            {"target":18.402366863905325,"ms":16},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":16},
+            {"target":17.79585798816568,"ms":16},
+            {"target":6.405325443786982,"ms":16},
+            {"target":13.801775147928995,"ms":16},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 214,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":59},
+            {"target":252.95623769600593,"ms":80},
+            {"target":1584.3048571486686,"ms":64},
+            {"target":2915.6534766013315,"ms":62},
+            {"target":862.7139054053255,"ms":79},
+            {"target":2196.7252220968935,"ms":76},
+            {"target":143.7856509008876,"ms":47},
+            {"target":1475.1342703535504,"ms":54},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":79},
+            {"target":3418.903254754438,"ms":119},
+            {"target":1368.6263807973373,"ms":70},
+            {"target":2699.97500025,"ms":65},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":67},
+            {"target":3312.395365198225,"ms":59},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":58},
+            {"target":540.527539497781,"ms":51},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":66},
+            {"target":2484.2965238986685,"ms":42},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":84},
+            {"target":3096.7168888468937,"ms":97},
+            {"target":1043.7773176508877,"ms":102},
+            {"target":2375.1259371035503,"ms":59},
+            {"target":324.84906314644974,"ms":66}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 567,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 102
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":74},
+            {"target":252.95623769600593,"ms":58},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":59},
+            {"target":862.7139054053255,"ms":66},
+            {"target":2196.7252220968935,"ms":59},
+            {"target":143.7856509008876,"ms":50},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":68},
+            {"target":756.2060158491124,"ms":49},
+            {"target":2087.5546353017753,"ms":50},
+            {"target":3418.903254754438,"ms":66},
+            {"target":1368.6263807973373,"ms":60},
+            {"target":2699.97500025,"ms":57},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":68},
+            {"target":3312.395365198225,"ms":49},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":59},
+            {"target":540.527539497781,"ms":51},
+            {"target":1871.8761589504438,"ms":49},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":59},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":52},
+            {"target":2375.1259371035503,"ms":49},
+            {"target":324.84906314644974,"ms":59}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 578,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 68,
+          "samples": [
+            {"wall":1797688450817,"workingSetKiB":598400,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688451839,"workingSetKiB":565328,"videos":[{"time":325.786073,"frames":1745,"drops":0,"paused":false},{"time":326.313637,"frames":1536,"drops":0,"paused":false},{"time":326.813634,"frames":1231,"drops":0,"paused":false},{"time":327.313633,"frames":1235,"drops":0,"paused":false},{"time":327.813632,"frames":1608,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688452843,"workingSetKiB":561616,"videos":[{"time":326.789913,"frames":1774,"drops":0,"paused":false},{"time":327.317535,"frames":1560,"drops":0,"paused":false},{"time":327.817534,"frames":1248,"drops":0,"paused":false},{"time":328.317533,"frames":1257,"drops":0,"paused":false},{"time":328.817546,"frames":1637,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688453853,"workingSetKiB":539856,"videos":[{"time":327.795651,"frames":1791,"drops":0,"paused":false},{"time":328.322141,"frames":1582,"drops":0,"paused":false},{"time":328.822135,"frames":1277,"drops":0,"paused":false},{"time":329.322133,"frames":1281,"drops":0,"paused":false},{"time":329.822131,"frames":1654,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688454873,"workingSetKiB":534816,"videos":[{"time":328.807449,"frames":1820,"drops":0,"paused":false},{"time":329.335034,"frames":1606,"drops":0,"paused":false},{"time":329.835019,"frames":1294,"drops":0,"paused":false},{"time":330.335016,"frames":1303,"drops":0,"paused":false},{"time":330.83501,"frames":1683,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688455877,"workingSetKiB":500224,"videos":[{"time":329.823715,"frames":1838,"drops":0,"paused":false},{"time":330.350186,"frames":1629,"drops":0,"paused":false},{"time":330.850183,"frames":1324,"drops":0,"paused":false},{"time":331.35018,"frames":1328,"drops":0,"paused":false},{"time":331.850179,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688456882,"workingSetKiB":500416,"videos":[{"time":330.827637,"frames":1867,"drops":0,"paused":false},{"time":331.352916,"frames":1653,"drops":0,"paused":false},{"time":331.852904,"frames":1340,"drops":0,"paused":false},{"time":332.352897,"frames":1350,"drops":0,"paused":false},{"time":332.852893,"frames":1730,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.9785739999999805,
+            "wallSeconds": 6.065,
+            "peakWorkingSetMiB": 584,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 140,
+                "drops": 0
+              },
+              {
+                "frames": 140,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    "before-offsets-3": {
+      "date": "2026-12-19T13:54:46.918Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":13},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":16},
+            {"target":15,"ms":18},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":16},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":16},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":16},
+            {"target":2.396449704142012,"ms":16},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":16},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 1893,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":11},
+            {"target":1.4053254437869822,"ms":17},
+            {"target":8.801775147928995,"ms":16},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":16},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":16},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":16},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 289,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":66},
+            {"target":252.95623769600593,"ms":58},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":51},
+            {"target":862.7139054053255,"ms":66},
+            {"target":2196.7252220968935,"ms":58},
+            {"target":143.7856509008876,"ms":49},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":50},
+            {"target":3418.903254754438,"ms":68},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":59},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":66},
+            {"target":3312.395365198225,"ms":51},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":67},
+            {"target":540.527539497781,"ms":50},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":59},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":59},
+            {"target":1762.7055721553256,"ms":64},
+            {"target":3096.7168888468937,"ms":53},
+            {"target":1043.7773176508877,"ms":50},
+            {"target":2375.1259371035503,"ms":49},
+            {"target":324.84906314644974,"ms":66}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 541,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 67
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":61},
+            {"target":252.95623769600593,"ms":58},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":50},
+            {"target":862.7139054053255,"ms":67},
+            {"target":2196.7252220968935,"ms":58},
+            {"target":143.7856509008876,"ms":52},
+            {"target":1475.1342703535504,"ms":57},
+            {"target":2809.145587045118,"ms":69},
+            {"target":756.2060158491124,"ms":49},
+            {"target":2087.5546353017753,"ms":48},
+            {"target":3418.903254754438,"ms":65},
+            {"target":1368.6263807973373,"ms":57},
+            {"target":2699.97500025,"ms":58},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":67},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":58},
+            {"target":540.527539497781,"ms":50},
+            {"target":1871.8761589504438,"ms":49},
+            {"target":3203.2247784031065,"ms":52},
+            {"target":1152.9479044460059,"ms":66},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":50},
+            {"target":324.84906314644974,"ms":58}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 413,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 67,
+          "samples": [
+            {"wall":1797688504514,"workingSetKiB":596032,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688505538,"workingSetKiB":585888,"videos":[{"time":325.77802,"frames":1745,"drops":0,"paused":false},{"time":326.312774,"frames":1535,"drops":0,"paused":false},{"time":326.812768,"frames":1230,"drops":1,"paused":false},{"time":327.312765,"frames":1235,"drops":0,"paused":false},{"time":327.812764,"frames":1607,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688506542,"workingSetKiB":557520,"videos":[{"time":326.782803,"frames":1773,"drops":0,"paused":false},{"time":327.318731,"frames":1560,"drops":0,"paused":false},{"time":327.818727,"frames":1247,"drops":1,"paused":false},{"time":328.318725,"frames":1256,"drops":0,"paused":false},{"time":328.818736,"frames":1636,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688507548,"workingSetKiB":552848,"videos":[{"time":327.787165,"frames":1791,"drops":0,"paused":false},{"time":328.320633,"frames":1581,"drops":0,"paused":false},{"time":328.820625,"frames":1276,"drops":1,"paused":false},{"time":329.32062,"frames":1281,"drops":0,"paused":false},{"time":329.820616,"frames":1653,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688508556,"workingSetKiB":551760,"videos":[{"time":328.793765,"frames":1819,"drops":0,"paused":false},{"time":329.327723,"frames":1606,"drops":0,"paused":false},{"time":329.827719,"frames":1293,"drops":1,"paused":false},{"time":330.327717,"frames":1302,"drops":0,"paused":false},{"time":330.827713,"frames":1682,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688509561,"workingSetKiB":551856,"videos":[{"time":329.800665,"frames":1837,"drops":0,"paused":false},{"time":330.335729,"frames":1628,"drops":0,"paused":false},{"time":330.835719,"frames":1323,"drops":1,"paused":false},{"time":331.335713,"frames":1327,"drops":0,"paused":false},{"time":331.835709,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688510566,"workingSetKiB":551776,"videos":[{"time":330.805873,"frames":1866,"drops":0,"paused":false},{"time":331.340441,"frames":1652,"drops":0,"paused":false},{"time":331.840423,"frames":1340,"drops":1,"paused":false},{"time":332.340414,"frames":1349,"drops":0,"paused":false},{"time":332.8404,"frames":1729,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.956810000000019,
+            "wallSeconds": 6.052,
+            "peakWorkingSetMiB": 582,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    "after-offsets-3": {
+      "date": "2026-12-19T13:55:13.697Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":16},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":20},
+            {"target":4.201183431952662,"ms":24},
+            {"target":11.597633136094673,"ms":12},
+            {"target":18.994082840236686,"ms":18},
+            {"target":7.603550295857988,"ms":20},
+            {"target":15,"ms":13},
+            {"target":3.594674556213018,"ms":14},
+            {"target":11.005917159763314,"ms":8},
+            {"target":18.402366863905325,"ms":12},
+            {"target":6.997041420118343,"ms":18},
+            {"target":14.393491124260356,"ms":16},
+            {"target":3.0029585798816565,"ms":49},
+            {"target":10.399408284023668,"ms":16},
+            {"target":17.79585798816568,"ms":16},
+            {"target":6.405325443786982,"ms":18},
+            {"target":13.801775147928995,"ms":16},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":14},
+            {"target":17.20414201183432,"ms":16},
+            {"target":5.798816568047337,"ms":14},
+            {"target":13.19526627218935,"ms":15},
+            {"target":1.804733727810651,"ms":14}
+          ],
+          "firstFrameMs": 2005,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 24
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":17},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":16},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":16},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":16},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":17},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":16}
+          ],
+          "firstFrameMs": 280,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":68},
+            {"target":252.95623769600593,"ms":59},
+            {"target":1584.3048571486686,"ms":89},
+            {"target":2915.6534766013315,"ms":69},
+            {"target":862.7139054053255,"ms":67},
+            {"target":2196.7252220968935,"ms":59},
+            {"target":143.7856509008876,"ms":50},
+            {"target":1475.1342703535504,"ms":75},
+            {"target":2809.145587045118,"ms":66},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":51},
+            {"target":3418.903254754438,"ms":67},
+            {"target":1368.6263807973373,"ms":65},
+            {"target":2699.97500025,"ms":59},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":67},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":68},
+            {"target":2590.804413454882,"ms":130},
+            {"target":540.527539497781,"ms":65},
+            {"target":1871.8761589504438,"ms":49},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":66},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":61},
+            {"target":1762.7055721553256,"ms":62},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":60},
+            {"target":2375.1259371035503,"ms":51},
+            {"target":324.84906314644974,"ms":65}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 568,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 89
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":69},
+            {"target":252.95623769600593,"ms":58},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":60},
+            {"target":862.7139054053255,"ms":66},
+            {"target":2196.7252220968935,"ms":57},
+            {"target":143.7856509008876,"ms":51},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":50},
+            {"target":3418.903254754438,"ms":68},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":59},
+            {"target":647.0354290539941,"ms":59},
+            {"target":1981.0467457455622,"ms":66},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":58},
+            {"target":540.527539497781,"ms":51},
+            {"target":1871.8761589504438,"ms":49},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":59},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":50},
+            {"target":324.84906314644974,"ms":58}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 491,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 68,
+          "samples": [
+            {"wall":1797688532773,"workingSetKiB":601776,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688533801,"workingSetKiB":606176,"videos":[{"time":325.780738,"frames":1745,"drops":0,"paused":false},{"time":326.313028,"frames":1535,"drops":0,"paused":false},{"time":326.813006,"frames":1230,"drops":1,"paused":false},{"time":327.312999,"frames":1235,"drops":0,"paused":false},{"time":327.812995,"frames":1607,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688534805,"workingSetKiB":601440,"videos":[{"time":326.786174,"frames":1773,"drops":0,"paused":false},{"time":327.319825,"frames":1560,"drops":0,"paused":false},{"time":327.819821,"frames":1247,"drops":1,"paused":false},{"time":328.319818,"frames":1256,"drops":0,"paused":false},{"time":328.819822,"frames":1636,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688535816,"workingSetKiB":605728,"videos":[{"time":327.795455,"frames":1791,"drops":0,"paused":false},{"time":328.329326,"frames":1582,"drops":0,"paused":false},{"time":328.829292,"frames":1277,"drops":1,"paused":false},{"time":329.329289,"frames":1281,"drops":0,"paused":false},{"time":329.82924,"frames":1654,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688536819,"workingSetKiB":606128,"videos":[{"time":328.800398,"frames":1820,"drops":0,"paused":false},{"time":329.333552,"frames":1606,"drops":0,"paused":false},{"time":329.833544,"frames":1294,"drops":1,"paused":false},{"time":330.333541,"frames":1303,"drops":0,"paused":false},{"time":330.833541,"frames":1683,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688537824,"workingSetKiB":606352,"videos":[{"time":329.80424,"frames":1837,"drops":0,"paused":false},{"time":330.337939,"frames":1628,"drops":0,"paused":false},{"time":330.837937,"frames":1323,"drops":1,"paused":false},{"time":331.337934,"frames":1327,"drops":0,"paused":false},{"time":331.837932,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688538829,"workingSetKiB":606224,"videos":[{"time":330.809486,"frames":1866,"drops":0,"paused":false},{"time":331.342393,"frames":1652,"drops":0,"paused":false},{"time":331.842392,"frames":1340,"drops":1,"paused":false},{"time":332.342388,"frames":1349,"drops":0,"paused":false},{"time":332.842382,"frames":1729,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.960422999999992,
+            "wallSeconds": 6.056,
+            "peakWorkingSetMiB": 592,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    }
+  },
+  "backgroundPriority": [
+    {
+      "date": "2026-12-19T13:58:58.262Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":132},
+            {"target":1.4053254437869822,"ms":83},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":16},
+            {"target":3.594674556213018,"ms":17},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 2667,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 83
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":20},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":16},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":16},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":16},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":16},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":16}
+          ],
+          "firstFrameMs": 220,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":84},
+            {"target":252.95623769600593,"ms":57},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":51},
+            {"target":862.7139054053255,"ms":66},
+            {"target":2196.7252220968935,"ms":58},
+            {"target":143.7856509008876,"ms":142},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":52},
+            {"target":3418.903254754438,"ms":66},
+            {"target":1368.6263807973373,"ms":57},
+            {"target":2699.97500025,"ms":58},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":67},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":67},
+            {"target":2590.804413454882,"ms":58},
+            {"target":540.527539497781,"ms":50},
+            {"target":1871.8761589504438,"ms":49},
+            {"target":3203.2247784031065,"ms":54},
+            {"target":1152.9479044460059,"ms":67},
+            {"target":2484.2965238986685,"ms":42},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":51},
+            {"target":324.84906314644974,"ms":59}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 658,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 84
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":72},
+            {"target":252.95623769600593,"ms":58},
+            {"target":1584.3048571486686,"ms":50},
+            {"target":2915.6534766013315,"ms":50},
+            {"target":862.7139054053255,"ms":67},
+            {"target":2196.7252220968935,"ms":58},
+            {"target":143.7856509008876,"ms":43},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":49},
+            {"target":2087.5546353017753,"ms":50},
+            {"target":3418.903254754438,"ms":68},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":58},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":67},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":67},
+            {"target":2590.804413454882,"ms":67},
+            {"target":540.527539497781,"ms":66},
+            {"target":1871.8761589504438,"ms":51},
+            {"target":3203.2247784031065,"ms":58},
+            {"target":1152.9479044460059,"ms":65},
+            {"target":2484.2965238986685,"ms":42},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":49},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":50},
+            {"target":324.84906314644974,"ms":58}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 496,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 68,
+          "samples": [
+            {"wall":1797688759971,"workingSetKiB":539952,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688761010,"workingSetKiB":543360,"videos":[{"time":325.791369,"frames":1745,"drops":0,"paused":false},{"time":326.326138,"frames":1535,"drops":0,"paused":false},{"time":326.826133,"frames":1230,"drops":1,"paused":false},{"time":327.326137,"frames":1235,"drops":0,"paused":false},{"time":327.826134,"frames":1607,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688762013,"workingSetKiB":539376,"videos":[{"time":326.797608,"frames":1774,"drops":0,"paused":false},{"time":327.333212,"frames":1560,"drops":0,"paused":false},{"time":327.833212,"frames":1248,"drops":1,"paused":false},{"time":328.333211,"frames":1257,"drops":0,"paused":false},{"time":328.833223,"frames":1637,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688763018,"workingSetKiB":534784,"videos":[{"time":327.802012,"frames":1791,"drops":0,"paused":false},{"time":328.338426,"frames":1582,"drops":0,"paused":false},{"time":328.837419,"frames":1277,"drops":1,"paused":false},{"time":329.337415,"frames":1281,"drops":0,"paused":false},{"time":329.837415,"frames":1654,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688764023,"workingSetKiB":535328,"videos":[{"time":328.806834,"frames":1820,"drops":0,"paused":false},{"time":329.342169,"frames":1606,"drops":0,"paused":false},{"time":329.842159,"frames":1294,"drops":1,"paused":false},{"time":330.342159,"frames":1303,"drops":0,"paused":false},{"time":330.842155,"frames":1683,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688765028,"workingSetKiB":535584,"videos":[{"time":329.81145,"frames":1837,"drops":0,"paused":false},{"time":330.347923,"frames":1628,"drops":0,"paused":false},{"time":330.847764,"frames":1323,"drops":1,"paused":false},{"time":331.347762,"frames":1327,"drops":0,"paused":false},{"time":331.847758,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688766034,"workingSetKiB":534416,"videos":[{"time":330.816502,"frames":1866,"drops":0,"paused":false},{"time":331.350344,"frames":1652,"drops":0,"paused":false},{"time":331.85034,"frames":1340,"drops":1,"paused":false},{"time":332.350334,"frames":1349,"drops":0,"paused":false},{"time":332.85033,"frames":1729,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.967439000000013,
+            "wallSeconds": 6.063,
+            "peakWorkingSetMiB": 531,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    {
+      "date": "2026-12-19T13:59:28.943Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":18},
+            {"target":1.4053254437869822,"ms":12},
+            {"target":8.801775147928995,"ms":16},
+            {"target":16.198224852071007,"ms":16},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":16},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":16},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":17},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":16},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":16},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":16},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 1958,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":11},
+            {"target":1.4053254437869822,"ms":17},
+            {"target":8.801775147928995,"ms":16},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":18},
+            {"target":15.606508875739644,"ms":16},
+            {"target":4.201183431952662,"ms":16},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":16},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":17},
+            {"target":11.005917159763314,"ms":16},
+            {"target":18.402366863905325,"ms":16},
+            {"target":6.997041420118343,"ms":18},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":16},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":16}
+          ],
+          "firstFrameMs": 172,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 18
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":70},
+            {"target":252.95623769600593,"ms":58},
+            {"target":1584.3048571486686,"ms":51},
+            {"target":2915.6534766013315,"ms":58},
+            {"target":862.7139054053255,"ms":74},
+            {"target":2196.7252220968935,"ms":59},
+            {"target":143.7856509008876,"ms":49},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":49},
+            {"target":2087.5546353017753,"ms":50},
+            {"target":3418.903254754438,"ms":67},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":58},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":67},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":67},
+            {"target":540.527539497781,"ms":50},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":68},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":50},
+            {"target":324.84906314644974,"ms":58}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 592,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 70
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":62},
+            {"target":252.95623769600593,"ms":67},
+            {"target":1584.3048571486686,"ms":74},
+            {"target":2915.6534766013315,"ms":50},
+            {"target":862.7139054053255,"ms":67},
+            {"target":2196.7252220968935,"ms":58},
+            {"target":143.7856509008876,"ms":50},
+            {"target":1475.1342703535504,"ms":58},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":50},
+            {"target":2087.5546353017753,"ms":50},
+            {"target":3418.903254754438,"ms":67},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":58},
+            {"target":647.0354290539941,"ms":59},
+            {"target":1981.0467457455622,"ms":67},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":67},
+            {"target":2590.804413454882,"ms":58},
+            {"target":540.527539497781,"ms":50},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":50},
+            {"target":1152.9479044460059,"ms":58},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":66},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":51},
+            {"target":324.84906314644974,"ms":57}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 422,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 67,
+          "samples": [
+            {"wall":1797688786935,"workingSetKiB":595008,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688787959,"workingSetKiB":564896,"videos":[{"time":325.779965,"frames":1745,"drops":0,"paused":false},{"time":326.313335,"frames":1536,"drops":0,"paused":false},{"time":326.813327,"frames":1231,"drops":0,"paused":false},{"time":327.313324,"frames":1235,"drops":0,"paused":false},{"time":327.813324,"frames":1608,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688788963,"workingSetKiB":555632,"videos":[{"time":326.784613,"frames":1774,"drops":0,"paused":false},{"time":327.318869,"frames":1560,"drops":0,"paused":false},{"time":327.818867,"frames":1248,"drops":0,"paused":false},{"time":328.318867,"frames":1257,"drops":0,"paused":false},{"time":328.818879,"frames":1637,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688789968,"workingSetKiB":525344,"videos":[{"time":327.788708,"frames":1791,"drops":0,"paused":false},{"time":328.322793,"frames":1582,"drops":0,"paused":false},{"time":328.822791,"frames":1277,"drops":0,"paused":false},{"time":329.32279,"frames":1281,"drops":0,"paused":false},{"time":329.822788,"frames":1654,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688790974,"workingSetKiB":526256,"videos":[{"time":328.793592,"frames":1820,"drops":0,"paused":false},{"time":329.326589,"frames":1606,"drops":0,"paused":false},{"time":329.826575,"frames":1294,"drops":0,"paused":false},{"time":330.326573,"frames":1303,"drops":0,"paused":false},{"time":330.826569,"frames":1683,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688791983,"workingSetKiB":526528,"videos":[{"time":329.800099,"frames":1837,"drops":0,"paused":false},{"time":330.331627,"frames":1628,"drops":0,"paused":false},{"time":330.831605,"frames":1323,"drops":0,"paused":false},{"time":331.331588,"frames":1327,"drops":0,"paused":false},{"time":331.831581,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688792988,"workingSetKiB":526464,"videos":[{"time":330.808848,"frames":1866,"drops":0,"paused":false},{"time":331.340236,"frames":1652,"drops":0,"paused":false},{"time":331.840213,"frames":1340,"drops":0,"paused":false},{"time":332.34021,"frames":1349,"drops":0,"paused":false},{"time":332.840205,"frames":1729,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.959785000000011,
+            "wallSeconds": 6.053,
+            "peakWorkingSetMiB": 581,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    {
+      "date": "2026-12-19T13:59:55.715Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": false,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":21},
+            {"target":1.4053254437869822,"ms":14},
+            {"target":8.801775147928995,"ms":16},
+            {"target":16.198224852071007,"ms":18},
+            {"target":4.792899408284024,"ms":14},
+            {"target":12.204142011834321,"ms":10},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":18},
+            {"target":15.606508875739644,"ms":15},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":16},
+            {"target":7.603550295857988,"ms":18},
+            {"target":15,"ms":16},
+            {"target":3.594674556213018,"ms":17},
+            {"target":11.005917159763314,"ms":17},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":16},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 1848,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 18
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":11},
+            {"target":1.4053254437869822,"ms":16},
+            {"target":8.801775147928995,"ms":15},
+            {"target":16.198224852071007,"ms":15},
+            {"target":4.792899408284024,"ms":16},
+            {"target":12.204142011834321,"ms":17},
+            {"target":0.7988165680473374,"ms":16},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":17},
+            {"target":7.603550295857988,"ms":18},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":16},
+            {"target":11.005917159763314,"ms":16},
+            {"target":18.402366863905325,"ms":17},
+            {"target":6.997041420118343,"ms":17},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":17},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":17},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":17},
+            {"target":9.792899408284024,"ms":17},
+            {"target":17.20414201183432,"ms":16},
+            {"target":5.798816568047337,"ms":17},
+            {"target":13.19526627218935,"ms":17},
+            {"target":1.804733727810651,"ms":17}
+          ],
+          "firstFrameMs": 236,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":69},
+            {"target":252.95623769600593,"ms":59},
+            {"target":1584.3048571486686,"ms":58},
+            {"target":2915.6534766013315,"ms":59},
+            {"target":862.7139054053255,"ms":75},
+            {"target":2196.7252220968935,"ms":57},
+            {"target":143.7856509008876,"ms":86},
+            {"target":1475.1342703535504,"ms":56},
+            {"target":2809.145587045118,"ms":67},
+            {"target":756.2060158491124,"ms":49},
+            {"target":2087.5546353017753,"ms":51},
+            {"target":3418.903254754438,"ms":66},
+            {"target":1368.6263807973373,"ms":58},
+            {"target":2699.97500025,"ms":59},
+            {"target":647.0354290539941,"ms":57},
+            {"target":1981.0467457455622,"ms":66},
+            {"target":3312.395365198225,"ms":50},
+            {"target":1259.455794002219,"ms":72},
+            {"target":2590.804413454882,"ms":61},
+            {"target":540.527539497781,"ms":75},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":58},
+            {"target":1152.9479044460059,"ms":76},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":64},
+            {"target":1762.7055721553256,"ms":66},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":58},
+            {"target":2375.1259371035503,"ms":50},
+            {"target":324.84906314644974,"ms":58}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 568,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 76
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":67},
+            {"target":252.95623769600593,"ms":59},
+            {"target":1584.3048571486686,"ms":49},
+            {"target":2915.6534766013315,"ms":58},
+            {"target":862.7139054053255,"ms":81},
+            {"target":2196.7252220968935,"ms":52},
+            {"target":143.7856509008876,"ms":50},
+            {"target":1475.1342703535504,"ms":67},
+            {"target":2809.145587045118,"ms":68},
+            {"target":756.2060158491124,"ms":48},
+            {"target":2087.5546353017753,"ms":51},
+            {"target":3418.903254754438,"ms":66},
+            {"target":1368.6263807973373,"ms":57},
+            {"target":2699.97500025,"ms":59},
+            {"target":647.0354290539941,"ms":58},
+            {"target":1981.0467457455622,"ms":67},
+            {"target":3312.395365198225,"ms":51},
+            {"target":1259.455794002219,"ms":66},
+            {"target":2590.804413454882,"ms":58},
+            {"target":540.527539497781,"ms":50},
+            {"target":1871.8761589504438,"ms":50},
+            {"target":3203.2247784031065,"ms":51},
+            {"target":1152.9479044460059,"ms":58},
+            {"target":2484.2965238986685,"ms":41},
+            {"target":431.35695270266274,"ms":67},
+            {"target":1762.7055721553256,"ms":67},
+            {"target":3096.7168888468937,"ms":50},
+            {"target":1043.7773176508877,"ms":51},
+            {"target":2375.1259371035503,"ms":49},
+            {"target":324.84906314644974,"ms":58}
+          ],
+          "offsets": [0, 0.5, 1, 1.5, 2],
+          "firstFrameMs": 515,
+          "width": 1280,
+          "decoders": 5,
+          "sharedLayers": 0,
+          "p95Ms": 68,
+          "samples": [
+            {"wall":1797688813376,"workingSetKiB":568576,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true},{"time":325.349063,"frames":1514,"drops":0,"paused":true},{"time":325.849063,"frames":1201,"drops":0,"paused":true},{"time":326.349063,"frames":1210,"drops":0,"paused":true},{"time":326.849063,"frames":1590,"drops":0,"paused":true}],"shared":[]},
+            {"wall":1797688814401,"workingSetKiB":550576,"videos":[{"time":325.791924,"frames":1745,"drops":0,"paused":false},{"time":326.309409,"frames":1535,"drops":0,"paused":false},{"time":326.809403,"frames":1230,"drops":1,"paused":false},{"time":327.309402,"frames":1235,"drops":0,"paused":false},{"time":327.809399,"frames":1607,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688815404,"workingSetKiB":520608,"videos":[{"time":326.796541,"frames":1774,"drops":0,"paused":false},{"time":327.31725,"frames":1560,"drops":0,"paused":false},{"time":327.817248,"frames":1247,"drops":1,"paused":false},{"time":328.317242,"frames":1256,"drops":0,"paused":false},{"time":328.817246,"frames":1636,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688816408,"workingSetKiB":525552,"videos":[{"time":327.799671,"frames":1791,"drops":0,"paused":false},{"time":328.320676,"frames":1581,"drops":0,"paused":false},{"time":328.820667,"frames":1276,"drops":1,"paused":false},{"time":329.320662,"frames":1281,"drops":0,"paused":false},{"time":329.820656,"frames":1653,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688817413,"workingSetKiB":523312,"videos":[{"time":328.804403,"frames":1820,"drops":0,"paused":false},{"time":329.323411,"frames":1606,"drops":0,"paused":false},{"time":329.823399,"frames":1293,"drops":1,"paused":false},{"time":330.323392,"frames":1302,"drops":0,"paused":false},{"time":330.823386,"frames":1682,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688818423,"workingSetKiB":523568,"videos":[{"time":329.814157,"frames":1838,"drops":0,"paused":false},{"time":330.334908,"frames":1628,"drops":0,"paused":false},{"time":330.834898,"frames":1323,"drops":1,"paused":false},{"time":331.334887,"frames":1327,"drops":0,"paused":false},{"time":331.834875,"frames":1700,"drops":0,"paused":false}],"shared":[]},
+            {"wall":1797688819427,"workingSetKiB":512848,"videos":[{"time":330.819216,"frames":1867,"drops":0,"paused":false},{"time":331.340078,"frames":1652,"drops":0,"paused":false},{"time":331.84007,"frames":1340,"drops":1,"paused":false},{"time":332.340066,"frames":1349,"drops":0,"paused":false},{"time":332.840047,"frames":1729,"drops":0,"paused":false}],"shared":[]}
+          ],
+          "playback": {
+            "seconds": 5.970152999999982,
+            "wallSeconds": 6.051,
+            "peakWorkingSetMiB": 555,
+            "sharedDraws": [],
+            "tracks": [
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 138,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 1
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              },
+              {
+                "frames": 139,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    },
+    {
+      "date": "2026-12-19T14:00:22.216Z",
+      "macOS": "14.5",
+      "cpu": "Apple M3 Pro",
+      "cores": 11,
+      "ramGiB": 18,
+      "quick": true,
+      "visible": true,
+      "tests": [
+        {
+          "clip": "uhd",
+          "cache": "cold",
+          "seeks": [
+            {"target":12.795857988165679,"ms":13},
+            {"target":1.4053254437869822,"ms":15},
+            {"target":8.801775147928995,"ms":16},
+            {"target":16.198224852071007,"ms":16},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":18},
+            {"target":0.7988165680473374,"ms":15},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":16},
+            {"target":7.603550295857988,"ms":16},
+            {"target":15,"ms":17},
+            {"target":3.594674556213018,"ms":15},
+            {"target":11.005917159763314,"ms":14},
+            {"target":18.402366863905325,"ms":14},
+            {"target":6.997041420118343,"ms":16},
+            {"target":14.393491124260356,"ms":17},
+            {"target":3.0029585798816565,"ms":15},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":16},
+            {"target":6.405325443786982,"ms":14},
+            {"target":13.801775147928995,"ms":11},
+            {"target":2.396449704142012,"ms":16},
+            {"target":9.792899408284024,"ms":16},
+            {"target":17.20414201183432,"ms":17},
+            {"target":5.798816568047337,"ms":15},
+            {"target":13.19526627218935,"ms":18},
+            {"target":1.804733727810651,"ms":16}
+          ],
+          "firstFrameMs": 1856,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 18
+        },
+        {
+          "clip": "uhd",
+          "cache": "warm",
+          "seeks": [
+            {"target":12.795857988165679,"ms":11},
+            {"target":1.4053254437869822,"ms":17},
+            {"target":8.801775147928995,"ms":17},
+            {"target":16.198224852071007,"ms":17},
+            {"target":4.792899408284024,"ms":17},
+            {"target":12.204142011834321,"ms":16},
+            {"target":0.7988165680473374,"ms":17},
+            {"target":8.195266272189349,"ms":17},
+            {"target":15.606508875739644,"ms":17},
+            {"target":4.201183431952662,"ms":17},
+            {"target":11.597633136094673,"ms":17},
+            {"target":18.994082840236686,"ms":16},
+            {"target":7.603550295857988,"ms":17},
+            {"target":15,"ms":14},
+            {"target":3.594674556213018,"ms":14},
+            {"target":11.005917159763314,"ms":12},
+            {"target":18.402366863905325,"ms":12},
+            {"target":6.997041420118343,"ms":16},
+            {"target":14.393491124260356,"ms":16},
+            {"target":3.0029585798816565,"ms":16},
+            {"target":10.399408284023668,"ms":17},
+            {"target":17.79585798816568,"ms":16},
+            {"target":6.405325443786982,"ms":17},
+            {"target":13.801775147928995,"ms":17},
+            {"target":2.396449704142012,"ms":14},
+            {"target":9.792899408284024,"ms":14},
+            {"target":17.20414201183432,"ms":11},
+            {"target":5.798816568047337,"ms":15},
+            {"target":13.19526627218935,"ms":16},
+            {"target":1.804733727810651,"ms":16}
+          ],
+          "firstFrameMs": 216,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 0,
+          "p95Ms": 17
+        },
+        {
+          "clip": "screen",
+          "cache": "cold",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":135},
+            {"target":252.95623769600593,"ms":25},
+            {"target":1584.3048571486686,"ms":22},
+            {"target":2915.6534766013315,"ms":28},
+            {"target":862.7139054053255,"ms":34},
+            {"target":2196.7252220968935,"ms":26},
+            {"target":143.7856509008876,"ms":36},
+            {"target":1475.1342703535504,"ms":31},
+            {"target":2809.145587045118,"ms":22},
+            {"target":756.2060158491124,"ms":17},
+            {"target":2087.5546353017753,"ms":32},
+            {"target":3418.903254754438,"ms":25},
+            {"target":1368.6263807973373,"ms":25},
+            {"target":2699.97500025,"ms":32},
+            {"target":647.0354290539941,"ms":26},
+            {"target":1981.0467457455622,"ms":23},
+            {"target":3312.395365198225,"ms":25},
+            {"target":1259.455794002219,"ms":35},
+            {"target":2590.804413454882,"ms":25},
+            {"target":540.527539497781,"ms":18},
+            {"target":1871.8761589504438,"ms":32},
+            {"target":3203.2247784031065,"ms":34},
+            {"target":1152.9479044460059,"ms":19},
+            {"target":2484.2965238986685,"ms":12},
+            {"target":431.35695270266274,"ms":26},
+            {"target":1762.7055721553256,"ms":23},
+            {"target":3096.7168888468937,"ms":20},
+            {"target":1043.7773176508877,"ms":25},
+            {"target":2375.1259371035503,"ms":26},
+            {"target":324.84906314644974,"ms":22}
+          ],
+          "firstFrameMs": 415,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 4,
+          "p95Ms": 36
+        },
+        {
+          "clip": "screen",
+          "cache": "warm",
+          "seeks": [
+            {"target":2303.2331116531063,"ms":27},
+            {"target":252.95623769600593,"ms":24},
+            {"target":1584.3048571486686,"ms":26},
+            {"target":2915.6534766013315,"ms":47},
+            {"target":862.7139054053255,"ms":26},
+            {"target":2196.7252220968935,"ms":25},
+            {"target":143.7856509008876,"ms":29},
+            {"target":1475.1342703535504,"ms":27},
+            {"target":2809.145587045118,"ms":21},
+            {"target":756.2060158491124,"ms":17},
+            {"target":2087.5546353017753,"ms":34},
+            {"target":3418.903254754438,"ms":25},
+            {"target":1368.6263807973373,"ms":16},
+            {"target":2699.97500025,"ms":36},
+            {"target":647.0354290539941,"ms":23},
+            {"target":1981.0467457455622,"ms":25},
+            {"target":3312.395365198225,"ms":23},
+            {"target":1259.455794002219,"ms":26},
+            {"target":2590.804413454882,"ms":30},
+            {"target":540.527539497781,"ms":24},
+            {"target":1871.8761589504438,"ms":33},
+            {"target":3203.2247784031065,"ms":27},
+            {"target":1152.9479044460059,"ms":25},
+            {"target":2484.2965238986685,"ms":16},
+            {"target":431.35695270266274,"ms":33},
+            {"target":1762.7055721553256,"ms":26},
+            {"target":3096.7168888468937,"ms":25},
+            {"target":1043.7773176508877,"ms":36},
+            {"target":2375.1259371035503,"ms":32},
+            {"target":324.84906314644974,"ms":21}
+          ],
+          "firstFrameMs": 339,
+          "width": 1280,
+          "decoders": 1,
+          "sharedLayers": 4,
+          "p95Ms": 36,
+          "samples": [
+            {"wall":1797688838066,"workingSetKiB":709920,"videos":[{"time":324.849063,"frames":1728,"drops":0,"paused":true}],"shared":[{"draws":60,"time":324.849063},{"draws":60,"time":324.849063},{"draws":60,"time":324.849063},{"draws":60,"time":324.849063}]},
+            {"wall":1797688839088,"workingSetKiB":742432,"videos":[{"time":325.785426,"frames":1744,"drops":0,"paused":false}],"shared":[{"draws":76,"time":325.730487},{"draws":76,"time":325.730487},{"draws":76,"time":325.730487},{"draws":76,"time":325.730487}]},
+            {"wall":1797688840092,"workingSetKiB":773696,"videos":[{"time":326.789486,"frames":1773,"drops":0,"paused":false}],"shared":[{"draws":104,"time":326.757434},{"draws":104,"time":326.757434},{"draws":104,"time":326.757434},{"draws":104,"time":326.757434}]},
+            {"wall":1797688841098,"workingSetKiB":800608,"videos":[{"time":327.795414,"frames":1791,"drops":0,"paused":false}],"shared":[{"draws":123,"time":327.793485},{"draws":123,"time":327.793485},{"draws":123,"time":327.793485},{"draws":123,"time":327.793485}]},
+            {"wall":1797688842106,"workingSetKiB":806272,"videos":[{"time":328.803041,"frames":1819,"drops":0,"paused":false}],"shared":[{"draws":151,"time":328.793502},{"draws":151,"time":328.793502},{"draws":151,"time":328.793502},{"draws":151,"time":328.793502}]},
+            {"wall":1797688843112,"workingSetKiB":833248,"videos":[{"time":329.808407,"frames":1837,"drops":0,"paused":false}],"shared":[{"draws":169,"time":329.79397},{"draws":169,"time":329.79397},{"draws":169,"time":329.79397},{"draws":169,"time":329.79397}]},
+            {"wall":1797688844117,"workingSetKiB":774672,"videos":[{"time":330.814397,"frames":1865,"drops":0,"paused":false}],"shared":[{"draws":197,"time":330.793799},{"draws":197,"time":330.793799},{"draws":197,"time":330.793799},{"draws":197,"time":330.793799}]}
+          ],
+          "playback": {
+            "seconds": 5.965333999999984,
+            "wallSeconds": 6.051,
+            "peakWorkingSetMiB": 814,
+            "sharedDraws": [137, 137, 137, 137],
+            "tracks": [
+              {
+                "frames": 137,
+                "drops": 0
+              }
+            ]
+          }
+        }
+      ],
+      "intervalsMs": [33, 67],
+      "screen": {
+        "width": 1280,
+        "height": 720,
+        "avg_frame_rate": "2484000/107999",
+        "duration": "3599.966667",
+        "nb_frames": "82800",
+        "keyframes": [0, 4, 8, 12, 16],
+        "bytes": 51985446
+      },
+      "uhd": {
+        "width": 3840,
+        "height": 2160,
+        "avg_frame_rate": "30/1",
+        "duration": "20.000000",
+        "nb_frames": "600",
+        "keyframes": [0, 8, 16],
+        "bytes": 83984776
+      },
+      "version": "0.12.0",
+      "sync": [
+        {
+          "start": 0,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 1800,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        },
+        {
+          "start": 3598,
+          "input": {
+            "videoMs": 500,
+            "audioMs": 500.0416666666667,
+            "offsetMs": -0.041666666666685614
+          },
+          "output": {
+            "videoMs": 500,
+            "audioMs": 500.0625,
+            "offsetMs": -0.0625
+          }
+        }
+      ]
+    }
+  ]
+}

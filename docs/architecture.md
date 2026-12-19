@@ -57,6 +57,14 @@ flowchart TD
 | 修改与定位 | [editorHistory](../src/core/editorHistory.ts) 维护最多 80 条内存历史。[useEditorPlayback](../src/ui/useEditorPlayback.ts) 单独处理原片对比、选区和播放头。撤销重排时优先匹配原素材和素材内时间。同一素材多次覆盖该帧时，选择最靠近原拼接位置的一次。 |
 | 助手暂停与恢复 | [useAssistantSession](../src/ui/useAssistantSession.ts) 管会话，[useAssistantActivity](../src/ui/useAssistantActivity.ts) 管执行与取消，[useAssistantCommands](../src/ui/useAssistantCommands.ts) 管指令流程。会话随工程保存，撤销剪辑不会倒退对话。 |
 
+### 时间线拖动与叠加预览
+
+[Tracks](../src/ui/Tracks.tsx) 在一次屏幕刷新内只调度一次拖动更新，始终保留最新的指针位置和 Alt 状态。松手时立即应用最终位置并取消待执行的回调，吸附到相同时间时跳过重复定位。
+
+Apple Silicon Mac 上，[layerSources](../src/core/layerPlayback.ts) 按素材和素材内时间确定能否共用画面。只有完整落在同一段正常速度、无交叠转场且未单独裁切视频时钟的叠加片段可以跟随主轨。其余叠加片段只有素材、起止时间和入点全部相同才共用一路。每条订阅直接指向拥有视频元素的轨道。
+
+[PreviewFrames](../src/ui/previewFrames.ts) 按需监听新帧和暂停定位完成事件。[LayerCanvas](../src/ui/LayerCanvas.tsx) 将原始画面绘制到各自的二维画布，位置、旋转、关键帧和手势仍由每层独立处理。绘制失败或画布上下文丢失时，该层恢复独立静音播放。最后一个订阅者离开时移除回调。静态图片、音频和 FFmpeg 导出沿用原路径。
+
 ## A03 · 任务、素材和退出
 
 - [DesktopJobs](../src/desktop/jobs.ts) 按通道跟踪当前任务。新任务替换同类旧任务，过期回调无法发布进度或清除新任务。[ExportQueue](../src/desktop/exportQueue.ts) 单独持有后台导出快照。
@@ -95,6 +103,7 @@ flowchart TD
 | 自动化测试和真实媒体验证 | `npm test`、`npm run test:render` |
 | 草稿、接管和重开 | `npm run test:recovery`、`npm run test:resume`、`npm run test:conversation` |
 | 导出中关闭窗口与退出应用 | `npm run test:shutdown`，检查旧成片和临时目录 |
+| 多轨画面与播放时钟 | `node --import tsx --test tests/layerPlayback.test.ts`、`npm run test:layer-playback`（Apple Silicon Mac） |
 | 预览、排队与成片 | `npm run test:proof`、`npm run test:queue`、`npm run test:encoding` |
 
 [架构测试](../tests/architecture.test.ts) 检查 esbuild 从编辑器、主进程、预加载和媒体入口解析到的运行时依赖。它检查分层和静态导入环，不检查纯类型依赖、未被入口引用的文件或运行时 IPC 数据。桌面回归与真实产物校验仍需单独执行。

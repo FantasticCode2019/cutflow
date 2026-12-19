@@ -16,9 +16,16 @@ const ffmpeg = (...args) =>
 const info = (...args) =>
   JSON.parse(execFileSync(join(bin, 'ffprobe'), ['-v', 'error', '-of', 'json', ...args]))
 const quick = process.argv.includes('--quick')
+const staggered = process.argv.includes('--offsets')
+const visible = process.argv.includes('--visible')
 const root = await mkdtemp(join(tmpdir(), 'cutflow-perf-'))
 const report = resolve(
-  process.env.CUTFLOW_REPORT || (quick ? 'release/mac-quick.json' : 'release/mac-performance.json'),
+  process.env.CUTFLOW_REPORT ||
+    'release/mac-' +
+      (quick ? 'quick' : 'performance') +
+      (staggered ? '-offsets' : '') +
+      (visible ? '-visible' : '') +
+      '.json',
 )
 const data = {
   date: new Date().toISOString(),
@@ -27,6 +34,7 @@ const data = {
   cores: cpus().length,
   ramGiB: totalmem() / 2 ** 30,
   quick,
+  visible,
   tests: [],
 }
 const save = () => writeFile(report, JSON.stringify(data, null, 2) + '\n')
@@ -177,16 +185,17 @@ function project(path, layers, duration) {
 
 async function play(app, page, seconds, result) {
   const sample = async () => {
-    const videos = await page.evaluate(() =>
-      window.streams().map((v) => {
+    const { videos, shared } = await page.evaluate(() => ({
+      shared: window.sharedFrames(),
+      videos: window.streams().map((v) => {
         const { totalVideoFrames, droppedVideoFrames } = v.getVideoPlaybackQuality()
         return { time: v.currentTime, frames: totalVideoFrames, drops: droppedVideoFrames, paused: v.paused }
       }),
-    )
+    }))
     const workingSetKiB = await app.evaluate(({ app }) =>
       app.getAppMetrics().reduce((sum, m) => sum + m.memory.workingSetSize, 0),
     )
-    return { wall: Date.now(), workingSetKiB, videos }
+    return { wall: Date.now(), workingSetKiB, videos, shared }
   }
   const start = await sample()
   result.samples = [start]
@@ -198,6 +207,11 @@ async function play(app, page, seconds, result) {
     const dt = next.videos[0].time - start.videos[0].time
     result.samples.push(next)
     assert.equal(next.videos.length, start.videos.length)
+    assert.equal(next.shared.length, start.shared.length)
+    for (const [i, layer] of next.shared.entries()) {
+      assert(layer.draws > result.samples.at(-2).shared[i].draws, 'Shared layer stopped drawing')
+      assert(Math.abs(layer.time - next.videos[0].time) < 0.25, 'Shared layer is stale')
+    }
     assert(
       next.videos.every((v) => !v.paused),
       'Playback interrupted',
@@ -220,6 +234,7 @@ async function play(app, page, seconds, result) {
     seconds: end.videos[0].time - start.videos[0].time,
     wallSeconds: (end.wall - start.wall) / 1000,
     peakWorkingSetMiB: Math.round(Math.max(...result.samples.map((s) => s.workingSetKiB)) / 1024),
+    sharedDraws: end.shared.map((layer, i) => layer.draws - start.shared[i].draws),
     tracks: end.videos.map((v, i) => {
       const frames = v.frames - start.videos[i].frames
       assert(frames > 0)
@@ -236,7 +251,17 @@ async function measure(file, cache) {
   const run = { clip: isScreen ? 'screen' : 'uhd', cache, seeks: [] }
   const profile = join(root, run.clip)
   const path = join(root, '时间线.cutflow')
-  await writeFile(path, JSON.stringify(project(file, layers, Number(source.duration))))
+  const doc = project(file, layers, Number(source.duration))
+  // This control uses the same file for all tracks, but no two layers
+  // request the same frame. A decoder must stay active for each clock.
+  if (isScreen && staggered) {
+    run.offsets = [0, 0.5, 1, 1.5, 2]
+    for (const [index, op] of doc.operations.entries()) {
+      op.mediaOffset = run.offsets[index + 1]
+      op.end -= op.mediaOffset
+    }
+  }
+  await writeFile(path, JSON.stringify(doc))
   const app = await electron.launch({
     executablePath,
     args: ['--mute-audio', '--user-data-dir=' + profile, '--disable-backgrounding-occluded-windows'],
@@ -246,33 +271,69 @@ async function measure(file, cache) {
     const page = await app.firstWindow()
     page.on('pageerror', (e) => errors.push(e.message))
     page.setDefaultTimeout(45000)
-    data.version = await app.evaluate(({ app, BrowserWindow, dialog }, path) => {
-      dialog.showOpenDialog = async () => ({ filePaths: [path], canceled: false })
-      dialog.showMessageBoxSync = () => 1
-      const win = BrowserWindow.getAllWindows()[0]
-      win.webContents.setBackgroundThrottling(false)
-      win.hide()
-      return app.getVersion()
-    }, path)
-    await page.evaluate(() => {
+    data.version = await app.evaluate(
+      ({ app, BrowserWindow, dialog }, { path, visible }) => {
+        dialog.showOpenDialog = async () => ({ filePaths: [path], canceled: false })
+        dialog.showMessageBoxSync = () => 1
+        const win = BrowserWindow.getAllWindows()[0]
+        win.webContents.setBackgroundThrottling(false)
+        if (!visible) win.hide()
+        return app.getVersion()
+      },
+      { path, visible },
+    )
+    await page.evaluate((offsets) => {
+      // Observe completed canvas writes in the test process only. A mirror
+      // has no decoder of its own and must not be counted as zero drops.
+      const paints = new WeakMap()
+      const draw = CanvasRenderingContext2D.prototype.drawImage
+      CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+        const result = draw.apply(this, args)
+        const source = args[0]
+        if (
+          source instanceof HTMLVideoElement &&
+          this.canvas.parentElement?.classList.contains('preview-layer')
+        ) {
+          paints.set(this.canvas, {
+            draws: (paints.get(this.canvas)?.draws ?? 0) + 1,
+            time: source.currentTime,
+          })
+        }
+        return result
+      }
+      window.sharedFrames = () =>
+        Array.from(document.querySelectorAll('.preview-layer:not([hidden]) canvas'), (c) => paints.get(c))
       window.streams = () => [
         ...[...document.querySelectorAll('.screen > video')].filter((v) => v.style.visibility === 'visible'),
-        ...document.querySelectorAll('.preview-layer video'),
+        ...document.querySelectorAll('.preview-layer:not([hidden]) video[src]:not([hidden])'),
       ]
-    })
+      window.settled = ({ n, target }) => {
+        const inputs = window.streams(),
+          layers = window.sharedFrames()
+        return (
+          inputs.length + layers.length === n &&
+          inputs.every(
+            (v, i) =>
+              v.videoWidth &&
+              v.readyState >= 2 &&
+              !v.seeking &&
+              Math.abs(v.currentTime - target - (offsets?.[i] ?? 0)) < 0.15,
+          ) &&
+          layers.every((p) => p && Math.abs(p.time - target) < 0.15)
+        )
+      }
+    }, run.offsets)
     const open = page.getByTitle('打开工程 ⌘/Ctrl O', { exact: true })
     await open.waitFor()
     const start = performance.now()
     await open.click()
-    await page.waitForFunction(
-      (n) =>
-        window.streams().length === n &&
-        window.streams().every((v) => v.videoWidth && v.readyState >= 2 && !v.seeking),
-      layers + 1,
-    )
+    await page.waitForFunction((args) => window.settled(args), { n: layers + 1, target: 0 })
     run.firstFrameMs = Math.round(performance.now() - start)
     run.width = await page.evaluate(() => window.streams()[0].videoWidth)
     assert.equal(run.width, 1280)
+    run.decoders = await page.evaluate(() => window.streams().length)
+    run.sharedLayers = await page.evaluate(() => window.sharedFrames().length)
+    if (run.offsets) assert.equal(run.decoders, layers + 1)
     const ruler = await page.locator('.ruler').boundingBox()
     await page.keyboard.down('Alt')
     try {
@@ -283,11 +344,7 @@ async function measure(file, cache) {
         const t = performance.now()
         await page.mouse.click(x, ruler.y + 8)
         await page.waitForFunction(
-          ({ target, n }) =>
-            window.streams().length === n &&
-            window
-              .streams()
-              .every((v) => v.readyState >= 2 && !v.seeking && Math.abs(v.currentTime - target) < 0.15),
+          (args) => window.settled(args),
           { target, n: layers + 1 },
           { timeout: 7000 },
         )
@@ -298,7 +355,18 @@ async function measure(file, cache) {
     }
     run.p95Ms = run.seeks.map((x) => x.ms).sort((a, b) => a - b)[Math.ceil(run.seeks.length * 0.95) - 1]
     data.tests.push(run)
-    console.log(run.clip, cache, 'first frame', run.firstFrameMs, 'P95', run.p95Ms)
+    console.log(
+      run.clip,
+      cache,
+      'first frame',
+      run.firstFrameMs,
+      'P95',
+      run.p95Ms,
+      'decoders',
+      run.decoders,
+      'shared',
+      run.sharedLayers,
+    )
     await save()
     if (isScreen && cache === 'warm') await play(app, page, quick ? 5 : 600, run)
     assert.deepEqual(errors, [])
