@@ -1275,3 +1275,11 @@ dialog .emphasis-field input[type='checkbox'] {
 .backup-status.failed {
   color: #f8b784;
 }
+
+.asset .remove-asset {
+  left: 3px;
+  right: auto;
+}
+.asset .remove-asset:hover {
+  color: var(--danger);
+}

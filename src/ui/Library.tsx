@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   AudioLines,
   Captions,
@@ -13,6 +13,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { usedAssets } from '../core/document'
 import type { Asset, Project } from '../core/types'
 import { Icon, stamp } from './common'
 
@@ -21,6 +22,7 @@ interface Props {
   pick: () => void
   add: (a: Asset) => void
   locate: (a: Asset) => void
+  remove: (a: Asset) => void
   demo: () => void
   speech: () => void
   page: 'assets' | 'script' | 'versions'
@@ -34,6 +36,7 @@ export function Library({
   pick,
   add,
   locate,
+  remove,
   demo,
   speech,
   page,
@@ -45,6 +48,7 @@ export function Library({
   const [query, search] = useState(''),
     [list, setList] = useState(false)
   const [filter, setFilter] = useState('全部')
+  const used = useMemo(() => usedAssets(p), [p])
   const visible = p.assets.filter(
     (a) =>
       (filter === '全部' || (filter === '视频') === (a.kind === 'video')) &&
@@ -131,6 +135,11 @@ export function Library({
                 >
                   <Plus />
                 </Icon>
+                {!used.has(a.id) && (
+                  <Icon title="从素材库移除，保留原文件" className="remove-asset" onClick={() => remove(a)}>
+                    <X />
+                  </Icon>
+                )}
               </div>
             ))}
           </div>

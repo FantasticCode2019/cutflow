@@ -961,6 +961,10 @@ function App() {
           demo={() => importMedia('demo')}
           add={add}
           locate={locate}
+          remove={(a) => {
+            commit({ assets: p.assets.filter((asset) => asset.id !== a.id) }, '移除素材 · ' + a.name)
+            notify('已从素材库移除，原文件已保留。可撤销')
+          }}
           tab={tab}
           page={page}
           speech={() => importMedia('speech')}

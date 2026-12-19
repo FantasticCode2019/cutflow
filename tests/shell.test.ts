@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { blank, checkProject, serialize } from '../src/core/document'
+import { blank, checkProject, serialize, usedAssets } from '../src/core/document'
 import { frameSize } from '../src/core/bridge'
 import { mediaResponse } from '../src/desktop/streams'
 
@@ -68,4 +68,21 @@ test('the project asset cap is enforced on both validation and save', () => {
   p.assets.push({ ...p.assets[0], id: 'overflow' })
   assert.throws(() => checkProject(p), /1000/)
   assert.throws(() => serialize(p), /1000/)
+})
+
+test('library removal excludes all referenced media including disabled layers and other variants', () => {
+  const p = blank()
+  p.sequence = ['main']
+  p.operations = [{ id: 'a', kind: 'music', assetId: 'song', status: 'disabled', start: 0, end: 2 }]
+  p.versions = [
+    {
+      id: 'v',
+      name: 'v',
+      ratio: '16:9',
+      sequence: ['alt'],
+      operations: [{ id: 'b', kind: 'overlay', assetId: 'overlay', status: 'pending', start: 1, end: 3 }],
+    },
+  ]
+  assert.deepEqual([...usedAssets(p)], ['main', 'song', 'alt', 'overlay'])
+  assert.deepEqual([...usedAssets(p, false)], ['main'])
 })

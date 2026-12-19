@@ -98,3 +98,13 @@ export function checkProject(p: Project) {
   }
   return timeline
 }
+
+export function usedAssets(p: Project, includeVersions = true) {
+  const ids = new Set<string>()
+  for (const v of [p, ...(includeVersions ? (p.versions ?? []) : [])]) {
+    for (const id of v.sequence) ids.add(id)
+    for (const op of v.operations)
+      if (op.assetId && (includeVersions || op.status === 'applied')) ids.add(op.assetId)
+  }
+  return ids
+}
