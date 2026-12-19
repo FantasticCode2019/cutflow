@@ -4,10 +4,11 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseSrt, validateTranscript } from '../core/transcript'
-import type { Asset, Cue, Project } from '../core/types'
+import type { Asset, Cue, Project, SourceRange } from '../core/types'
 import { audioSpans, projectAudio } from './audioSpans'
 import { env, post, simplified } from './intelligence'
 import { binary } from './media'
+import { AnalysisCache, clearAnalysisCache, executableSignature, fileSignature } from './transcriptCache'
 
 type Language = 'auto' | 'zh' | 'en'
 type Segment = Pick<Cue, 'start' | 'end' | 'text'>
@@ -49,16 +50,41 @@ export class TranscriptChunks {
     }
   }
 }
-const completed = new TranscriptChunks()
+let completed = new TranscriptChunks()
 
-// IDs survive a project reload. Also detect replacement or edits at the
-// same path without hashing a multi-gigabyte movie before each retry.
-async function signature(file: string) {
-  const path = resolve(file)
-  const info = await stat(path, { bigint: true }).catch(() => undefined)
-  return info?.isFile()
-    ? [path, ...[info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String)]
-    : null
+export function clearTranscriptCache(dir: string): Promise<void> {
+  // In-flight work may retain the old instance but cannot fill the new one.
+  completed = new TranscriptChunks()
+  return clearAnalysisCache(dir)
+}
+
+// Limit persisted text to referenced source ranges. Merge repeats before
+// splitting on the original file's five-minute grid, so a trim at either
+// end leaves complete interior windows reusable.
+function spansForAnalysis({ assets, runs }: ReturnType<typeof audioSpans>, restricted: boolean) {
+  const targets = new Map<Asset, SourceRange[]>()
+  for (const asset of assets) targets.set(asset, restricted ? [] : [{ in: 0, out: asset.duration }])
+  if (restricted) {
+    for (const run of [...runs].sort((a, b) => a.in - b.in)) {
+      const ranges = targets.get(run.asset)
+      if (!ranges) continue
+      const prev = ranges.at(-1)
+      if (prev && run.in <= prev.out + 1e-8) prev.out = Math.max(prev.out, run.out)
+      else ranges.push({ in: run.in, out: run.out })
+    }
+  }
+  return targets
+}
+
+function* windows(ranges: SourceRange[]) {
+  for (const range of ranges) {
+    let start = range.in
+    while (start < range.out) {
+      const end = Math.min(range.out, (Math.floor(start / chunkSeconds) + 1) * chunkSeconds)
+      yield { start, end }
+      start = end
+    }
+  }
 }
 
 // Wait for stdio to close even on cancellation so Windows can release temporary files.
@@ -207,35 +233,66 @@ export async function transcribeTimeline(
   language: Language,
   signal: AbortSignal,
   onProgress: (value: string) => void,
+  cacheDir?: string,
 ): Promise<Cue[]> {
   signal.throwIfAborted()
   if (!['auto', 'zh', 'en'].includes(language)) throw new Error('请选择有效的转录语言')
   if (!project.sequence.length) throw new Error('请先添加视频到时间线')
-  const { assets: unique, runs } = audioSpans(project)
-  if (!unique.size) throw new Error('时间线中的视频没有音轨')
+  const spans = audioSpans(project)
+  if (!spans.assets.size) throw new Error('时间线中的视频没有音轨')
   const model = env('WHISPER_MODEL')
   if (!model && !env('ASR_URL')) throw new Error('请先配置本地 Whisper 模型或语音识别服务')
   const cli = env('WHISPER_BIN') || 'whisper-cli'
-  const localIdentity = model ? [language, model, await signature(model), cli, await signature(cli)] : null
-
-  const total = [...unique].reduce((n, asset) => n + Math.ceil(asset.duration / chunkSeconds), 0)
+  const disk = model && cacheDir ? new AnalysisCache(cacheDir, 'whisper') : undefined
+  const memory = completed
+  const recognizer = async () => {
+    if (!model) return null
+    const weights = await fileSignature(model)
+    const command = disk ? await executableSignature(cli) : await fileSignature(cli)
+    if (disk && (!weights || !command)) return null
+    return [language, model, weights, cli, command]
+  }
+  const localIdentity = await recognizer()
+  const targets = spansForAnalysis(spans, !!disk)
+  let total = 0
+  for (const ranges of targets.values())
+    for (const range of ranges)
+      total += Math.ceil(range.out / chunkSeconds) - Math.floor(range.in / chunkSeconds)
   const dir = await mkdtemp(join(tmpdir(), 'cutflow-transcript-'))
   const wav = join(dir, 'audio.wav')
   const byAsset = new Map<Asset, Segment[]>()
   let step = 0
   try {
-    for (const asset of unique) {
+    for (const [asset, ranges] of targets) {
       signal.throwIfAborted()
-      const source = localIdentity && (await signature(asset.path))
-      const parts: Segment[] = []
-      for (let offset = 0; offset < asset.duration; offset += chunkSeconds) {
+      const source = localIdentity && (await fileSignature(asset.path))
+      const identity = source && JSON.stringify([localIdentity, source, disk ? asset.fingerprint : asset.id])
+      const verify = async () => {
         signal.throwIfAborted()
-        const duration = Math.min(chunkSeconds, asset.duration - offset)
+        if (disk && identity) {
+          const current = [await recognizer(), await fileSignature(asset.path), asset.fingerprint]
+          signal.throwIfAborted()
+          if (identity !== JSON.stringify(current)) throw Error('素材或本地转录配置已变化，请重新识别')
+        }
+      }
+      const parts: Segment[] = []
+      for (const { start: offset, end: until } of windows(ranges)) {
+        signal.throwIfAborted()
+        const duration = until - offset
         const progress = ++step + ' / ' + total
-        const key = source ? JSON.stringify([localIdentity, asset.id, source, offset, duration]) : null
-        const hit = key ? completed.get(key) : undefined
+        const key = identity && JSON.stringify([identity, offset, until])
+        const hit = key ? (disk ? await disk.get(identity, offset, until) : memory.get(key)) : undefined
+        signal.throwIfAborted()
+        const save = async (segments: Segment[]) => {
+          if (!key) return
+          if (disk) {
+            await verify()
+            await disk.set(identity, offset, until, segments)
+          } else memory.set(key, segments)
+        }
         if (hit) {
-          onProgress('复用本地转录 · ' + progress)
+          await verify()
+          onProgress((disk ? '复用本机转录缓存 · ' : '复用本地转录 · ') + progress)
           signal.throwIfAborted()
           for (const segment of hit) parts.push(segment)
           continue
@@ -243,7 +300,7 @@ export async function transcribeTimeline(
         onProgress('正在提取音轨 · ' + progress)
         if (!(await extract(asset, offset, duration, wav, signal))) {
           signal.throwIfAborted()
-          if (key) completed.set(key, [])
+          await save([])
           continue
         }
         onProgress((model ? '本地转录' : '服务转录') + ' · ' + progress)
@@ -261,7 +318,7 @@ export async function transcribeTimeline(
           if (!text || end - start <= 1e-8 || /^\[(?:blank_audio|silence|no speech)\]$/i.test(text)) continue
           parts.push({ start: offset + start, end: offset + end, text })
         }
-        if (key) completed.set(key, parts.slice(before))
+        await save(parts.slice(before))
       }
       byAsset.set(
         asset,
@@ -274,8 +331,8 @@ export async function transcribeTimeline(
 
   // Each occurrence gets independent source anchors and fresh cue IDs.
   signal.throwIfAborted()
-  const cues = Array.from(projectAudio(runs, byAsset), (segment) => ({ ...segment, id: randomUUID() }))
+  const cues = Array.from(projectAudio(spans.runs, byAsset), (segment) => ({ ...segment, id: randomUUID() }))
   if (!cues.length) throw new Error('没有识别到语音，请检查视频音轨或切换语言')
-  validateTranscript(cues, runs.at(-1)!.end)
+  validateTranscript(cues, spans.runs.at(-1)!.end)
   return cues
 }
