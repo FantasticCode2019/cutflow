@@ -5,9 +5,9 @@ import { constants, setPriority } from 'node:os'
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Asset, Cue, Project, Timeline } from '../core/types'
+import { recordingsByClip } from '../core/detach'
 import { validateLayer } from '../core/layers'
 import { layerPlacement, layerTransform } from './layers'
-
 import { joinClips } from './transitions'
 import { composeEffects } from './effects'
 import { graphicTrack } from './graphics'
@@ -744,6 +744,25 @@ export async function render(
     check(end, start, timeline.duration + 1e-6)
   }
 
+  // Detached source audio belongs to the shot. Use a single non-looping
+  // decoder per recording, even after a reorder or many short silence cuts.
+  const recordings = recordingsByClip(timeline)
+  const recordingInputs = new Map<string, number>()
+  for (const track of timeline.music) {
+    if (!track.detached) continue
+    const asset = assets.get(track.assetId)
+    if (!asset?.hasAudio) throw new Error('分离音频缺少音轨')
+    span(track.start, track.end)
+    check(track.speed ?? 1, 0.25, 4)
+    check(track.volume, 0, 1)
+    check(track.mediaOffset ?? 0, 0, asset.duration)
+    const path = resolve(asset.path)
+    if (!recordingInputs.has(path)) recordingInputs.set(path, addInput(path))
+  }
+  const sourceAudio = (slot: number, from: number, to: number, speed: number, volume: number) =>
+    `[${slot}:a:0]atrim=start=${seconds(from)}:end=${seconds(to)},asetpts=PTS-${seconds(from)}/TB,` +
+    `aresample=${HZ}:first_pts=0,${stereo}${tempo(speed)},volume=${volume},apad`
+
   for (const [i, clip] of timeline.clips.entries()) {
     const asset = assets.get(clip.assetId)
     if (asset?.kind !== 'video') throw new Error('未找到视频素材')
@@ -763,7 +782,6 @@ export async function render(
       if (seek) inputs.push('-ss', String(seek), '-noaccurate_seek', '-itsoffset', String(seek))
       addInput(asset.path)
     }
-    const cut = `start=${seconds(clip.in)}:end=${seconds(clip.out)}`
     // Round absolute boundaries on each stream's grid, not individual clip lengths.
     const frames = Math.round(clip.end * FPS) - Math.round(clip.start * FPS)
     const samples = Math.round(clip.end * HZ) - Math.round(clip.start * HZ)
@@ -788,11 +806,30 @@ export async function render(
       video.push(`[v${i}]`)
     }
     if (samples > 0) {
-      const track =
-        asset.hasAudio && clip.volume > 0
-          ? `[${index}:a:0]atrim=${cut},asetpts=PTS-${seconds(clip.in)}/TB,aresample=${HZ}:first_pts=0,${stereo}${tempo(clip.speed)},volume=${clip.volume},apad`
-          : `anullsrc=r=${HZ}:cl=stereo,${stereo}`
-      graph.push(`${track},atrim=end_sample=${samples},asetpts=N/SR/TB[a${i}]`)
+      const tracks: string[] = []
+      if (asset.hasAudio && clip.volume > 0)
+        tracks.push(sourceAudio(index, clip.in, clip.out, clip.speed, clip.volume))
+      for (const take of recordings.get(i) ?? []) {
+        const count = Math.round(take.end * HZ) - Math.round(take.start * HZ)
+        if (count <= 0 || take.volume === 0) continue
+        const delay = Math.round(take.start * HZ) - Math.round(clip.start * HZ)
+        const slot = recordingInputs.get(resolve(assets.get(take.assetId)!.path))!
+        const offset = take.mediaOffset ?? 0
+        const speed = take.speed ?? 1
+        // Trim before atempo. Padding a short source must never fetch samples
+        // from the following deletion or loop the beginning of the recording.
+        const source = sourceAudio(slot, offset, offset + (take.end - take.start) * speed, speed, take.volume)
+        tracks.push(
+          count === samples ? source : `${source},atrim=end_sample=${count},adelay=${delay}S:all=1,apad`,
+        )
+      }
+      if (!tracks.length) tracks.push(`anullsrc=r=${HZ}:cl=stereo,${stereo}`)
+      const labels = tracks.map((track, j) => {
+        const label = tracks.length === 1 ? `[a${i}]` : `[a${i}_${j}]`
+        graph.push(`${track},atrim=end_sample=${samples},asetpts=N/SR/TB${label}`)
+        return label
+      })
+      if (labels.length > 1) graph.push(`${labels.join('')}amix=inputs=${labels.length}:normalize=0[a${i}]`)
       audio.push(`[a${i}]`)
     }
   }
@@ -815,20 +852,23 @@ export async function render(
     check(mediaOffset, 0, asset.duration)
     if (layer) {
       validateLayer(layer, asset.duration)
-      if (!layer.opacity) continue
+      if (layer.keys ? layer.keys.every((k) => !(k.opacity ?? layer.opacity)) : !layer.opacity) continue
     }
     const slot = addInput(asset.path)
-    const transform = layer ? layerTransform(asset, size, layer) : fit(asset, width, height)
-    const offset = videoTicks(mediaOffset + first / FPS - overlay.start)
+    const sourceStart = mediaOffset + first / FPS - overlay.start
+    const { transform, animation } = layer
+      ? layerTransform(asset, size, layer, sourceStart, slot)
+      : { transform: fit(asset, width, height), animation: '' }
+    const offset = videoTicks(sourceStart)
     const source = asset.still
       ? holdStill(transform, after - first)
-      : `settb=1/${VIDEO_HZ},setpts=PTS-STARTPTS-${offset},` +
+      : `settb=1/${VIDEO_HZ},setpts=PTS-STARTPTS-${offset},tpad=stop_mode=clone:stop=-1,` +
         `fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},${transform}`
     const enable = `enable='between(n,${first},${after - 1})'`
     const placement = layer ? layerPlacement(layer, overlay.start, mediaOffset) + ':' : 'overlay='
     // Match exact output ticks on both inputs, including clips starting between frames.
     graph.push(`${picture}settb=1/${FPS},setpts=N[clock${slot}]`)
-    graph.push(`[${slot}:V:0]${source},settb=1/${FPS},setpts=N+${first}[b${slot}]`)
+    graph.push(`[${slot}:V:0]${source}${animation},settb=1/${FPS},setpts=N+${first}[b${slot}]`)
     graph.push(`[clock${slot}][b${slot}]${placement}${enable}[layer${slot}]`)
     picture = `[layer${slot}]`
   }
@@ -849,54 +889,18 @@ export async function render(
   }
 
   const mix: string[] = []
-  const recordings: string[] = []
-  const recordingInputs = new Map<string, number>()
-  let cursor = 0
   for (const track of [...timeline.music].sort((a, b) => a.start - b.start)) {
+    if (track.detached) continue
     const asset = assets.get(track.assetId)
     if (!asset?.hasAudio) throw new Error('背景音乐缺少音轨')
     span(track.start, track.end)
     check(track.volume, 0, 1)
-    if (track.detached) {
-      // Detached sections never overlap. Assemble a single output track so a
-      // long cut list doesn't generate a full leading delay for every section.
-      const start = Math.round(track.start * HZ)
-      const end = Math.round(track.end * HZ)
-      const count = end - start
-      if (!count) continue
-      if (start < cursor) throw Error('分离音轨不能互相重叠')
-      if (start > cursor) {
-        const gap = `[gap${recordings.length}]`
-        graph.push(`anullsrc=r=${HZ}:cl=stereo,${stereo},atrim=end_sample=${start - cursor}${gap}`)
-        recordings.push(gap)
-      }
-      // Trim independently from one non-looping decoder per file, even if
-      // the same recording appears under several IDs or in reverse order.
-      const path = resolve(asset.path)
-      const slot = recordingInputs.get(path) ?? addInput(path)
-      recordingInputs.set(path, slot)
-      const offset = track.mediaOffset ?? 0
-      check(offset, 0, asset.duration)
-      const part = `[recording${recordings.length}]`
-      graph.push(
-        `[${slot}:a:0]atrim=start=${seconds(offset)}:end=${seconds(offset + (track.end - track.start))},` +
-          `asetpts=PTS-STARTPTS,${stereo},volume=${track.volume},apad=whole_len=${count},` +
-          `atrim=end_sample=${count},asetpts=N/SR/TB${part}`,
-      )
-      recordings.push(part)
-      cursor = end
-      continue
-    }
     const slot = addInput(asset.path, true)
     graph.push(
       `[${slot}:a:0]atrim=start=${seconds(track.mediaOffset ?? 0)}:duration=${seconds(track.end - track.start)},asetpts=PTS-STARTPTS,${stereo},` +
         `volume=${track.volume},adelay=${Math.round(track.start * HZ)}S:all=1[m${slot}]`,
     )
     mix.push(`[m${slot}]`)
-  }
-  if (recordings.length) {
-    graph.push(`${recordings.join('')}concat=n=${recordings.length}:v=0:a=1[detached]`)
-    mix.push('[detached]')
   }
 
   // Keep the staging file on the same volume as the destination. A cancelled

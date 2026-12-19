@@ -134,6 +134,9 @@ export interface Cue {
 export interface Music {
   detached?: boolean
   mediaOffset?: number
+  /** Detached recordings follow their source shot through speed edits and overlapping joins. */
+  sourceStart?: number
+  speed?: number
   id: string
   start: number
   end: number
