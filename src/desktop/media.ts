@@ -457,6 +457,10 @@ export async function detectSilence(
 }
 
 const FPS = 30
+// AVTB stores 2/30 s as 66667 us. With fps round=up that moves the picture
+// into frame 3. Keep an integer number of ticks per frame until resampling.
+const VIDEO_HZ = FPS * 1_000_000
+const videoTicks = (time: number) => Math.round(time * VIDEO_HZ)
 const HZ = 48_000
 const stereo = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
 // Align all time-based layers to the first frame at or after a cue boundary.
@@ -735,7 +739,7 @@ export async function render(
       // several seconds, even if its average frame rate is high.
       const source = asset.still
         ? holdStill(transform, frames)
-        : `trim=end=${seconds(clip.out)},settb=AVTB,setpts=(PTS-${seconds(clip.in)}/TB)/${clip.speed},` +
+        : `settb=1/${VIDEO_HZ},trim=end_pts=${videoTicks(clip.out)},setpts=(PTS-${videoTicks(clip.in)})/${clip.speed},` +
           `tpad=stop_mode=clone:stop=-1,fps=${FPS}:start_time=0:round=up,trim=end_frame=${frames},${transform}`
       graph.push(
         `[${index}:V:0]${source}` +
@@ -773,35 +777,24 @@ export async function render(
     const after = frameAtOrAfter(overlay.end)
     if (after <= first) continue
     const { layer, mediaOffset = 0 } = overlay
+    check(mediaOffset, 0, asset.duration)
     if (layer) {
       validateLayer(layer, asset.duration)
-      check(mediaOffset, 0, asset.duration)
       if (!layer.opacity) continue
     }
     const slot = addInput(asset.path)
     const transform = layer ? layerTransform(asset, size, layer) : fit(asset, width, height)
-    // Exact multiples of the output clock prevent round=up from moving
-    // 2/30 s (rounded to 66667 us by AVTB) into frame 3 on a moving layer.
-    const ticks = FPS * 1_000_000
-    const timing = layer
-      ? `settb=1/${ticks},setpts=PTS-STARTPTS-${Math.round((mediaOffset + first / FPS - overlay.start) * ticks)}`
-      : `settb=AVTB,setpts=PTS-STARTPTS-${seconds(mediaOffset)}/TB`
+    const offset = videoTicks(mediaOffset + first / FPS - overlay.start)
     const source = asset.still
       ? holdStill(transform, after - first)
-      : `${timing},fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},${transform}`
+      : `settb=1/${VIDEO_HZ},setpts=PTS-STARTPTS-${offset},` +
+        `fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},${transform}`
     const enable = `enable='between(n,${first},${after - 1})'`
-    if (layer) {
-      // Match exact output ticks on both inputs, including clips starting between frames.
-      graph.push(`${picture}settb=1/${FPS},setpts=N[clock${slot}]`)
-      graph.push(`[${slot}:V:0]${source},settb=1/${FPS},setpts=N+${first}[b${slot}]`)
-      const placement = layerPlacement(layer, overlay.start, mediaOffset)
-      graph.push(`[clock${slot}][b${slot}]${placement}:${enable}[layer${slot}]`)
-    } else {
-      graph.push(
-        `[${slot}:V:0]${source},settb=AVTB,setpts=PTS-STARTPTS+${seconds(overlay.start)}/TB[b${slot}]`,
-      )
-      graph.push(`${picture}[b${slot}]overlay=${enable}[layer${slot}]`)
-    }
+    const placement = layer ? layerPlacement(layer, overlay.start, mediaOffset) + ':' : 'overlay='
+    // Match exact output ticks on both inputs, including clips starting between frames.
+    graph.push(`${picture}settb=1/${FPS},setpts=N[clock${slot}]`)
+    graph.push(`[${slot}:V:0]${source},settb=1/${FPS},setpts=N+${first}[b${slot}]`)
+    graph.push(`[clock${slot}][b${slot}]${placement}${enable}[layer${slot}]`)
     picture = `[layer${slot}]`
   }
 
