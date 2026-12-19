@@ -13,6 +13,7 @@ import {
   Clapperboard,
   Film,
   Layers,
+  Magnet,
   Music2,
   AudioLines,
   Scissors,
@@ -31,7 +32,9 @@ import {
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
 import { describe, Icon, stamp, Transport } from './common'
 import { toOutput } from '../core/timeline'
+import { nearestSnap, snapPoints } from '../core/snapping'
 import './effects.css'
+import './trackEditing.css'
 
 export type Range = [number, number]
 type Props = {
@@ -175,10 +178,20 @@ export function Tracks({
 }: Props) {
   const scroll = useRef<HTMLDivElement>(null),
     content = useRef<HTMLDivElement>(null),
-    head = useRef<HTMLDivElement>(null)
+    head = useRef<HTMLDivElement>(null),
+    guide = useRef<HTMLDivElement>(null)
+  const [snapping, setSnapping] = useState(true)
+  const targets = useMemo(() => snapPoints(t), [t])
   const [zoom, setZoom] = useState(1),
     [width, setWidth] = useState(1000)
-  const drag = useRef<{ start: number; mode: 'range' | 'seek'; x: number; frame?: number } | null>(null)
+  const drag = useRef<{
+    pointer: number
+    start: number
+    mode: 'range' | 'seek'
+    x: number
+    moved?: boolean
+    frame?: number
+  } | null>(null)
   const length = t.duration || 10
   const pps = ((width - 22) * zoom) / length
   const step =
@@ -204,14 +217,31 @@ export function Tracks({
     left: start * pps,
     width: Math.max((end - start) * pps, 2),
   })
-  const at = (x: number) =>
-    Math.max(0, Math.min(t.duration, (x - content.current!.getBoundingClientRect().left) / pps))
+  function at(x: number, alt: boolean) {
+    const raw = Math.max(0, Math.min(t.duration, (x - content.current!.getBoundingClientRect().left) / pps))
+    const hit = snapping && !alt && nearestSnap(targets, raw, pps)
+    const el = guide.current!
+    el.hidden = !hit
+    if (!hit) return raw
+    const px = hit.time * pps
+    const view = scroll.current!
+    el.style.transform = `translateX(${px}px)`
+    el.classList.toggle('before', px - view.scrollLeft > view.clientWidth - 155)
+    el.firstElementChild!.textContent = hit.label + ' ' + stamp(hit.time)
+    return hit.time
+  }
+  function finishDrag() {
+    if (drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame)
+    drag.current = null
+    if (guide.current) guide.current.hidden = true
+  }
+  useLayoutEffect(() => finishDrag, [t, pps])
   function down(e: PointerEvent<HTMLDivElement>) {
-    if (!t.duration || e.button !== 0) return
+    if (!t.duration || e.button !== 0 || drag.current) return
     const target = e.target as HTMLElement
     if (target.closest('[data-operation]')) return
     const clip = target.closest<HTMLElement>('[data-clip]')
-    const start = at(e.clientX)
+    const start = at(e.clientX, e.altKey)
     const seek = original || !!target.closest('.ruler,.head')
     pause()
     if (!seek) {
@@ -221,30 +251,40 @@ export function Tracks({
     }
     clock.pause()
     clock.seek(start)
-    drag.current = { start, mode: seek ? 'seek' : 'range', x: e.clientX }
+    drag.current = { pointer: e.pointerId, start, mode: seek ? 'seek' : 'range', x: e.clientX }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   function move(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current
-    if (!d) return
+    if (!d || d.pointer !== e.pointerId) return
     const x = e.clientX
+    const alt = e.altKey
+    d.moved ||= Math.abs(x - d.x) > 3
     if (d.frame) cancelAnimationFrame(d.frame)
     d.frame = requestAnimationFrame(() => {
       if (d !== drag.current) return
-      const time = at(x)
-      if (d.mode === 'range' && Math.abs(x - d.x) > 3)
-        mark([Math.min(time, d.start), Math.max(time, d.start)])
+      const time = at(x, alt)
+      if (d.mode === 'range' && d.moved)
+        mark(time === d.start ? undefined : [Math.min(time, d.start), Math.max(time, d.start)])
       clock.seek(time)
     })
   }
   function up(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current
-    if (!d) return
-    const time = at(e.clientX)
-    if (d.mode === 'range' && Math.abs(e.clientX - d.x) > 3)
-      mark([Math.min(time, d.start), Math.max(time, d.start)])
+    if (!d || d.pointer !== e.pointerId) return
+    const time = at(e.clientX, e.altKey)
+    const moved = Math.abs(e.clientX - d.x) > 3
+    if (d.mode === 'range' && (d.moved || moved)) {
+      if (moved && time !== d.start) mark([Math.min(time, d.start), Math.max(time, d.start)])
+      else {
+        // A short drag can snap both ends to the same edge. Do not leave
+        // a whole clip selected when the user meant to select a range.
+        mark()
+        select()
+      }
+    }
     clock.seek(time)
-    drag.current = null
+    finishDrag()
   }
   const assetById = useMemo(() => new Map(p.assets.map((a) => [a.id, a])), [p.assets])
   const opById = useMemo(() => new Map(p.operations.map((o) => [o.id, o])), [p.operations])
@@ -314,6 +354,14 @@ export function Tracks({
           </small>
         )}
         <div className="spacer" />
+        <Icon
+          title="自动吸附（按住 Alt 暂停）"
+          className="snap-toggle"
+          aria-pressed={snapping}
+          onClick={() => setSnapping(!snapping)}
+        >
+          <Magnet />
+        </Icon>
         <Icon title="适应时间线" onClick={() => setZoom(1)}>
           <Proportions />
         </Icon>
@@ -370,7 +418,8 @@ export function Tracks({
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
-            onPointerCancel={() => (drag.current = null)}
+            onPointerCancel={finishDrag}
+            onLostPointerCapture={finishDrag}
           >
             <div className="ruler" style={{ backgroundSize: (step * pps) / 5 + 'px 5px' }}>
               {Array.from({ length: Math.min(800, Math.ceil(length / step)) }, (_, i) => (
@@ -491,6 +540,9 @@ export function Tracks({
             ))}
             {range && <div className="range" style={position(...range)} />}
             <div ref={head} className="head" />
+            <div ref={guide} className="snap-guide" hidden>
+              <span />
+            </div>
           </div>
         </div>
       </div>

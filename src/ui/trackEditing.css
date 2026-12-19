@@ -1,0 +1,29 @@
+.tracks .snap-toggle[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.tracks .snap-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  z-index: 5;
+  background: var(--accent);
+  pointer-events: none;
+}
+.tracks .snap-guide span {
+  position: absolute;
+  left: 7px;
+  top: 2px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accentText);
+  font: 11px/1.5 var(--time);
+  white-space: nowrap;
+}
+.tracks .snap-guide.before span {
+  left: auto;
+  right: 7px;
+}
