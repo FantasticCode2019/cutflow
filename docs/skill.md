@@ -1,5 +1,7 @@
 # 从源码调用 ffmpeg-skill
 
+[Mac 技能兼容矩阵](mac-skill-matrix.md)逐项对照桌面入口、预览、成片和可编辑工程交换。
+
 将 `cutflow` 与 `ffmpeg-skill` 放在同一父目录。使用 Node.js 24 和 Python 3.10 以上版本，在 Cutflow 目录执行 `npm run setup:ffmpeg`。离线转录还需执行 `npm run setup:whisper`。Windows 优先使用 `py -3`，macOS 优先使用 `python3`，也可将 `PYTHON` 指向解释器文件。
 
 ```sh
