@@ -424,7 +424,7 @@ function buildRecipe(project: Project, t: Timeline, srtFile?: string) {
     reject(
       o.layer
         ? '外部工程无法保留叠加轨道及位置关键帧，请选择合成工程'
-        : '外部工程无法精确保留补充视频的裁切与铺放',
+        : '外部工程无法精确保留补充视频的裁切与铺放，请选择合成工程',
       [o.id],
     )
   for (const fade of t.fades ?? []) reject('外部工程无法保留局部过黑转场', [fade.id])
