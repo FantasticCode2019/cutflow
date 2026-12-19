@@ -1,6 +1,15 @@
 import { checkAppliedEffects, definition, effectMatch, effectPrompt, parameterFragment } from './effects'
 import { matchesMood } from './finishing'
-import { clipAt, compile, outputSpan, toOutput, toSource, validate } from './timeline'
+import {
+  clipAt,
+  compile,
+  outputSpan,
+  toOutput,
+  toSource,
+  validate,
+  validateOutputCuts,
+  type OutputCut,
+} from './timeline'
 import type { Clip, Operation, Project, Timeline } from './types'
 
 const digits = '零一二三四五六七八九'
@@ -200,6 +209,7 @@ export function parseCommands(prompt: string, project: Project, time: number, se
   const now = Math.max(0, Math.min(time, t.duration))
   const clip = selected ?? t.clips[clipAt(t, now)]
   const ops: Operation[] = []
+  const ranges: OutputCut[] = []
   for (const { command: raw, literal } of phrases(prompt)) {
     const { scope: command = raw, ...act } = action(raw, project, literal)
     // An unanchored caption follows the playhead after preceding edits. For
@@ -248,9 +258,11 @@ export function parseCommands(prompt: string, project: Project, time: number, se
     const end = act.kind === 'split' ? start : anchored ? clip.sourceEnd : toSource(view, b, 'left')
     const op: Operation = { ...act, id: crypto.randomUUID(), start, end, status: 'pending', prompt }
     validate(op, project)
+    if (act.kind === 'cut' && !anchored) ranges.push({ start: a, end: b, op })
     ops.push(op)
   }
   if (!ops.length) throw new Error('请输入剪辑指令')
+  validateOutputCuts(project, t, ranges)
   const cuts = ops.filter((op) => op.kind === 'cut').map((op) => ({ ...op, status: 'applied' as const }))
   if (cuts.length && !compile({ ...project, operations: [...project.operations, ...cuts] }).duration) {
     throw new Error('这会删除整个视频，请缩短范围或先分割片段')

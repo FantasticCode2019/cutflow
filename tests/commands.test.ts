@@ -275,3 +275,29 @@ test('legacy silence numbering follows the most recent contiguous source-ordered
     false,
   )
 })
+
+test('output-time cuts reject changed crossfades while explicit whole shots retain their source anchors', () => {
+  const p: Project = {
+    ...project,
+    assets: [{ ...video, duration: 3 }],
+    operations: [
+      {
+        id: 'xf',
+        kind: 'effect',
+        effect: 'transition',
+        params: { style: 'fade', duration: 0.4 },
+        status: 'applied',
+        start: 0,
+        end: 6,
+      },
+    ],
+  }
+  const t = compile(p)
+  assert.equal(t.duration, 5.6)
+  assert.throws(() => parse('删除第2.75秒到第2.85秒', 0, p), /交叠转场/)
+  assert.throws(() => parse('删除开头1秒，然后删除第2.75秒到第2.85秒', 0, p), /交叠转场/)
+  assert.deepEqual(parse('删除开头1秒', 0, p), [{ kind: 'cut', start: 0, end: 1 }])
+  const [shot] = parseCommands('删掉这段', p, 0, t.clips[1])
+  assert.deepEqual([shot.start, shot.end], [3, 6])
+  assert.throws(() => parseCommands('删掉这段', p, 0, { ...t.clips[0], start: 2.75, end: 2.85 }), /交叠转场/)
+})
