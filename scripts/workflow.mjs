@@ -121,6 +121,9 @@ try {
     assert.equal(await page.locator('.task').count(), 0)
   }
   await title('本地 Whisper 转录')
+  await click('暂停')
+  await page.getByText('已暂停 · 转录', { exact: true }).waitFor()
+  await click('继续')
   await page.locator('.line-text').filter({ hasText: /hello/i }).waitFor({ timeout: 120000 })
   // Decoder builds may split "hello" and "morning" into different cues.
   assert.ok((await lines.count()) >= 2)

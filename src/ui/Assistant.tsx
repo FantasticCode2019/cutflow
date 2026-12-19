@@ -14,6 +14,7 @@ import {
   Play,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react'
 import type { Capability } from '../core/bridge'
 import type { Operation } from '../core/types'
@@ -29,6 +30,8 @@ type Props = {
   running: boolean
   busy: string
   resume: () => void
+  pausedTask?: string
+  discardTask: () => void
   pause: () => void
   prompt: string
   type: (s: string) => void
@@ -55,6 +58,8 @@ export function Assistant({
   running,
   busy,
   resume,
+  pausedTask,
+  discardTask,
   pause,
   prompt,
   type,
@@ -96,11 +101,18 @@ export function Assistant({
             <Pause />
             暂停
           </button>
-        ) : pending.length ? (
-          <button className="secondary accent" onClick={resume}>
-            <Play />
-            继续
-          </button>
+        ) : pending.length || pausedTask ? (
+          <>
+            {pausedTask && (
+              <Icon title="取消暂停的分析" onClick={discardTask}>
+                <X />
+              </Icon>
+            )}
+            <button className="secondary accent" onClick={resume}>
+              <Play />
+              继续
+            </button>
+          </>
         ) : (
           <Icon title="指令与语音帮助" onClick={help}>
             <CircleHelp />
@@ -108,7 +120,16 @@ export function Assistant({
         )}
       </header>
       <div className="counter">
-        <span>{busy || (active ? '正在执行' : pending.length ? '已暂停' : '剪辑指令')}</span>
+        <span>
+          {busy ||
+            (active
+              ? '正在执行'
+              : pausedTask
+                ? '已暂停 · ' + pausedTask
+                : pending.length
+                  ? '已暂停'
+                  : '剪辑指令')}
+        </span>
         {!!operations.length && (
           <small>
             {operations.filter((o) => o.status === 'applied').length} / {operations.length} 已应用

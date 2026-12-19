@@ -44,6 +44,10 @@ import { Edit, Delivery, Help, Proof } from './ui/Dialogs'
 import './ui/style.css'
 
 const api = window.cutflow
+type Analysis =
+  | { kind: 'script'; language: Language }
+  | { kind: 'silence'; prompt: string }
+  | { kind: 'brief'; brief: Brief; sequence: string[]; cues?: Cue[] }
 
 function App() {
   const [history, setHistory] = useState<Entry[]>(() => [{ project: blank(), action: '新建工程' }])
@@ -101,6 +105,7 @@ function App() {
   const [exporting, setExporting] = useState(false)
   const [running, run] = useState(false)
   const [busy, work] = useState('')
+  const [analysis, checkpoint] = useState<Analysis>()
   const [loading, load] = useState('')
   const [caps, setCaps] = useState<Capability>({ llm: null, asr: null })
   const [model, setModel] = useState(false)
@@ -220,6 +225,7 @@ function App() {
     if (unsaved && recovery !== draftKey) void api.forget(draftKey).catch(report)
     firstEdit.current = 0
     setDraftKey(recovery ?? crypto.randomUUID())
+    checkpoint(undefined)
     pause()
     clear()
     clock.pause()
@@ -526,6 +532,11 @@ function App() {
     pause()
     stopBefore.current = undefined
     if (original) toggle()
+    if (analysis) {
+      if (analysis.kind === 'script') return void loadScript(analysis.language)
+      if (analysis.kind === 'silence') return void submit(analysis.prompt, false, analysis)
+      return void submit(analysis.brief.prompt, false, analysis)
+    }
     run(true)
   }
   async function loadScript(source: Language | 'file') {
@@ -539,6 +550,7 @@ function App() {
     clock.pause()
     tab('script')
     const id = epoch.current
+    checkpoint(source === 'file' ? undefined : { kind: 'script', language: source })
     work(source === 'file' ? '正在导入字幕' : '正在准备转录')
     const off = api.onTranscript((value) => {
       if (id === epoch.current) work(value)
@@ -546,11 +558,15 @@ function App() {
     try {
       const cues = await (source === 'file' ? api.importSrt() : api.transcript(p, source))
       if (id !== epoch.current || !cues) return
+      checkpoint(undefined)
       commit(withTranscript(p, cues), source === 'file' ? '导入字幕' : '语音转录与字幕')
       share(false)
       notify('已生成 ' + cues.length + ' 条字幕，点击语句定位，勾选后可剪辑')
     } catch (e) {
-      if (id === epoch.current) report(e)
+      if (id === epoch.current) {
+        checkpoint(undefined)
+        report(e)
+      }
     } finally {
       off()
       if (id === epoch.current) work('')
@@ -568,9 +584,16 @@ function App() {
     } else clock.seek(raw ? c.start : a)
     if (!raw) highlight(p.operations.find((o) => o.cueId === c.id && o.kind === 'caption'))
   }
-  async function prepareBrief(brief: Brief, id: number) {
+  async function prepareBrief(brief: Brief, id: number, prior?: Extract<Analysis, { kind: 'brief' }>) {
     clock.pause()
     tab('script')
+    const active: Analysis = { kind: 'brief', brief, sequence: p.sequence }
+    const sameSequence =
+      prior &&
+      p.sequence.length === prior.sequence.length &&
+      p.sequence.every((s, i) => s === prior.sequence[i])
+    if (sameSequence) active.cues = prior.cues
+    checkpoint(active)
     let draft = p
     if (!draft.transcript?.length) {
       if (!caps.asr) throw Error('这条指令需要逐字稿，请导入 SRT 或配置语音识别')
@@ -579,8 +602,9 @@ function App() {
         if (id === epoch.current) work(value)
       })
       try {
-        const cues = await api.transcript(p, brief.language)
+        const cues = active.cues ?? (await api.transcript(p, brief.language))
         if (id !== epoch.current) return
+        checkpoint({ ...active, cues })
         draft = brief.captions ? { ...p, ...withTranscript(p, cues) } : { ...p, transcript: cues }
       } finally {
         off()
@@ -597,6 +621,7 @@ function App() {
       gaps = await api.silence(draft)
       if (id !== epoch.current) return
     }
+    checkpoint(undefined)
     const { operations: steps, warnings } = roughCut(draft, brief, gaps)
     const operations = draft.operations.slice()
     const queue = operations.findIndex((o) => o.status === 'pending')
@@ -616,7 +641,7 @@ function App() {
     })
     notify(['按完整语句粗剪 · 预计 ' + planned.duration.toFixed(1) + ' 秒', ...warnings].join('。'))
   }
-  async function submit(raw = prompt, quick = false) {
+  async function submit(raw = prompt, quick = false, resumed?: Analysis) {
     const text = raw.trim()
     if (!text) return
     if (/^(不对[，, ]*)?撤销(上一步)?[。！!]*$/.test(text)) {
@@ -631,7 +656,7 @@ function App() {
       type('')
       return resume()
     }
-    if (!t.duration || original) return notify('请先在成片模式添加视频')
+    if (!edited.duration || (original && !resumed)) return notify('请先在成片模式添加视频')
     pause()
     const id = epoch.current
     const selection = range ? { ...(selected ?? t.clips[0]), start: range[0], end: range[1] } : selected
@@ -649,8 +674,16 @@ function App() {
         type('')
         return apply({ ...target, emphasis: true })
       }
-      const brief = model ? null : parseBrief(text)
-      if (brief) return await prepareBrief(brief, id)
+      const brief = resumed?.kind === 'brief' ? resumed.brief : parseBrief(text)
+      if (brief) {
+        try {
+          await prepareBrief(brief, id, resumed?.kind === 'brief' ? resumed : undefined)
+        } catch (e) {
+          if (id === epoch.current) checkpoint(undefined)
+          throw e
+        }
+        return
+      }
       const correction = correctPlan(text, p)
       if (correction) {
         if (correction.changed) {
@@ -696,7 +729,12 @@ function App() {
         )
       ) {
         work('正在分析静音')
-        ops = (await api.silence(p)).filter((o) => outputSpan(t, o.start, o.end).duration > 0.04)
+        checkpoint({ kind: 'silence', prompt: text })
+        try {
+          ops = (await api.silence(p)).filter((o) => outputSpan(edited, o.start, o.end).duration > 0.04)
+        } finally {
+          if (id === epoch.current) checkpoint(undefined)
+        }
       } else if (model) {
         work('正在规划剪辑')
         ops = await api.plan(text, p, clock.time, selection, includeText)
@@ -983,6 +1021,18 @@ function App() {
           running={running}
           busy={busy}
           resume={resume}
+          pausedTask={
+            analysis && !busy && !running
+              ? analysis.kind === 'script'
+                ? '转录'
+                : analysis.kind === 'silence'
+                  ? '静音分析'
+                  : analysis.cues
+                    ? '粗剪 · 已转录'
+                    : '粗剪'
+              : undefined
+          }
+          discardTask={() => checkpoint(undefined)}
           pause={pause}
           prompt={prompt}
           type={type}
