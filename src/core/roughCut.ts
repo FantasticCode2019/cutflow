@@ -1,4 +1,7 @@
 import { finishingOps } from './finishing'
+import { parseCommands } from './commands'
+import { effects } from './effects'
+import { transitionStyles } from './transitions'
 import { selectLines } from './scriptEdits'
 import { compile, outputSpan } from './timeline'
 import { suggestHighlights } from './transcript'
@@ -14,6 +17,7 @@ export interface Brief {
   fade: boolean
   motion: boolean
   overlay: boolean
+  effects?: string[]
   prompt: string
 }
 
@@ -29,13 +33,72 @@ function spokenNumber(word: string) {
   return String(total + digit)
 }
 
+const effectNames = [
+  ...Object.values(effects).map((d) => d.title.toLowerCase()),
+  ...Object.values(transitionStyles).map((style) => style + '转场'),
+  '调色',
+  '防抖',
+  '均衡器',
+  '响度归一',
+  '自动闪避',
+  '压低配乐',
+  '抠像',
+].sort((a, b) => b.length - a.length)
+
+// Do not allow a recognized duration or "字幕" to swallow unrelated requests.
+// Check the entire brief before starting transcription or changing the project.
+function briefClauses(clean: string, target: string) {
+  const finishes: string[] = []
+  const base: string[] = []
+  const clauses = clean.replace(target, '').split(/[,。;!？?]|但是|但要|然后|接着/)
+  for (const clause of clauses) {
+    const positive = clause
+      .split(/不需要|不要|无需|不用|别加|不加|不配|不想|取消/)[0]
+      .replace(/(?:删除|去掉|移除|去除)(?:背景)?(?:音乐|配乐|字幕|转场|推镜|补充画面|b-?roll)/g, '')
+    for (const part of positive.split(/、|以及|同时|并且|并|(?<!柔)和|再(?=加|做|给|去|删)/)) {
+      if (!part) continue
+      const name = effectNames.find((n) => part.includes(n))
+      const unknown = name
+        ? part
+            .replace(name, '')
+            .replace(/(?:开头|片头|结尾|片尾|前|后|第)?\d+(?:\.\d+)?秒(?:到第?\d+(?:\.\d+)?秒)?/g, '')
+        : part
+            .replace(
+              /(?:去掉|删除|去除|剪掉|去|移除|清理|删掉|消除)(?:所有|无效|多余|全部|长|明显|的)*(?:静音|停顿|静默|空白)(?:部分|片段)?/g,
+              '',
+            )
+            .replace(
+              /(?:中文|汉语|普通话|英语|英文)?的?字幕|(?:背景)?音乐|配乐|bgm|(?:过黑)?转场|淡入淡出|过黑|推镜|推近|动态缩放|渐进放大|补充画面|匹配画面|插入画面|b-?roll|辅助镜头/g,
+              '',
+            )
+            .replace(
+              /轻快|欢快|愉快|活泼|明快|开心|舒缓|平静|安静|轻柔|柔和|动感|热血|激情|忧伤|悲伤|电影感|宏大|史诗/g,
+              '',
+            )
+            .replace(/16[:∶×x]9|9[:∶×x]16|1[:∶×x]1|横屏|竖屏|方形|原(?:始)?比例|画幅|比例|输出|导出/g, '')
+            .replace(
+              /保留|提取|突出|重点|关键|精华|亮点|核心|功能|部分|内容|片段|产品|演示|介绍|教程|口播|短片|短视频|宣传片|视频|成片|素材|完整语句/g,
+              '',
+            )
+      const rest = unknown.replace(
+        /请|帮我|把|将|给|为|对|做|加上|添加|加入|加|生成|开启|使用|应用|设置|进行|自动|智能|配上|搭配|最后|再|先|整个|全片|全程|全局|整段|全部|匹配|插入|的|这段|一段|一个|一条|它|打上|打|视频|成片|在|上/g,
+        '',
+      )
+      if (rest) throw Error('粗剪未识别「' + part + '」，请拆开指令或改写，本次未执行')
+      if (name) finishes.push(part)
+      else base.push(part)
+    }
+  }
+  return { base: base.join(','), finishes }
+}
+
 /** Leave single edits and the interactive highlight picker to their existing handlers. */
 export function parseBrief(text: string): Brief | null {
   const prompt = text.trim()
   const clean = prompt
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/“[^”]*”|「[^」]*」|"[^"]*"/g, '')
+    .replace(/“[^”]*”|「[^」]*」|"[^"]*"/g, '…')
     .replace(/\s+/g, '')
     .replace(/[零〇一二两三四五六七八九十百]+(?=分|秒)/g, spokenNumber)
     .replace(/(\d+(?:\.\d+)?)分(?:钟)?(?:(\d+)秒)?/g, (_, m, s) => Number(m) * 60 + Number(s ?? 0) + '秒')
@@ -54,14 +117,7 @@ export function parseBrief(text: string): Brief | null {
   const seconds = Number(target[1])
   if (!Number.isFinite(seconds) || seconds <= 0) return null
 
-  const clauses = clean
-    .split(/[,。;!？?]|但是|但要|然后/)
-    .map((s) => s.split(/不需要|不要|无需|不用|别加|不加|不配|不想|取消/)[0])
-  const positive = clauses.join(',')
-  const requested = positive.replace(
-    /(?:删除|去掉|移除|去除)(?:背景)?(?:音乐|配乐|字幕|转场|推镜|补充画面|b-?roll)/g,
-    '',
-  )
+  const { base: requested, finishes } = briefClauses(clean, target[0])
   const format = requested
     .replace(/[∶×x]/g, ':')
     .match(/(?<!\d)(?:16:9|9:16|1:1)(?!\d)/)?.[0] as Brief['ratio']
@@ -83,7 +139,7 @@ export function parseBrief(text: string): Brief | null {
       ? 'en'
       : 'auto'
   const silence = /(?:去掉|删除|去除|剪掉|去|移除|清理|删掉|消除)[^,]{0,8}(?:静音|停顿|静默|空白)/.test(
-    positive,
+    requested,
   )
   const music = /配乐|音乐|bgm/.test(requested)
   const fade = /转场|淡入淡出|过黑/.test(requested)
@@ -97,6 +153,7 @@ export function parseBrief(text: string): Brief | null {
     !fade &&
     !motion &&
     !overlay &&
+    !finishes.length &&
     !/产品|演示|教程|口播|短片|精华|重点|关键|亮点|介绍视频/.test(requested)
   )
     return null
@@ -110,6 +167,7 @@ export function parseBrief(text: string): Brief | null {
     fade,
     motion,
     overlay,
+    ...(finishes.length ? { effects: finishes } : {}),
     prompt,
   }
 }
@@ -200,6 +258,13 @@ export function roughCut(
       continue
     }
     stage(steps)
+  }
+  for (const request of brief.effects ?? []) {
+    // Resolve ranges on the retained picture, not the untrimmed source.
+    // A rough-cut brief has no implicit selected clip, so use the whole cut.
+    const steps = parseCommands('全片' + request, staged, 0)
+    if (steps.some((op) => op.kind !== 'effect')) throw Error('粗剪无法应用效果「' + request + '」')
+    stage(steps.map((op) => ({ ...op, prompt: request })))
   }
   return { operations, warnings }
 }

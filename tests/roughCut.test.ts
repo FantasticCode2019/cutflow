@@ -213,3 +213,44 @@ test('unavailable speech or an impossible budget fails clearly before any queue 
     /完整语句/,
   )
 })
+
+test('a compound brief applies effects to the selected output, including unpunctuated conjunctions', () => {
+  const p = project([line('a', 2, 4, '产品演示一'), line('b', 8, 10, '产品演示二')])
+  const original = structuredClone(p)
+  const brief = parseBrief('剪成4秒的产品演示，添加中文字幕，开头 1 秒加马赛克并对全片音频降噪，不要防抖')!
+  assert.equal(brief.captions, true)
+  const { operations, warnings } = roughCut(p, brief)
+  assert.deepEqual(warnings, [])
+  assert.deepEqual(p, original)
+  assert.deepEqual(
+    applied(p, operations).effects?.map(({ effect, start, end }) => [effect, start, end]),
+    [
+      ['mosaic', 0, 1],
+      ['noise', 0, 4],
+    ],
+  )
+  const extras = parseBrief('剪成4秒，马赛克和视频降噪、镜头防抖')!
+  assert.deepEqual(
+    applied(p, roughCut(p, extras).operations).effects?.map((x) => x.effect),
+    ['mosaic', 'denoise', 'stabilize'],
+  )
+})
+
+test('a named transition is not silently converted to a fade through black', () => {
+  const p = project([line('a', 1, 3, '演示第一步'), line('b', 7, 9, '演示第二步')])
+  const { operations } = roughCut(p, parseBrief('剪成四秒，加向左擦除转场')!)
+  const result = applied(p, operations)
+  assert.equal(result.transitions?.[0].style, 'wipeleft')
+  assert.equal(result.fades, undefined)
+})
+
+test('unrecognized rough-cut requirements stop the entire request before analysis', () => {
+  for (const text of [
+    '剪成4秒，加字幕，自动修复人像',
+    '剪成4秒的短片，给人脸自动跟踪打马赛克',
+    '剪成4秒，加字幕并换天空',
+    '剪成4秒的产品视频，加字幕“换脸”',
+  ]) {
+    assert.throws(() => parseBrief(text), /粗剪未识别.*未执行/, text)
+  }
+})
