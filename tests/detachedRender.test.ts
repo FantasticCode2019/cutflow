@@ -247,4 +247,29 @@ test('detaching either side keeps original samples, tempo, gain and crossfades t
   const mixed = await renderPcm(mix(detached))
   assert.ok(!mixed.equals(reference))
   assert.ok(mixed.equals(await renderPcm(mix(p))))
+  const duckOnly = (edit: Project) => {
+    const withBed = mix(edit)
+    return { ...withBed, operations: withBed.operations.filter((o) => o.effect !== 'eq') }
+  }
+  assert.ok((await renderPcm(duckOnly(detached))).equals(await renderPcm(duckOnly(p))))
+
+  // A timed EQ starts and stops inside decoder packets of different sizes.
+  const localEQ = (edit: Project): Project => ({
+    ...edit,
+    operations: [
+      ...edit.operations,
+      {
+        id: 'eq',
+        kind: 'effect',
+        effect: 'eq',
+        params: { ...defaults('eq'), mid: 12 },
+        start: 0.317,
+        end: 1.173,
+        status: 'applied',
+      },
+    ],
+  })
+  const processed = await renderPcm(localEQ(p))
+  assert.ok(!processed.equals(reference))
+  assert.ok(processed.equals(await renderPcm(localEQ(detached))))
 })

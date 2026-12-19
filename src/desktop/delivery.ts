@@ -144,7 +144,7 @@ export async function proof(
   const target = frameSize(project, quality)
   const scale = Math.max(size.width, size.height) / Math.max(target.width, target.height)
   const base = createHash('sha256')
-    .update('proof-grid-v1')
+    .update('proof-grid-v2')
     .update(binary('ffmpeg'))
     .update(JSON.stringify({ platform, quality, template, size, scale }))
   const ids = plan.parts.map((part) => inputs(part.timeline))

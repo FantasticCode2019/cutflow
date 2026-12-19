@@ -5,6 +5,10 @@ import { join } from 'node:path'
 import { holdStill } from './stills'
 const even = (n: number) => Math.max(2, 2 * Math.round(n / 2))
 const stereo = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
+// Decoder packets have different sizes for the same samples (e.g. MOV vs
+// FLAC). Give timed effects and both sides of the ducking compressor five
+// identical blocks per 30 fps frame. Never pad the last partial block.
+const audioBlocks = 'asetnsamples=n=320:p=0,asettb=1/48000,asetpts=N'
 const seconds = (v: number) => v.toFixed(7)
 const db = (v: unknown) => Math.pow(10, Number(v) / 20).toFixed(7)
 export async function composeEffects(
@@ -45,9 +49,9 @@ export async function composeEffects(
       // Some audio filters don't accept timeline expressions. Gate the processed
       // and dry buses in opposite directions, keeping the full track clock.
       graph.push(
-        `${sound}asplit=2[dry${i}][wet${i}]`,
+        `${sound}${audioBlocks},asplit=2[dry${i}][wet${i}]`,
         `[dry${i}]volume=0:enable='${range}'[bypass${i}]`,
-        `[wet${i}]${chain},volume=0:enable='not(${range})'[processed${i}]`,
+        `[wet${i}]${chain},${audioBlocks},volume=0:enable='not(${range})'[processed${i}]`,
         `[bypass${i}][processed${i}]amix=inputs=2:duration=first:normalize=0[sfx${i}]`,
       )
       sound = `[sfx${i}]`
@@ -146,8 +150,9 @@ export async function composeEffects(
     graph.push(`${music.join('')}amix=inputs=${music.length}:duration=longest:normalize=0[bed]`)
     if (duck) {
       graph.push(
-        `${sound}asplit[detector][speech]`,
-        `[bed][detector]sidechaincompress=threshold=${db(duck.threshold)}:ratio=${duck.ratio}:attack=20:release=350[ducked]`,
+        `${sound}${audioBlocks},asplit[detector][speech]`,
+        `[bed]${audioBlocks}[musicBlocks]`,
+        `[musicBlocks][detector]sidechaincompress=threshold=${db(duck.threshold)}:ratio=${duck.ratio}:attack=20:release=350[ducked]`,
         '[speech][ducked]amix=inputs=2:duration=first:normalize=0[mixout]',
       )
     } else graph.push(`${sound}[bed]amix=inputs=2:duration=first:normalize=0[mixout]`)
