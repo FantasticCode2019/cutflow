@@ -12,7 +12,8 @@ import {
 } from 'lucide-react'
 import { clipAt } from '../core/timeline'
 import { recordingGain } from '../core/detach'
-import { nextAudio, recordingPlayback } from '../core/recordingPlayback'
+import { musicPlayback, musicPosition, nextAudio, recordingPlayback } from '../core/recordingPlayback'
+import { playbackIndex } from '../core/playbackIndex'
 import { graphicKey } from '../core/graphics'
 import { drawGraphics, graphicFrames } from './graphics'
 import { frameSize } from '../core/bridge'
@@ -137,18 +138,22 @@ function player(
   const fade = screen.querySelector<HTMLElement>('.preview-fade')
   const canvas = screen.querySelector('canvas')!
   const inserts = t.overlays?.filter((item) => !item.layer) ?? []
-  const upcoming = inserts.toReversed().sort((a, b) => a.start - b.start)
+  const insertAt = playbackIndex(inserts)
+  const captionAt = playbackIndex(t.captions)
   let shown: (typeof inserts)[number] | undefined
   const byId = new Map(assets.map((a) => [a.id, a]))
-  const beds = t.music.filter((m) => !m.detached)
-  const music = beds.map((m) => {
-    const el = new Audio(byId.get(m.assetId)!.url)
-    el.loop = true
-    el.volume = m.volume
-    return el
-  })
   const { separate, lanes } = recordingPlayback(t, byId)
-  const recordings = lanes.map((takes) => ({ takes, el: new Audio(), index: -1 }))
+  const channel = (takes: Timeline['music'], loop: boolean) => {
+    const el = new Audio()
+    el.loop = loop
+    return { takes, el, loop, index: -1 }
+  }
+  const audio = muted
+    ? []
+    : [
+        ...musicPlayback(t).map((takes) => channel(takes, true)),
+        ...lanes.map((takes) => channel(takes, false)),
+      ]
   let index = -1,
     front = videos[1].style.visibility === 'visible' ? 1 : 0,
     frame = 0,
@@ -160,8 +165,7 @@ function player(
     cancelAnimationFrame(frame)
     for (const video of videos) video.pause()
     if (shown && !overlay?.error) syncOverlay(clock.time, true)
-    music.forEach((a) => a.pause())
-    for (const { el } of recordings) el.pause()
+    for (const { el } of audio) el.pause()
     onPlaying(false)
   }
   const fail = () => {
@@ -177,12 +181,12 @@ function player(
   // speed. A single muted decoder preloads the next insert while idle.
   function syncOverlay(time: number, force: boolean) {
     if (!overlay) return
-    const active = inserts.findLast((item) => time >= item.start && time < item.end)
+    const active = inserts[insertAt(time)]
     if (!active) {
       if (shown || force) {
         overlay.pause()
         overlay.style.visibility = 'hidden'
-        const next = upcoming.find((item) => item.start > time)
+        const next = inserts[insertAt(time, true)]
         if (next) load(overlay, next.assetId, next.mediaOffset ?? 0)
       }
       shown = undefined
@@ -197,27 +201,29 @@ function player(
     shown = active
     if (running && overlay.paused && !overlay.ended) start(overlay)
   }
-  function syncRecording(time: number, force: boolean) {
-    if (muted) return
-    for (const lane of recordings) {
-      const { el, takes } = lane
+  function syncAudio(time: number, force: boolean) {
+    for (const lane of audio) {
+      const { el, takes, loop } = lane
       const index = nextAudio(takes, time)
       const take = takes[index]
       const changed = index !== lane.index
       lane.index = index
       if (!take || time < take.start) {
         if (!el.paused) el.pause()
-        if (take && changed) load(el, take.assetId, take.mediaOffset ?? 0)
+        if (take && (changed || force)) load(el, take.assetId, take.mediaOffset ?? 0)
         continue
       }
       const speed = take.speed ?? 1
-      const position = (time - take.start) * speed + (take.mediaOffset ?? 0)
+      const position = loop
+        ? musicPosition(take, time, byId.get(take.assetId)!.duration)
+        : (time - take.start) * speed + (take.mediaOffset ?? 0)
       const drift = Math.abs(el.currentTime - position)
-      if (changed || force || (!el.seeking && drift > 0.08 * speed)) load(el, take.assetId, position)
+      if (changed || force || (!el.seeking && drift > (loop ? 0.12 : 0.08 * speed)))
+        load(el, take.assetId, position)
       if (el.playbackRate !== speed) el.playbackRate = speed
-      const gain = recordingGain(t, take, time)
+      const gain = loop ? take.volume : recordingGain(t, take, time)
       if (el.volume !== gain) el.volume = gain
-      if (running && el.paused && !el.ended) start(el)
+      if (running && el.paused && (loop || !el.ended)) start(el)
     }
   }
   function update(time: number, force = false) {
@@ -238,7 +244,7 @@ function player(
       }
       fade.style.opacity = String(1 - light)
     }
-    const cue = t.captions.findLast((c) => time >= c.start && time < c.end)
+    const cue = t.captions[captionAt(time)]
     const n = cue?.emphasis
       ? Math.min(9, Math.max(0, Math.floor(time * 30 + 1e-7) - Math.ceil(cue.start * 30 - 1e-7)))
       : 9
@@ -248,15 +254,7 @@ function player(
       drawGraphics(canvas, t, time)
       caption = key
     }
-    syncRecording(time, force)
-    beds.forEach((m, i) => {
-      const el = music[i]
-      if (time >= m.start && time < m.end && running && !muted) {
-        const position = (time - m.start + (m.mediaOffset ?? 0)) % byId.get(m.assetId)!.duration
-        if (force || Math.abs(el.currentTime - position) > 0.12) el.currentTime = position
-        if (el.paused) start(el)
-      } else if (!el.paused) el.pause()
-    })
+    syncAudio(time, force)
   }
   function load(v: HTMLMediaElement, assetId: string, position: number) {
     const url = byId.get(assetId)!.url
@@ -338,7 +336,7 @@ function player(
     onPlaying(true)
     start(current())
     syncOverlay(clock.time, true)
-    syncRecording(clock.time, true)
+    syncAudio(clock.time, true)
     frame = requestAnimationFrame(loop)
   }
   for (const v of videos) v.onerror = fail
@@ -362,10 +360,10 @@ function player(
       v.onerror = null
       v.pause()
     }
-    for (const a of [...music, ...recordings.map((lane) => lane.el)]) {
-      a.pause()
-      a.removeAttribute('src')
-      a.load()
+    for (const { el } of audio) {
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
     }
   }
 }

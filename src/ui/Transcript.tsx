@@ -16,6 +16,7 @@ import {
 import type { Project, Cue, Operation, Timeline } from '../core/types'
 import type { Capability } from '../core/bridge'
 import { outputSpan, toSource } from '../core/timeline'
+import { playbackIndex } from '../core/playbackIndex'
 import { captionOps, fillerCues, suggestHighlights } from '../core/transcript'
 import { selectLines } from '../core/scriptEdits'
 import { Icon, Transport, stamp } from './common'
@@ -112,10 +113,11 @@ export function Transcript({
     // A playhead update only touches the active row, not the entire transcript.
     if (!rows.current) return
     const nodes = [...rows.current.querySelectorAll<HTMLElement>('.line')]
+    const speakingAt = playbackIndex(present, 'first')
     let last = -1
     const off = clock.subscribe((time) => {
       const raw = original ? time : toSource(t, time)
-      const current = present.findIndex((c) => raw >= c.start && raw < c.end)
+      const current = speakingAt(raw)
       if (last === current) return
       nodes[last]?.classList.remove('speaking')
       nodes[current]?.classList.add('speaking')

@@ -2,14 +2,37 @@ import type { Asset, Clip, Music, Timeline } from './types'
 
 // Adjacent cuts can share one decoder. Two overlapping shots need separate
 // decoders even when they reference the same recording and operation ID.
-export function audioLanes(tracks: Music[]) {
+export function audioLanes(tracks: Music[], tolerance = 1e-8) {
   const lanes: Music[][] = []
   for (const take of tracks.toSorted((a, b) => a.start - b.start)) {
-    const lane = lanes.find((row) => row.at(-1)!.end <= take.start + 1e-8)
+    const lane = lanes.find((row) => row.at(-1)!.end <= take.start + tolerance)
     if (lane) lane.push(take)
     else lanes.push([take])
   }
   return lanes
+}
+
+// A bed loops on the output clock. Reuse a decoder across edits of the
+// same song and preload the next different song on a second decoder.
+export function musicPlayback(t: Timeline) {
+  const lanes = audioLanes(
+    t.music.filter((m) => !m.detached),
+    0,
+  )
+  return lanes.flatMap((takes) => {
+    const channels: Music[][] = [[], []]
+    let channel = 0
+    for (const take of takes) {
+      const previous = channels[channel].at(-1)
+      if (previous && previous.assetId !== take.assetId) channel = 1 - channel
+      channels[channel].push(take)
+    }
+    return channels.filter((row) => row.length)
+  })
+}
+
+export function musicPosition(take: Music, time: number, duration: number) {
+  return (Math.max(0, time - take.start) + (take.mediaOffset ?? 0)) % duration
 }
 
 // The video preview switches pictures at the midpoint of a transition.
