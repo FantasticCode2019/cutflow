@@ -9,6 +9,7 @@ export interface Asset {
   fps: number
   hasAudio: boolean
   kind: 'video' | 'audio'
+  still?: boolean
   url: string
   poster?: string
   peaks?: number[]
