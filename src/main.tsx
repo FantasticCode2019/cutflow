@@ -26,6 +26,7 @@ import {
   toOutput,
   toSource,
   validate,
+  validateAll,
   validateOutputCuts,
 } from './core/timeline'
 import { parseCommands, correctPlan } from './core/commands'
@@ -789,7 +790,7 @@ function App() {
       } else ops = parseCommands(text, p, clock.time, selection)
       if (id !== epoch.current) return
       if (!ops.length) return notify('没有找到需要移除的静音段')
-      ops.forEach((o) => validate(o, p))
+      validateAll(ops, p)
       if (edited.music.some((m) => m.detached)) {
         // Fail incompatible requests before inserting them into the undo history or assistant queue.
         compile({

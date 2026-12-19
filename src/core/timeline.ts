@@ -92,9 +92,13 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
   }
 }
 
-export function validate(op: Operation, project: Project): void {
+export function validateAll(operations: readonly Operation[], project: Project): void {
   const { duration, assets } = sources(project)
-  check(op, duration, assets)
+  for (const op of operations) check(op, duration, assets)
+}
+
+export function validate(op: Operation, project: Project): void {
+  validateAll([op], project)
 }
 
 // Binary searches keep scrubbing independent of the number of earlier edits.

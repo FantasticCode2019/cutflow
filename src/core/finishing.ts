@@ -1,5 +1,5 @@
 import { sourceSpans } from './sequence'
-import { outputSpan, toSource, validate } from './timeline'
+import { outputSpan, toSource, validateAll } from './timeline'
 import type { Asset, Operation, Project, Timeline } from './types'
 
 type Finish = 'motion' | 'fade' | 'music' | 'overlay'
@@ -236,8 +236,8 @@ export function finishingOps(
       .map((c) => ({ start: c.start, end: c.end, value: 1.08 }))
     if (!plans.length) throw new Error('请保留至少一秒且尚未添加动态缩放的片段')
   }
-  return plans.map(({ start, end, ...fields }) => {
-    const op: Operation = {
+  const operations = plans.map(({ start, end, ...fields }): Operation => {
+    return {
       id: crypto.randomUUID(),
       kind,
       status: 'pending',
@@ -246,7 +246,7 @@ export function finishingOps(
       end: toSource(t, end, 'left'),
       ...fields,
     }
-    validate(op, project)
-    return op
   })
+  validateAll(operations, project)
+  return operations
 }

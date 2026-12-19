@@ -1,6 +1,6 @@
 import type { Asset, Operation, Project, Variant } from './types'
 import { validateTranscript } from './transcript'
-import { compile, validate } from './timeline'
+import { compile, validateAll } from './timeline'
 
 export const maxAssets = 1000
 export function checkAssetCount(count: number) {
@@ -91,8 +91,8 @@ export function checkProject(p: Project) {
     if (!op || (op.prompt != null && typeof op.prompt !== 'string')) throw Error('剪辑指令格式错误')
     if (op.batchId !== undefined && (typeof op.batchId !== 'string' || !op.batchId.trim()))
       throw Error('剪辑批次编号无效')
-    validate(op, p)
   }
+  validateAll(p.operations, p)
   const timeline = compile(p)
   if (p.transcript !== undefined) validateTranscript(p.transcript, timeline.sourceDuration)
   if (p.versions !== undefined) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blank } from '../src/core/document'
+import { blank, checkProject } from '../src/core/document'
 import { compile, toSource } from '../src/core/timeline'
 import { sourceSpans, appendMedia } from '../src/core/sequence'
 import type { Asset, Project } from '../src/core/types'
@@ -49,6 +49,29 @@ test('range cardinality, length and actual media bounds are enforced', () => {
     assert.throws(() => sourceSpans({ ...p, ranges: [r, r] }), /入点/)
   }
   assert.throws(() => sourceSpans({ ...p, ranges: [] }), /数量/)
+})
+
+test('batch validation reads the source ranges a bounded number of times and checks inactive edits', () => {
+  let reads = 0
+  const doc: Project = {
+    ...p,
+    get ranges() {
+      reads++
+      return p.ranges
+    },
+    operations: Array.from({ length: 1000 }, (_, i) => ({
+      id: String(i),
+      kind: 'caption',
+      text: 'cue',
+      start: 1,
+      end: 2,
+      status: i % 2 ? 'pending' : 'disabled',
+    })),
+  }
+  checkProject(doc)
+  assert.ok(reads < 10)
+  doc.operations[998].end = 9
+  assert.throws(() => checkProject(doc), /时间超出/)
 })
 
 test('layer offsets are validated and a B-roll clip ends at the remaining media duration', () => {
