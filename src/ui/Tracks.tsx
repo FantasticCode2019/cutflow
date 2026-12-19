@@ -8,12 +8,15 @@ import {
   type PointerEvent,
 } from 'react'
 import {
+  ArrowLeft,
+  ArrowRight,
   Blend,
   Captions,
   Clapperboard,
   Clock3,
   RotateCcw,
   Film,
+  GripVertical,
   Layers,
   Magnet,
   Music2,
@@ -36,6 +39,7 @@ import { describe, Icon, stamp, Transport } from './common'
 import { cutMarkers } from '../core/silenceMarkers'
 import { nearestSnap, snapPoints } from '../core/snapping'
 import { edgeTrim, frame, type TrimEdge } from '../core/edgeTrim'
+import { useTrackDrop } from './useTrackDrop'
 import './effects.css'
 import './trackEditing.css'
 import './silenceMarkers.css'
@@ -54,6 +58,8 @@ type Props = {
   range?: Range
   mark: (range?: Range) => void
   trimRange?: (range: Range) => void
+  moveClip?: (from: number, before: number) => void
+  insertClip?: (assetId: string, before: number) => void
   focus: (o: Operation, edit?: boolean) => void
   modify: (kind: Operation['kind']) => void
   undo?: () => void
@@ -177,6 +183,8 @@ export function Tracks({
   range,
   mark,
   trimRange,
+  moveClip,
+  insertClip,
   focus,
   modify,
   undo,
@@ -204,6 +212,32 @@ export function Tracks({
   } | null>(null)
   const length = t.duration || 10
   const pps = ((width - 22) * zoom) / length
+  const assetById = useMemo(() => new Map(p.assets.map((a) => [a.id, a])), [p.assets])
+  const readOnly = !!(original || compared)
+  const canEdit = !!t.duration && !readOnly
+  const canMove = canEdit && !!moveClip && t.clips.length > 1
+  const selectedIndex = canMove && !range && selected ? t.clips.indexOf(selected) : -1
+  function pauseEditing() {
+    pause()
+    clock.pause()
+  }
+  function shiftClip(before: number) {
+    pauseEditing()
+    moveClip?.(selectedIndex, before)
+  }
+  const drop = useTrackDrop({
+    timeline: t,
+    assets: assetById,
+    scroll,
+    pps,
+    pause: pauseEditing,
+    grab: (index) => {
+      select(t.clips[index])
+      mark()
+    },
+    moveClip: canMove ? moveClip : undefined,
+    insertClip: readOnly ? undefined : insertClip,
+  })
   const step =
     [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((s) => s * pps > 74) ?? 7200
   useLayoutEffect(() => {
@@ -218,7 +252,11 @@ export function Tracks({
         const el = scroll.current!,
           x = time * pps
         head.current!.style.transform = `translateX(${x}px)`
-        if (!drag.current && (x > el.scrollLeft + el.clientWidth - 4 || x < el.scrollLeft))
+        if (
+          !drag.current &&
+          !drop.active.current &&
+          (x > el.scrollLeft + el.clientWidth - 4 || x < el.scrollLeft)
+        )
           el.scrollLeft = Math.max(0, x - el.clientWidth * 0.25)
       }),
     [clock, pps],
@@ -276,15 +314,14 @@ export function Tracks({
     }
   }, [t, pps, clock])
   function down(e: PointerEvent<HTMLDivElement>) {
-    if (!t.duration || e.button !== 0 || drag.current) return
+    if (!t.duration || e.button !== 0 || drag.current || drop.active.current) return
     const target = e.target as HTMLElement
     if (target.closest('[data-operation]')) return
     const clip = target.closest<HTMLElement>('[data-clip]')
     const current = clip ? t.clips[Number(clip.dataset.clip)] : undefined
     const edge = target.closest<HTMLElement>('[data-trim]')?.dataset.trim
-    const seek = original || !!target.closest('.ruler,.head')
-    pause()
-    clock.pause()
+    const seek = readOnly || !!target.closest('.ruler,.head')
+    pauseEditing()
     e.currentTarget.setPointerCapture(e.pointerId)
     if (!seek && trimRange && current && (edge === 'start' || edge === 'end')) {
       const start = current[edge]
@@ -343,7 +380,7 @@ export function Tracks({
       )
         return cancelDrag()
       const cut = edgeTrim(t, d.mode.clip, d.mode.edge, time, e.clientX - d.x)
-      if (typeof cut === 'string' || !trimRange || original) return cancelDrag()
+      if (typeof cut === 'string' || !trimRange || readOnly) return cancelDrag()
       finishDrag()
       clock.seek(time)
       trimRange(cut)
@@ -362,7 +399,6 @@ export function Tracks({
     clock.seek(time)
     finishDrag()
   }
-  const assetById = useMemo(() => new Map(p.assets.map((a) => [a.id, a])), [p.assets])
   const opById = useMemo(() => new Map(p.operations.map((o) => [o.id, o])), [p.operations])
   const effects = useMemo(() => effectLayout(t, opById), [t, opById])
   const showEffects = effects.depth > 0
@@ -375,7 +411,6 @@ export function Tracks({
     else if (cue.offsetTop + cue.offsetHeight > lane.scrollTop + lane.clientHeight)
       lane.scrollTop = cue.offsetTop + cue.offsetHeight - lane.clientHeight
   }, [showEffects, effects, op])
-  const canEdit = !!t.duration && !original
   const cuts = useMemo(
     () => cutMarkers(p.operations, t, batchId, original),
     [p.operations, t, batchId, original],
@@ -409,6 +444,25 @@ export function Tracks({
             <Symbol />
           </Icon>
         ))}
+        {moveClip && (
+          <>
+            <i />
+            <Icon
+              title="所选片段前移一位"
+              disabled={selectedIndex <= 0}
+              onClick={() => shiftClip(selectedIndex - 1)}
+            >
+              <ArrowLeft />
+            </Icon>
+            <Icon
+              title="所选片段后移一位"
+              disabled={selectedIndex < 0 || selectedIndex >= t.clips.length - 1}
+              onClick={() => shiftClip(selectedIndex + 2)}
+            >
+              <ArrowRight />
+            </Icon>
+          </>
+        )}
         <i />
         <button type="button" className="fx-open" disabled={!canEdit} onClick={() => modify('effect')}>
           <Layers />
@@ -423,7 +477,7 @@ export function Tracks({
           </span>
         ) : (
           <small>
-            {original
+            {readOnly
               ? compared
                 ? '方案对比 · 只读'
                 : '原片对比 · 只读'
@@ -489,7 +543,7 @@ export function Tracks({
             音乐
           </span>
         </div>
-        <div ref={scroll} className="scrubber">
+        <div ref={scroll} className="scrubber" {...drop.zone}>
           <div
             className="rows content"
             ref={content}
@@ -576,6 +630,11 @@ export function Tracks({
                       {c.speed !== 1 ? c.speed + '× · ' : ''}
                       {a.name}
                     </span>
+                    {canMove && (c.end - c.start) * pps >= 48 && (
+                      <div data-move title="拖到主轨切点调整顺序 · Esc 取消" {...drop.handle}>
+                        <GripVertical />
+                      </div>
+                    )}
                     {canEdit &&
                       trimRange &&
                       c.end - c.start >= 2 * frame &&
@@ -588,6 +647,9 @@ export function Tracks({
                   </div>
                 )
               })}
+              <div ref={drop.preview} className="clip-drop" aria-hidden="true" hidden>
+                <span />
+              </div>
             </div>
             <div className="lane audio-lane">
               {t.clips.map((c, i) => {
