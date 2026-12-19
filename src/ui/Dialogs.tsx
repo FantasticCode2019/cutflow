@@ -92,7 +92,10 @@ export function Edit({
         {(op.kind === 'music' || op.kind === 'overlay') && (
           <label>
             {op.kind === 'music' ? '音乐素材' : '画面素材 · 保留主轨声音'}
-            <select value={draft.assetId} onChange={(e) => patch({ assetId: e.target.value })}>
+            <select
+              value={draft.assetId}
+              onChange={(e) => patch({ assetId: e.target.value, mediaOffset: undefined })}
+            >
               {project.assets
                 .filter((a) => a.kind === (op.kind === 'music' ? 'audio' : 'video'))
                 .map((a) => (

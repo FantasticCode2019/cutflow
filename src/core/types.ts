@@ -29,6 +29,8 @@ export type OpKind =
 export interface Operation {
   id: string
   batchId?: string
+  /** Playback in-point for a timed music or B-roll layer. */
+  mediaOffset?: number
   kind: OpKind
   effect?: string
   params?: Record<string, number | string | boolean>
@@ -87,6 +89,7 @@ export interface Cue {
   text: string
 }
 export interface Music {
+  mediaOffset?: number
   id: string
   start: number
   end: number
@@ -96,7 +99,7 @@ export interface Music {
 export interface Timeline {
   effects?: Operation[]
   transitions?: import('./transitions').Transition[]
-  overlays?: { id: string; assetId: string; start: number; end: number }[]
+  overlays?: { mediaOffset?: number; id: string; assetId: string; start: number; end: number }[]
   fades?: { id: string; start: number; end: number }[]
   clips: Clip[]
   captions: Cue[]

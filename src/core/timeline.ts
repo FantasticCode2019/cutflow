@@ -26,6 +26,17 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
   ) {
     throw new Error('指令编号或状态无效')
   }
+  if (op.mediaOffset !== undefined) {
+    const media = assets.get(op.assetId ?? '')
+    if (
+      (op.kind !== 'music' && op.kind !== 'overlay') ||
+      !media ||
+      !Number.isFinite(op.mediaOffset) ||
+      op.mediaOffset < 0 ||
+      op.mediaOffset >= media.duration
+    )
+      throw Error('请检查图层的素材入点')
+  }
   const { start, end, value } = op
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > duration + EPS) {
     throw new Error('指令时间超出素材范围')
@@ -236,6 +247,7 @@ export function compile(project: Project): Timeline {
   const boundaries = new Set([0, ...spans.map((s) => s.end)])
   const events = new Map<number, number[]>()
   const splits = new Map<number, string[]>()
+  for (const span of spans) if (span.start > 0) splits.set(span.start, [])
   const layers: Operation[] = []
   const transitions: Operation[] = []
   project.operations.forEach((op, index) => {
@@ -355,7 +367,14 @@ export function compile(project: Project): Timeline {
     if (op.kind === 'caption')
       t.captions.push({ id: op.id, start, end, text: op.text!, ...(op.emphasis ? { emphasis: true } : {}) })
     else if (op.kind === 'music')
-      t.music.push({ id: op.id, start, end, assetId: op.assetId!, volume: op.value ?? 0.25 })
+      t.music.push({
+        id: op.id,
+        start,
+        end,
+        assetId: op.assetId!,
+        volume: op.value ?? 0.25,
+        ...(op.mediaOffset ? { mediaOffset: op.mediaOffset } : {}),
+      })
     else if (op.kind === 'fade') {
       t.fades ??= []
       t.fades.push({ id: op.id, start, end })
@@ -364,7 +383,13 @@ export function compile(project: Project): Timeline {
       // lengthen its anchor range beyond the available supplemental video.
       const asset = assets.get(op.assetId!)!
       t.overlays ??= []
-      t.overlays.push({ id: op.id, assetId: asset.id, start, end: Math.min(end, start + asset.duration) })
+      t.overlays.push({
+        id: op.id,
+        assetId: asset.id,
+        start,
+        end: Math.min(end, start + asset.duration - (op.mediaOffset ?? 0)),
+        ...(op.mediaOffset ? { mediaOffset: op.mediaOffset } : {}),
+      })
     } else if (op.kind === 'effect') {
       const asset = op.assetId ? assets.get(op.assetId) : undefined
       const until = asset ? Math.min(end, start + (asset.duration - Number(op.params?.offset ?? 0))) : end

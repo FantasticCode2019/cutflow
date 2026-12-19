@@ -174,12 +174,12 @@ function player(
         overlay.pause()
         overlay.style.visibility = 'hidden'
         const next = upcoming.find((item) => item.start > time)
-        if (next) load(overlay, next.assetId, 0)
+        if (next) load(overlay, next.assetId, next.mediaOffset ?? 0)
       }
       shown = undefined
       return
     }
-    const position = time - active.start
+    const position = time - active.start + (active.mediaOffset ?? 0)
     const drift = Math.abs(overlay.currentTime - position)
     if (force || active !== shown || (!overlay.seeking && overlay.readyState >= 2 && drift > 0.07)) {
       load(overlay, active.assetId, position)
@@ -219,7 +219,7 @@ function player(
     t.music.forEach((m, i) => {
       const el = music[i]
       if (time >= m.start && time < m.end && running && !muted) {
-        const position = (time - m.start) % byId.get(m.assetId)!.duration
+        const position = (time - m.start + (m.mediaOffset ?? 0)) % byId.get(m.assetId)!.duration
         if (force || Math.abs(el.currentTime - position) > 0.12) el.currentTime = position
         if (el.paused) start(el)
       } else if (!el.paused) el.pause()

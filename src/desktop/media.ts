@@ -736,14 +736,15 @@ export async function render(
     if (asset?.kind !== 'video') throw new Error('未找到补充画面素材')
     span(overlay.start, overlay.end)
     const duration = overlay.end - overlay.start
-    check(duration, 0, asset.duration + 1e-6)
+    check(duration, 0, asset.duration - (overlay.mediaOffset ?? 0) + 1e-6)
     const first = frameAtOrAfter(overlay.start)
     const after = frameAtOrAfter(overlay.end)
     if (after <= first) continue
     const slot = addInput(asset.path)
     graph.push(
-      `[${slot}:V:0]setpts=PTS-STARTPTS,trim=duration=${seconds(duration)},` +
-        `settb=AVTB,setpts=PTS+${seconds(overlay.start)}/TB,${fit(asset, width, height)}[b${slot}]`,
+      `[${slot}:V:0]settb=AVTB,setpts=PTS-STARTPTS-${seconds(overlay.mediaOffset ?? 0)}/TB,` +
+        `fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},` +
+        `settb=AVTB,setpts=PTS-STARTPTS+${seconds(overlay.start)}/TB,${fit(asset, width, height)}[b${slot}]`,
     )
     graph.push(`${picture}[b${slot}]overlay=enable='between(n,${first},${after - 1})'[layer${slot}]`)
     picture = `[layer${slot}]`
@@ -772,7 +773,7 @@ export async function render(
     check(track.volume, 0, 1)
     const slot = addInput(asset.path, true)
     graph.push(
-      `[${slot}:a:0]atrim=duration=${seconds(track.end - track.start)},asetpts=PTS-STARTPTS,${stereo},` +
+      `[${slot}:a:0]atrim=start=${seconds(track.mediaOffset ?? 0)}:duration=${seconds(track.end - track.start)},asetpts=PTS-STARTPTS,${stereo},` +
         `volume=${track.volume},adelay=${Math.round(track.start * HZ)}S:all=1[m${slot}]`,
     )
     mix.push(`[m${slot}]`)

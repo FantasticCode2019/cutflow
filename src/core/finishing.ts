@@ -1,3 +1,4 @@
+import { sourceSpans } from './sequence'
 import { outputSpan, toSource, validate } from './timeline'
 import type { Asset, Operation, Project, Timeline } from './types'
 
@@ -14,6 +15,7 @@ function joins(project: Project, t: Timeline) {
   const splits = new Set(
     project.operations.filter((o) => o.kind === 'split' && o.status === 'applied').map((o) => o.start),
   )
+  for (const span of sourceSpans(project)) splits.add(span.start)
   return t.clips
     .slice(1)
     .filter((clip, i) => {

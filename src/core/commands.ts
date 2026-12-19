@@ -376,7 +376,7 @@ export function correctPlan(prompt: string, project: Project) {
       const best = choices.sort(
         (a, b) => Math.abs(a.duration - duration) - Math.abs(b.duration - duration),
       )[0]
-      operations[operations.indexOf(track)] = { ...track, assetId: best.id }
+      operations[operations.indexOf(track)] = { ...track, assetId: best.id, mediaOffset: undefined }
       messages.push('配乐已换为 ' + best.name)
       changed = true
     }

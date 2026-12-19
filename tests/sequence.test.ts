@@ -50,3 +50,43 @@ test('range cardinality, length and actual media bounds are enforced', () => {
   }
   assert.throws(() => sourceSpans({ ...p, ranges: [] }), /数量/)
 })
+
+test('layer offsets are validated and a B-roll clip ends at the remaining media duration', () => {
+  const music: Asset = { ...asset, id: 'song', kind: 'audio' }
+  const doc: Project = {
+    ...p,
+    assets: [asset, music],
+    operations: [
+      { id: 'b', kind: 'overlay', start: 1, end: 8, status: 'applied', mediaOffset: 8, assetId: 'a' },
+      { id: 'm', kind: 'music', start: 0, end: 8, status: 'applied', mediaOffset: 3, assetId: 'song' },
+    ],
+  }
+  const t = compile(doc)
+  assert.equal(t.overlays?.[0].end, 3)
+  assert.equal(t.overlays?.[0].mediaOffset, 8)
+  assert.equal(t.music[0].mediaOffset, 3)
+  doc.operations[0].mediaOffset = 10
+  assert.throws(() => compile(doc), /入点/)
+})
+test('two adjacent ranges of the same original retain an explicit shot boundary', () => {
+  const t = compile({
+    ...p,
+    ranges: [
+      { in: 0, out: 2 },
+      { in: 2, out: 4 },
+    ],
+    operations: [
+      {
+        id: 'transition',
+        kind: 'effect',
+        effect: 'transition',
+        start: 0,
+        end: 4,
+        status: 'applied',
+        params: { duration: 0.4, style: 'fade' },
+      },
+    ],
+  })
+  assert.equal(t.duration, 3.6)
+  assert.equal(t.transitions?.length, 1)
+})
