@@ -1,0 +1,138 @@
+.top .queue-button {
+  min-width: 62px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.top .queue-button[data-status='running'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.top .queue-button[data-status='failed'] {
+  color: var(--danger);
+}
+
+dialog:has(.export-queue) {
+  width: min(650px, 90vw);
+}
+.export-queue {
+  display: flex;
+  flex-direction: column;
+  max-height: min(630px, calc(100vh - 164px));
+  font-variant-numeric: tabular-nums;
+}
+.export-queue .queue-empty {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 48px 0;
+  color: var(--ink);
+}
+.export-queue .queue-empty svg {
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+}
+.export-queue .queue-summary,
+.export-queue .queue-title,
+.export-queue footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.export-queue .queue-summary {
+  margin: -6px 0 6px;
+  font-size: 12px;
+}
+.export-queue .queue-list {
+  margin: 0;
+  padding: 0 3px;
+  list-style: none;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.export-queue li {
+  --state: var(--muted);
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 94px;
+  align-items: start;
+  gap: 11px;
+  padding: 11px 2px;
+}
+.export-queue li + li {
+  border-top: 1px solid var(--line);
+}
+.export-queue [data-status='running'] {
+  --state: var(--accent);
+}
+.export-queue [data-status='done'] {
+  --state: var(--teal);
+}
+.export-queue [data-status='failed'] {
+  --state: var(--danger);
+}
+.export-queue li > svg {
+  color: var(--state);
+  margin-top: 1px;
+}
+.export-queue .queue-title b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.export-queue .queue-title span {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--state);
+}
+.export-queue .queue-info small,
+.export-queue .queue-title b {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.export-queue .queue-info small {
+  margin-top: 2px;
+}
+.export-queue .queue-path {
+  direction: rtl;
+  text-align: left;
+  user-select: all;
+}
+.export-queue progress {
+  display: block;
+  margin: 9px 0 0;
+  height: 5px;
+}
+.export-queue .error {
+  max-height: 74px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.export-queue .queue-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  font-size: 12px;
+}
+.export-queue .queue-actions button:not(.icon) {
+  padding-inline: 8px;
+}
+.export-queue .queue-actions svg {
+  width: 14px;
+  height: 14px;
+}
+.export-queue [data-action='retry'] {
+  color: var(--accent);
+}
+.export-queue [data-action='cancel']:hover:not(:disabled) {
+  color: var(--danger);
+}
+.export-queue footer {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 0;
+}
