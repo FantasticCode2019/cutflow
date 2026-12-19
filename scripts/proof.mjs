@@ -42,15 +42,28 @@ try {
     dialog.showMessageBoxSync = () => 1
   }, video)
   const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
+  // Each completed invocation receives a fresh cutmedia URL, including
+  // cache hits. The previous clip may still be playable after a click.
+  let previous = ''
   const ready = async () => {
     await page.waitForFunction(
-      () =>
-        document.querySelector('.proof video')?.readyState >= 2 || document.querySelector('.proof .error'),
-      null,
+      (previous) => {
+        const video = document.querySelector('.proof video')
+        return (
+          document.querySelector('.proof .error') ||
+          (video?.readyState >= 2 && video.currentSrc && video.currentSrc !== previous)
+        )
+      },
+      previous,
       { timeout: 90000 },
     )
     assert.equal(await page.locator('.proof .error').count(), 0, await page.locator('.proof').innerText())
-    return page.locator('.proof video').evaluate((v) => v.duration)
+    const { source, duration } = await page
+      .locator('.proof video')
+      .evaluate((v) => ({ source: v.currentSrc, duration: v.duration }))
+    previous = source
+    console.log((await page.locator('.proof-range').innerText()).replaceAll('\n', ' '), duration)
+    return duration
   }
   await click('导入素材')
   const clip = page.locator('.clip').first()
@@ -73,7 +86,9 @@ try {
   const duration = await ready()
   assert.ok(Math.abs(duration - seconds) < 0.08, duration + ' vs ' + seconds)
   await click('全片')
-  assert.ok(Math.abs((await ready()) - 12) < 0.01)
+  await page.locator('.proof-range button[aria-pressed="true"]').filter({ hasText: '全片' }).waitFor()
+  const full = await ready()
+  assert.ok(Math.abs(full - 12) < 0.01, 'Full playback duration: ' + full)
   assert.match(await page.locator('.proof-range').innerText(), /0 \/ 2 段/)
   await click('选区')
   assert.equal(await ready(), duration)
@@ -81,8 +96,11 @@ try {
   if (process.env.CUTFLOW_PROOF_SCREENSHOT)
     await page.screenshot({ path: process.env.CUTFLOW_PROOF_SCREENSHOT })
   await page.getByLabel('平台模板').selectOption('shorts')
-  await click('全片')
-  await click('选区')
+  // Cover cancellation without relying on the modal staying centered
+  // while the video and progress bar replace each other.
+  await page.getByRole('button', { name: '全片', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '选区', exact: true }).press('Enter')
+  await page.locator('.proof-range button[aria-pressed="true"]').filter({ hasText: '选区' }).waitFor()
   assert.equal(await ready(), duration)
   assert.equal(await page.locator('.proof video').evaluate((v) => v.videoWidth), 360)
   assert.match(await page.locator('.proof-range').innerText(), /连续合成/)
