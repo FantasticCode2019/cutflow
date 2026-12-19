@@ -1,3 +1,4 @@
+import { IpcRouter, notifications } from './ipc/router'
 import { restoreSteps, remapAssetIds, type SavedStep } from '../core/history'
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } from 'electron'
 import { extname, join, resolve, isAbsolute, basename, dirname } from 'node:path'
@@ -92,9 +93,11 @@ let win: BrowserWindow
 protocol.registerSchemesAsPrivileged([
   { scheme: 'cutmedia', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
 ])
-const send = (event: string, data: unknown) => {
+const router = new IpcRouter()
+const { handle } = router
+const send = notifications((event, data) => {
   if (!win.isDestroyed()) win.webContents.send(event, data)
-}
+})
 const queue = new ExportQueue((items) => send('queue-changed', items))
 async function job<T>(key: string, work: (signal: AbortSignal) => Promise<T>) {
   jobs.get(key)?.abort()
@@ -182,8 +185,7 @@ function checkDestination(file: string, ext: string) {
   )
     throw Error('请使用新的 ' + ext + ' 文件名，避免覆盖素材')
 }
-ipcMain.on('retain', (e, ids: string[]) => {
-  if (e.senderFrame?.url !== page) return
+router.on('retain', (ids) => {
   const keep = new Set(ids)
   for (const [id, task] of cacheTasks)
     if (!keep.has(id)) {
@@ -194,16 +196,7 @@ ipcMain.on('retain', (e, ids: string[]) => {
       assets.delete(id)
     }
 })
-ipcMain.on('cancel', (e, key: string) => {
-  if (e.senderFrame?.url === page) jobs.get(key)?.abort()
-})
-function handle<T extends unknown[]>(key: string, fn: (...args: T) => unknown) {
-  ipcMain.handle(key, (e, ...args) => {
-    if (e.senderFrame !== win.webContents.mainFrame || e.senderFrame?.url !== page)
-      throw Error('无效的请求来源')
-    return fn(...(args as T))
-  })
-}
+router.on('cancel', (key) => jobs.get(key)?.abort())
 handle('settings', showSettings)
 handle('capabilities', capabilities)
 handle('pick', async (currentCount: number) => {
@@ -218,7 +211,7 @@ handle('drop', (files: string[], currentCount: number) => {
   checkAssetCount(currentCount + files.length)
   return job('import', (s) => ingest(files, s))
 })
-handle('extract-audio', (id: string, currentCount: number) =>
+handle('extractAudio', (id: string, currentCount: number) =>
   job('import', async (signal) => {
     checkAssetCount(currentCount + 1)
     const video = assets.get(id)
@@ -248,7 +241,7 @@ handle('demo', () =>
     ),
   ),
 )
-handle('speech-sample', () =>
+handle('speechSample', () =>
   job('import', (signal) =>
     ingest(
       [join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'samples', 'ai_talk_en.mp4')],
@@ -367,13 +360,13 @@ handle('save', async (p: Project, steps: SavedStep[]) => {
   await store.remember(filePath).catch(() => {})
   return true
 })
-handle('voice-preview', (data: Uint8Array) => job('voice-preview', (s) => previewSpeech(data, s)))
+handle('previewSpeech', (data: Uint8Array) => job('voice-preview', (s) => previewSpeech(data, s)))
 handle('transcribe', (data: Uint8Array) => {
   jobs.get('voice-preview')?.abort()
   return job('assistant', (s) => transcribe(data, s))
 })
 const analysisDir = () => join(app.getPath('userData'), 'transcripts-v1')
-handle('clear-analysis-cache', async () => {
+handle('clearAnalysisCache', async () => {
   if (jobs.has('assistant')) throw Error('请先暂停剪辑助手，再清理缓存')
   await clearTranscriptCache(analysisDir())
 })
@@ -396,7 +389,7 @@ handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en') =>
     return transcribeTimeline(p, language, signal, (msg) => send('transcript-progress', msg), analysisDir())
   }),
 )
-handle('translate-captions', (lines: string[], target: string) =>
+handle('translateCaptions', (lines: string[], target: string) =>
   job('assistant', (signal) =>
     translateCaptions(
       lines,
@@ -417,7 +410,7 @@ handle('translate-captions', (lines: string[], target: string) =>
     ),
   ),
 )
-handle('translate-speech', (p: Project) =>
+handle('translateSpeech', (p: Project) =>
   job('assistant', (signal) => {
     hydrate(p)
     if (capabilities().asr !== 'local') throw Error('原声译英需要本地 Whisper 多语言模型')
@@ -430,7 +423,7 @@ handle('translate-speech', (p: Project) =>
     )
   }),
 )
-handle('analyze-scenes', (id: string, part: number = 0) =>
+handle('analyzeScenes', (id: string, part: number = 0) =>
   job('scenes', (signal) => {
     const asset = assets.get(id),
       path = paths.get(id)
@@ -438,13 +431,13 @@ handle('analyze-scenes', (id: string, part: number = 0) =>
     return analyzeScenes(asset, path, signal, part)
   }),
 )
-handle('identify-speakers', (p: Project, mode?: 'stereo' | 'mixed') =>
+handle('identifySpeakers', (p: Project, mode?: 'stereo' | 'mixed') =>
   job('assistant', (signal) => {
     hydrate(p)
     return identifySpeakers(p, signal, mode)
   }),
 )
-handle('import-srt', async () => {
+handle('importSrt', async () => {
   const { filePaths } = await dialog.showOpenDialog(win, {
     properties: ['openFile'],
     filters: [{ name: '字幕文件', extensions: ['srt', 'vtt'] }],
@@ -455,7 +448,7 @@ handle('import-srt', async () => {
     throw Error('请使用 8 MB 以内的 SRT 或 VTT 字幕')
   return parseSrt(await readFile(path, 'utf8'))
 })
-handle('export-srt', async (p: Project) => {
+handle('exportSrt', async (p: Project) => {
   const t = hydrate(p)
   if (!t.captions.length) throw Error('请先生成字幕')
   const { filePath } = await dialog.showSaveDialog(win, {
@@ -495,7 +488,7 @@ async function writeRecipe(file: string, doc: unknown) {
     await unlink(tmp).catch(() => {})
   }
 }
-handle('recipe', async (p: Project) => {
+handle('saveRecipe', async (p: Project) => {
   hydrate(p)
   await checkSources(p)
   const srt = recipeSrt(p)
@@ -561,7 +554,7 @@ handle(
       return { ...stats, url: 'cutmedia://local/' + proofId }
     }),
 )
-handle('package', (p: Project) =>
+handle('packageProject', (p: Project) =>
   job('export', async (signal) => {
     hydrate(p)
     const { filePaths } = await dialog.showOpenDialog(win, {
@@ -601,25 +594,25 @@ async function chooseBatch() {
   })
   return filePaths[0]
 }
-handle('app-version', () => app.getVersion())
+handle('appVersion', () => app.getVersion())
 // The renderer can only reference the last eligible official update.
 let offered: { version: string; installer: Installer } | undefined
 function currentInstaller(version: string) {
   if (!offered || offered.version !== version) throw Error('请重新检查更新')
   return offered.installer
 }
-handle('check-update', async () => {
+handle('checkUpdate', async () => {
   offered = undefined
   const result = await checkUpdate(app.getVersion())
   if (result.status === 'available' && result.installer)
     offered = { version: result.latest, installer: result.installer }
   return result
 })
-handle('download-installer', (version: string) => {
+handle('downloadInstaller', (version: string) => {
   const installer = currentInstaller(version)
   return shell.openExternal(releasePage + '/download/v' + version + '/' + installer.name)
 })
-handle('check-installer', (version: string) =>
+handle('checkInstaller', (version: string) =>
   job('installer', async (signal) => {
     const installer = currentInstaller(version)
     const { filePaths, canceled } = await dialog.showOpenDialog(win, {
@@ -638,9 +631,9 @@ handle('check-installer', (version: string) =>
     return 'matched'
   }),
 )
-handle('open-releases', () => shell.openExternal(releasePage))
-handle('export-queue', () => queue.list())
-handle('queue-action', (action: QueueAction, id?: string) => {
+handle('openReleases', () => shell.openExternal(releasePage))
+handle('exportQueue', () => queue.list())
+handle('queueAction', (action: QueueAction, id?: string) => {
   if (action === 'retry') {
     const item = queue.list().find((item) => item.id === id)
     if (item && item.mode !== 'batch') {
@@ -650,7 +643,7 @@ handle('queue-action', (action: QueueAction, id?: string) => {
   }
   return queue.action(action, id)
 })
-handle('enqueue-export', (request: QueueRequest) =>
+handle('enqueueExport', (request: QueueRequest) =>
   job('export', async (signal) => {
     const { project, mode, quality, platform } = request
     const timeline = hydrate(project)
@@ -678,7 +671,7 @@ handle('batch', (p: Project, q: Quality, id: string, encoding?: Encoding) =>
   }),
 )
 handle(
-  'export',
+  'exportVideo',
   (
     p: Project,
     quality: Quality,
@@ -744,6 +737,7 @@ app.whenReady().then(async () => {
       nodeIntegration: false,
     },
   })
+  router.connect(ipcMain, page, () => (win.isDestroyed() ? undefined : win.webContents.mainFrame))
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
     cb(
       wc === win.webContents &&

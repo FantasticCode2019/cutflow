@@ -1,0 +1,198 @@
+import { templates } from '../../core/delivery'
+import { maxAssets } from '../../core/document'
+import { validateEncoding, type Encoding } from '../../core/encoding'
+import type { MessageName, Payloads, RequestName, WireArgs } from './channels'
+
+type Check = (value: unknown) => boolean
+const text = (v: unknown) => typeof v === 'string'
+const id = (v: unknown) => typeof v === 'string' && v.length > 0
+const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const count = (v: unknown) => number(v) && Number.isSafeInteger(v) && v >= 0
+const flag: Check = (v) => typeof v === 'boolean'
+const none: Check = (v) => v === undefined
+const optional =
+  (check: Check): Check =>
+  (v) =>
+    v === undefined || check(v)
+const nullable =
+  (check: Check): Check =>
+  (v) =>
+    v === null || check(v)
+const oneOf =
+  (...choices: unknown[]): Check =>
+  (v) =>
+    choices.includes(v)
+const record = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype
+
+// Reject holes in arrays instead of allowing Array.every to skip them.
+const list =
+  (check: Check, max = Infinity): Check =>
+  (v) => {
+    if (!Array.isArray(v) || v.length > max) return false
+    for (const item of v) if (!check(item)) return false
+    return true
+  }
+function fields(rules: Record<string, Check>): Check {
+  const names = Object.keys(rules)
+  return (v) => record(v) && names.every((key) => rules[key](v[key]))
+}
+
+const fraction: Check = (v) => number(v) && v >= 0 && v <= 1
+const quality = oneOf(720, 1080, 2160)
+const platform: Check = (v) => typeof v === 'string' && Object.hasOwn(templates, v)
+const frames: Check = (v) => record(v) && Object.values(v).every(text)
+const recording: Check = (v) => v instanceof Uint8Array
+const encoding: Check = (v) => {
+  if (!record(v)) return false
+  // Use the same scalar constraints and messages as direct exports.
+  validateEncoding(v as Encoding)
+  return true
+}
+const selection: Check = (v) => Array.isArray(v) && v.length === 2 && number(v[0]) && number(v[1])
+const asset = fields({ id, path: id, name: text, kind: oneOf('video', 'audio'), duration: number })
+const cue = fields({ id, start: number, end: number, text })
+const operation = fields({
+  id,
+  kind: id,
+  status: oneOf('applied', 'pending', 'disabled'),
+  start: number,
+  end: number,
+})
+// The renderer supplies asset IDs. Registry hydration replaces all paths
+// and checkProject validates the actual edit against the trusted assets.
+const edit = {
+  version: oneOf(1),
+  revision: count,
+  name: text,
+  sequence: list(id),
+  operations: list(operation),
+  ratio: oneOf('16:9', '9:16', '1:1', 'original'),
+}
+const project = fields({ ...edit, assets: list(fields({ id }), maxAssets) })
+const steps = list(fields({ action: text, assetIds: list(id, maxAssets), edit: fields(edit) }), 10)
+const mode = oneOf('movie', 'flat', 'batch')
+const queueRequest = fields({ project, mode, quality, encoding: optional(encoding), platform, frames })
+const queue = list(
+  fields({
+    id,
+    path: id,
+    name: text,
+    mode,
+    quality,
+    encoding,
+    platform,
+    status: oneOf('waiting', 'running', 'done', 'failed', 'cancelled'),
+    progress: fraction,
+  }),
+)
+const update: Check = (v) => {
+  if (!record(v)) return false
+  if (oneOf('none', 'timeout', 'limited', 'network', 'invalid')(v.status)) return true
+  return (
+    oneOf('current', 'available', 'ahead')(v.status) &&
+    id(v.latest) &&
+    optional(fields({ name: id, size: count, sha256: id }))(v.installer)
+  )
+}
+
+// Each method must specify a check for every positional argument (including
+// optional arguments) and its return value. Deeper rules live in the domain.
+type Checks<T extends unknown[]> = { [I in keyof T]-?: Check }
+const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
+  appVersion: [[], id],
+  checkUpdate: [[], update],
+  downloadInstaller: [[id], none],
+  checkInstaller: [[id], oneOf('matched', 'mismatch', null)],
+  openReleases: [[], none],
+  settings: [[], none],
+  capabilities: [[], fields({ asr: oneOf('local', 'remote', null), llm: nullable(text) })],
+
+  pick: [[count], list(asset)],
+  drop: [[list(id), count], list(asset)],
+  demo: [[], list(asset)],
+  speechSample: [[], list(asset)],
+  extractAudio: [[id, count], nullable(asset)],
+  align: [[id, id], number],
+  analyzeScenes: [
+    [id, optional(count)],
+    fields({
+      assetId: id,
+      start: number,
+      end: number,
+      scenes: list(fields({ start: number, end: number, frames: Array.isArray })),
+    }),
+  ],
+
+  open: [
+    [optional(id)],
+    nullable(fields({ project, history: list(fields({ project, action: text })), relinked: flag })),
+  ],
+  recent: [[], list(fields({ key: id, name: text, draft: flag, modified: optional(number) }))],
+  backup: [[id, project, steps], none],
+  forget: [[id], none],
+  save: [[project, steps], flag],
+
+  previewSpeech: [[recording], text],
+  transcribe: [[recording], text],
+  transcript: [[project, oneOf('auto', 'zh', 'en')], list(cue)],
+  translateSpeech: [[project], list(cue)],
+  translateCaptions: [[list(text), id], nullable(list(text))],
+  identifySpeakers: [[project, optional(oneOf('stereo', 'mixed'))], list(cue)],
+  clearAnalysisCache: [[], none],
+  importSrt: [[], nullable(list(cue))],
+  exportSrt: [[project], flag],
+  plan: [
+    [
+      text,
+      project,
+      number,
+      optional(fields({ start: number, end: number, speed: number, volume: number, zoom: number })),
+      optional(flag),
+      optional(list(text, 3)),
+    ],
+    list(operation),
+  ],
+  silence: [[project], list(operation)],
+
+  proof: [
+    [project, frames, optional(platform), optional(quality), optional(selection)],
+    fields({ url: id, start: number, end: number, parts: count, reused: count, hit: flag, continuous: flag }),
+  ],
+  packageProject: [[project], nullable(id)],
+  saveRecipe: [[project], nullable(id)],
+  batch: [[project, quality, platform, optional(encoding)], nullable(id)],
+  exportVideo: [
+    [project, quality, frames, optional(platform), optional(flag), optional(encoding)],
+    nullable(id),
+  ],
+  enqueueExport: [[queueRequest], nullable(id)],
+  exportQueue: [[], queue],
+  queueAction: [[oneOf('cancel', 'retry', 'remove', 'clear'), optional(id)], none],
+}
+
+export const messageChecks: { [K in MessageName]: Checks<WireArgs<K>> } = {
+  retain: [list(id, maxAssets)],
+  cancel: [oneOf('assistant', 'export', 'import', 'sync', 'proof', 'voice-preview', 'scenes', 'installer')],
+}
+export const eventChecks: Record<keyof Payloads, Check> = {
+  status: text,
+  progress: fraction,
+  'proof-progress': fraction,
+  'transcript-progress': text,
+  'queue-changed': queue,
+  strip: fields({ id, strip: id }),
+  peaks: fields({ id, peaks: list(number) }),
+}
+
+export function validArgs(args: unknown[], checks: Check[]) {
+  return args.length <= checks.length && checks.every((check, i) => check(args[i]))
+}
+
+export function checkRequest(name: RequestName, args: unknown[]) {
+  if (!validArgs(args, calls[name][0])) throw Error('无效的请求参数 · ' + name)
+}
+
+export function checkReply(name: RequestName, value: unknown) {
+  if (!calls[name][1](value)) throw Error('无效的返回数据 · ' + name)
+}
