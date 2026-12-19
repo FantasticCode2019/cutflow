@@ -40,6 +40,10 @@ const extensions = [
   'avi',
   'mts',
   'm2ts',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
   'mp3',
   'm4a',
   'aac',
@@ -67,7 +71,7 @@ const chooseOriginal: Relink = async (path, changed, required) => {
   const { filePaths } = await dialog.showOpenDialog(win, {
     title: '重新关联素材',
     properties: ['openFile'],
-    filters: [{ name: '视频和音频', extensions }],
+    filters: [{ name: '视频、图片和音频', extensions }],
   })
   return filePaths[0] ?? null
 }
@@ -186,7 +190,7 @@ handle('capabilities', capabilities)
 handle('pick', async (currentCount: number) => {
   const { filePaths } = await dialog.showOpenDialog(win, {
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: '视频和音频', extensions }],
+    filters: [{ name: '视频、图片和音频', extensions }],
   })
   checkAssetCount(currentCount + filePaths.length)
   return job('import', (s) => ingest(filePaths, s))

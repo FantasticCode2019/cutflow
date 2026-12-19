@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Clapperboard,
   Grid2X2,
+  Image as ImageIcon,
   Layers,
   List,
   Plus,
@@ -54,7 +55,7 @@ export function Library({
   const used = useMemo(() => usedAssets(p), [p])
   const visible = p.assets.filter(
     (a) =>
-      (filter === '全部' || (filter === '视频') === (a.kind === 'video')) &&
+      (filter === '全部' || filter === (a.still ? '图片' : a.kind === 'video' ? '视频' : '音频')) &&
       a.name.toLowerCase().includes(query.toLowerCase()),
   )
   return (
@@ -101,7 +102,7 @@ export function Library({
             )}
           </div>
           <div className="filters">
-            {['全部', '视频', '音频'].map((f) => (
+            {['全部', '视频', '图片', '音频'].map((f) => (
               <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
                 {f}
               </button>
@@ -119,7 +120,9 @@ export function Library({
                 title={
                   a.name +
                   ' · ' +
-                  (a.width ? a.width + ' × ' + a.height + ' · ' + a.fps.toFixed(1) + ' fps' : '音频')
+                  (a.width
+                    ? a.width + ' × ' + a.height + ' · ' + (a.still ? '静态图片' : a.fps.toFixed(1) + ' fps')
+                    : '音频')
                 }
               >
                 <button
@@ -132,8 +135,11 @@ export function Library({
                   }}
                 >
                   <div className="thumb" style={{ backgroundImage: a.poster ? 'url(' + a.poster + ')' : '' }}>
-                    {!a.poster && (a.kind === 'video' ? <Film /> : <AudioLines />)}
-                    <small>{stamp(a.duration, false)}</small>
+                    {!a.poster && (a.still ? <ImageIcon /> : a.kind === 'video' ? <Film /> : <AudioLines />)}
+                    <small>
+                      {a.still && <ImageIcon aria-label="图片" />}
+                      {stamp(a.duration, false)}
+                    </small>
                   </div>
                   <span>
                     {a.kind === 'video' && !p.sequence.includes(a.id) ? '补充 · ' : ''}

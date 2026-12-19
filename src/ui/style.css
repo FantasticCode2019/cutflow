@@ -397,6 +397,9 @@ header {
   border-radius: 6px;
 }
 .thumb small {
+  display: flex;
+  align-items: center;
+  gap: 3px;
   position: absolute;
   right: 4px;
   bottom: 4px;
@@ -405,6 +408,10 @@ header {
   padding: 2px 3px;
   border-radius: 3px;
   color: white;
+}
+.thumb small svg {
+  width: 12px;
+  height: 12px;
 }
 .asset .icon {
   position: absolute;
@@ -1128,7 +1135,12 @@ footer {
   border: 1px dashed var(--edge);
 }
 .library .filters {
-  padding: 9px 12px;
+  padding: 9px 10px;
+  gap: 2px;
+  white-space: nowrap;
+}
+.library .filters button {
+  padding-inline: 5px;
 }
 .library .filters .icon {
   height: 23px;
@@ -1181,9 +1193,6 @@ footer {
   }
   .library-tabs .tab svg {
     display: none;
-  }
-  .library .filters button {
-    padding-inline: 6px;
   }
 }
 @media (max-height: 780px) {

@@ -433,7 +433,7 @@ export function Preview({
             <p>
               {t.sourceDuration
                 ? '在指令列表中停用删除操作来恢复画面'
-                : '支持 MP4、MOV、MKV、WebM 和音频素材'}
+                : '支持视频、音频及 PNG、JPEG、WebP 静态图片'}
             </p>
             <button className="primary" onClick={pick}>
               <Import />
