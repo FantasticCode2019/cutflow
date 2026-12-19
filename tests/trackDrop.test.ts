@@ -79,6 +79,14 @@ test('dropping just before or after the same clip does not request a reorder', (
   assert.equal(changesOrder(2, 3), false)
 })
 
+test('dragging from a disjoint selection collects all clips even beside the grabbed handle', () => {
+  assert.equal(changesOrder([0, 2], 3), true)
+  assert.equal(changesOrder([0, 2], 0), true)
+  assert.equal(changesOrder([1, 2], 2), false)
+  assert.equal(changesOrder([1, 2], 3), false)
+  assert.equal(changesOrder([1, 2], 0), true)
+})
+
 test('only edges inside the viewport scroll, with symmetric acceleration', () => {
   assert.equal(scrollSpeed(-1, 900), 0)
   assert.equal(scrollSpeed(901, 900), 0)

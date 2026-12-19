@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { TrackSelection } from '../core/groupEditing'
 import { editSnapshot } from '../core/document'
 import { remapPlayhead } from '../core/editorHistory'
 import { isLayer } from '../core/layerEditing'
@@ -13,6 +14,7 @@ export function useEditorPlayback(project: Project, edited: Timeline, pause: () 
   const [candidate, showVariant] = useState<Variant>()
   const [range, mark] = useState<Range>()
   const [selected, select] = useState<Clip>()
+  const [group, setGroup] = useState<TrackSelection>()
   const [op, highlight] = useState<Operation>()
   const layer = !original && !candidate && isLayer(op) ? op : undefined
   const displayed = useMemo(
@@ -25,6 +27,7 @@ export function useEditorPlayback(project: Project, edited: Timeline, pause: () 
   )
 
   function clear() {
+    setGroup(undefined)
     mark(undefined)
     select(undefined)
     highlight(undefined)
@@ -131,6 +134,11 @@ export function useEditorPlayback(project: Project, edited: Timeline, pause: () 
     previewVersion,
     toggle,
     clear,
+    group,
+    chooseGroup: (next?: TrackSelection) => {
+      clear()
+      setGroup(next)
+    },
     resetPlayback,
     position,
     selectAfterEdit,

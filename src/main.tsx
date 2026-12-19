@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import type { Asset, Operation } from './core/types'
 import type { Capability } from './core/bridge'
+import { changeEdge } from './core/extendTrim'
+import { moveSelection } from './core/groupEditing'
 import { insertClip, moveClip, type Arrangement } from './core/rearrange'
 import { isLayer, layerSpan, newLayer, placeLayer, splitLayer, type LayerOp } from './core/layerEditing'
 import { appendMedia } from './core/sequence'
@@ -31,7 +33,6 @@ import { describe, Icon } from './ui/common'
 import { Assistant } from './ui/Assistant'
 import { Transcript } from './ui/Transcript'
 import { Speakers } from './ui/Speakers'
-import { Bilingual } from './ui/Bilingual'
 import { syncCaption } from './core/bilingual'
 import Variants from './ui/Variants'
 import { Recent } from './ui/Recent'
@@ -44,7 +45,7 @@ import { Library } from './ui/Library'
 import { LayerInspector } from './ui/LayerInspector'
 import { Preview } from './ui/Preview'
 import { Tracks, type Range } from './ui/Tracks'
-import { SkillPanel, type SkillLaunch } from './ui/SkillPanel'
+import type { SkillLaunch } from './ui/SkillPanel'
 import { editorTools } from './core/skills/editorTools'
 import { placeResult } from './core/skills/placement'
 import { effectDraft } from './core/effects'
@@ -57,6 +58,8 @@ const Edit = lazy(() => loadDialogs().then((m) => ({ default: m.Edit })))
 const Delivery = lazy(() => loadDialogs().then((m) => ({ default: m.Delivery })))
 const Proof = lazy(() => loadDialogs().then((m) => ({ default: m.Proof })))
 const Help = lazy(() => loadDialogs().then((m) => ({ default: m.Help })))
+const Bilingual = lazy(() => import('./ui/Bilingual').then((m) => ({ default: m.Bilingual })))
+const SkillPanel = lazy(() => import('./ui/SkillPanel').then((m) => ({ default: m.SkillPanel })))
 const EffectPanel = lazy(() => import('./ui/EffectPanel').then((m) => ({ default: m.EffectPanel })))
 
 function App() {
@@ -391,6 +394,7 @@ function App() {
   }
   function modify(kind: Operation['kind']) {
     if (original || !t.duration) return
+    if (playback.group) return notify('请先退出多选，或用「移动所选」调整整组位置')
     if (layer && kind === 'split') return divideLayer()
     if (layer && kind === 'cut') return removeLayer()
     if (kind === 'cut' && range) return trimRange(range)
@@ -806,6 +810,13 @@ function App() {
         focus={candidate ? viewStep : focus}
         modify={modify}
         trimRange={trimRange}
+        locks={editor.locks}
+        toggleLock={editor.toggleLock}
+        group={playback.group}
+        chooseGroup={playback.chooseGroup}
+        moveGroup={(items, move) => rearrange('批量移动', () => moveSelection(p, items, move))}
+        editEdge={(change) => rearrange(change.roll ? '联动切点' : '向外恢复', () => changeEdge(p, change))}
+        notify={notify}
         detach={(clip) => {
           if (!dialog) void separate(clip)
         }}
@@ -819,64 +830,6 @@ function App() {
         strips={strips}
         pause={pause}
       />
-      {dialog === 'skills' && (
-        <SkillPanel
-          project={p}
-          initial={skill}
-          time={clock.time}
-          clip={selected ?? edited.clips[clipAt(edited, clock.time)]}
-          edit={launchEditorTool}
-          close={close}
-          busy={setExporting}
-          add={(asset, placement, title) => {
-            if (!editor.isCurrent()) return '工程已切换，保留文件但未加入素材库。'
-            let change: Partial<typeof p>
-            let message = ''
-            try {
-              change = placeResult(p, asset, placement, selected ?? edited.clips[clipAt(edited, clock.time)])
-            } catch (e) {
-              message = (e as Error).message + '。仅加入素材库。'
-              change = { assets: [...p.assets, asset] }
-            }
-            if (!commit(change, title + ' · ' + asset.name)) return '已保存文件，请手动导入。'
-            tab('assets')
-            if (placement === 'append' && !message) playback.selectAfterEdit(edited.duration)
-            return (
-              message ||
-              {
-                library: '已加入素材库。',
-                append: '已追加到主轨。',
-                replace: '已替换主轨素材，原片保留在素材库。',
-              }[placement]
-            )
-          }}
-        />
-      )}
-      {dialog === 'recent' && (
-        <Recent
-          items={recents}
-          close={close}
-          active={draftKey}
-          open={(item) => {
-            close()
-            void importMedia('open', item)
-          }}
-          forget={forgetRecent}
-        />
-      )}
-      {dialog === 'bilingual' && (
-        <Bilingual
-          project={p}
-          timeline={edited}
-          model={caps.llm}
-          close={close}
-          commit={commit}
-          local={caps.asr === 'local'}
-        />
-      )}
-      {dialog === 'speakers' && (
-        <Speakers project={p} selection={speakerSelection} close={close} commit={commit} />
-      )}
       <Suspense
         fallback={
           <div className="overlay" role="status">
@@ -885,6 +838,70 @@ function App() {
           </div>
         }
       >
+        {dialog === 'skills' && (
+          <SkillPanel
+            project={p}
+            initial={skill}
+            time={clock.time}
+            clip={selected ?? edited.clips[clipAt(edited, clock.time)]}
+            edit={launchEditorTool}
+            close={close}
+            busy={setExporting}
+            add={(asset, placement, title) => {
+              if (!editor.isCurrent()) return '工程已切换，保留文件但未加入素材库。'
+              let change: Partial<typeof p>
+              let message = ''
+              try {
+                change = placeResult(
+                  p,
+                  asset,
+                  placement,
+                  selected ?? edited.clips[clipAt(edited, clock.time)],
+                )
+              } catch (e) {
+                message = (e as Error).message + '。仅加入素材库。'
+                change = { assets: [...p.assets, asset] }
+              }
+              if (!commit(change, title + ' · ' + asset.name)) return '已保存文件，请手动导入。'
+              tab('assets')
+              if (placement === 'append' && !message) playback.selectAfterEdit(edited.duration)
+              return (
+                message ||
+                {
+                  library: '已加入素材库。',
+                  append: '已追加到主轨。',
+                  replace: '已替换主轨素材，原片保留在素材库。',
+                }[placement]
+              )
+            }}
+          />
+        )}
+        {dialog === 'recent' && (
+          <Recent
+            items={recents}
+            close={close}
+            active={draftKey}
+            open={(item) => {
+              close()
+              void importMedia('open', item)
+            }}
+            forget={forgetRecent}
+          />
+        )}
+        {dialog === 'bilingual' && (
+          <Bilingual
+            project={p}
+            timeline={edited}
+            model={caps.llm}
+            close={close}
+            commit={commit}
+            local={caps.asr === 'local'}
+          />
+        )}
+        {dialog === 'speakers' && (
+          <Speakers project={p} selection={speakerSelection} close={close} commit={commit} />
+        )}
+
         {dialog === 'help' && (
           <Help
             caps={caps}

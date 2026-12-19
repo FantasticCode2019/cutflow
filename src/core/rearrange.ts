@@ -1,12 +1,13 @@
 import type { Asset, Cue, Operation, Project, SourceRange, Timeline } from './types'
 import { sourceSpans } from './sequence'
+import { changesOrder } from './trackDrop'
 import { compile, outputSpan, toOutput, toSource } from './timeline'
 import { definition } from './effects'
 import { checkProject } from './document'
 
 const epsilon = 1e-8
-// Each retained block is a pure translation on the unedited clock. There
-// are at most four blocks, even when the source has thousands of cuts.
+// Every retained block is a translation on the unedited clock. Consecutive
+// selected clips move together, without splitting cues at their internal joins.
 type Block = { from: number; until: number; at: number }
 type Timed = { id: string; start: number; end: number }
 export type Arrangement = { project: Project; time: number; splitText: boolean }
@@ -25,7 +26,7 @@ function fragments<T extends Timed>(blocks: Block[], item: T) {
   return pieces
 }
 
-function remap(p: Project, t: Timeline, blocks: Block[], duration: number) {
+export function remap(p: Project, t: Timeline, blocks: Block[], duration: number) {
   const links = new Map<string, Map<Block, string>>()
   let splitText = false
   const transcript = p.transcript
@@ -94,7 +95,7 @@ function arrange(
   p: Project,
   t: Timeline,
   destination: number,
-  edit: Asset | { start: number; end: number },
+  edit: Asset | { start: number; end: number }[],
 ): Arrangement {
   const spans = sourceSpans(p)
   const ranges: SourceRange[] = []
@@ -123,18 +124,20 @@ function arrange(
     ranges.push({ in: 0, out: edit.duration })
     duration += edit.duration
     source(destination, total)
-  } else if (destination < edit.start) {
-    source(0, destination)
-    target = duration
-    source(edit.start, edit.end)
-    source(destination, edit.start)
-    source(edit.end, total)
   } else {
-    source(0, edit.start)
-    source(edit.end, destination)
+    const unselected = (from: number, until: number) => {
+      for (const span of edit) {
+        if (span.end <= from) continue
+        if (span.start >= until) break
+        source(from, Math.min(span.start, until))
+        from = Math.max(from, span.end)
+      }
+      source(from, until)
+    }
+    unselected(0, destination)
     target = duration
-    source(edit.start, edit.end)
-    source(destination, total)
+    for (const span of edit) source(span.start, span.end)
+    unselected(destination, total)
   }
   const { operations, transcript, splitText } = remap(p, t, blocks, duration)
   const project = { ...p, sequence, ranges, operations, transcript }
@@ -149,12 +152,24 @@ function boundary(t: Timeline, index: number) {
 
 // before is the destination gap in the ORIGINAL visible clip list.
 export function moveClip(p: Project, from: number, before: number): Arrangement | null {
+  return moveClips(p, [from], before)
+}
+
+export function moveClips(p: Project, indices: readonly number[], before: number): Arrangement | null {
   const t = compile(p)
-  const clip = t.clips[from]
-  if (!clip) throw Error('请选择有效的视频片段')
+  const sorted = [...new Set(indices)].sort((a, b) => a - b)
+  if (!sorted.length || sorted.some((i) => !Number.isInteger(i) || !t.clips[i]))
+    throw Error('请选择有效的视频片段')
   const destination = boundary(t, before)
-  if (from === before || from + 1 === before) return null
-  return arrange(p, t, destination, { start: clip.sourceStart, end: clip.sourceEnd })
+  if (!changesOrder(sorted, before)) return null
+  const spans: { start: number; end: number }[] = []
+  for (const index of sorted) {
+    const clip = t.clips[index]
+    const previous = spans.at(-1)
+    if (previous && Math.abs(previous.end - clip.sourceStart) <= epsilon) previous.end = clip.sourceEnd
+    else spans.push({ start: clip.sourceStart, end: clip.sourceEnd })
+  }
+  return arrange(p, t, destination, spans)
 }
 
 export function insertClip(

@@ -272,3 +272,61 @@
   background: color-mix(in srgb, var(--danger) 22%, var(--panel));
   color: var(--danger);
 }
+
+/* A track's lock follows its label as the effects rows scroll. */
+.tracks .track-names {
+  padding-left: 9px;
+}
+.tracks .track-names > span,
+.tracks .track-names .layer-labels > span {
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.tracks .track-lock {
+  margin-left: auto;
+  margin-right: 3px;
+  color: var(--muted);
+  width: 19px;
+  height: 18px;
+  border-radius: 4px;
+}
+.tracks .track-lock svg {
+  color: inherit;
+  width: 12px;
+  height: 12px;
+}
+.tracks .track-names :is(span:focus-within, span:hover) .track-lock,
+.tracks .track-lock[aria-pressed='true'],
+.tracks .unlock-tracks {
+  color: var(--accent);
+}
+.tracks .track-lock[aria-pressed='true'],
+.tracks .select-many[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.tracks .select-many {
+  flex-shrink: 0;
+  font-size: 12px;
+  gap: 5px;
+  padding-inline: 7px;
+  height: 30px;
+}
+.tracks .toolbar > small {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tracks .timeline-adjust small {
+  font: 12px var(--time);
+}
+@media (max-width: 1180px) {
+  .tracks .toolbar .select-many svg {
+    display: none;
+  }
+  .tracks .toolbar .select-many {
+    padding-inline: 4px;
+  }
+}

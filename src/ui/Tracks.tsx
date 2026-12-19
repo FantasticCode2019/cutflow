@@ -33,6 +33,9 @@ import { describe, Icon, stamp, Transport } from './common'
 import { cutMarkers } from '../core/silenceMarkers'
 import { nearestSnap, snapPoints } from '../core/snapping'
 import { edgeTrim, frame, type TrimEdge } from '../core/edgeTrim'
+import { toggleSelection, emptySelection } from '../core/groupEditing'
+import { layerTrack, type TrackId } from '../core/trackLocks'
+import { TimelineTools, TrackLock, type TrackControls } from './TimelineTools'
 import { checkDetach } from '../core/detach'
 import { audioLanes } from '../core/recordingPlayback'
 import { useTrackDrop } from './useTrackDrop'
@@ -42,7 +45,7 @@ import './trackEditing.css'
 import './silenceMarkers.css'
 
 export type Range = [number, number]
-type Props = {
+type Props = TrackControls & {
   project: Project
   timeline: Timeline
   clock: Transport
@@ -69,7 +72,7 @@ type Props = {
 }
 
 type Effect = { op: Operation; start: number; end: number; row: number }
-type Trim = { clip: Clip; edge: TrimEdge; initialTime: number }
+type Trim = { clip: Clip; edge: TrimEdge; initialTime: number; roll: boolean; index: number }
 
 function effectLayout(t: Timeline, operations: Map<string, Operation>) {
   const cues: Effect[] = []
@@ -119,6 +122,13 @@ export function Tracks({
   range,
   mark,
   trimRange,
+  locks,
+  toggleLock,
+  group,
+  chooseGroup,
+  moveGroup,
+  editEdge,
+  notify,
   moveClip,
   insertClip,
   detach,
@@ -157,7 +167,13 @@ export function Tracks({
   const assetById = useMemo(() => new Map(p.assets.map((a) => [a.id, a])), [p.assets])
   const readOnly = !!(original || compared)
   const canEdit = !!t.duration && !readOnly
-  const canMove = canEdit && !!moveClip && t.clips.length > 1
+  const mainLocked = locks.has('video') || locks.has('sound')
+  const canMove = canEdit && !mainLocked && !!moveClip && t.clips.length > 1
+  const pickedClips = useMemo(() => new Set(group?.clips), [group])
+  const pickedCues = useMemo(() => new Set(group?.ids), [group])
+  const lock = (id: TrackId) => (readOnly ? null : <TrackLock {...{ locks, toggleLock, id }} />)
+  const multi = (e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) =>
+    canEdit && (!!group || e.shiftKey || e.metaKey || e.ctrlKey)
   const selectedIndex = canEdit && !range && selected ? t.clips.indexOf(selected) : -1
   const detachable = useMemo(() => {
     if (!selected || selectedIndex < 0) return
@@ -172,22 +188,50 @@ export function Tracks({
     pause()
     clock.pause()
   }
+  function initialGroup() {
+    if (selectedIndex >= 0) return toggleSelection(emptySelection, selectedIndex)
+    if (op && op.status === 'applied' && ['caption', 'music', 'overlay', 'fade', 'effect'].includes(op.kind))
+      return toggleSelection(emptySelection, op.id)
+    return emptySelection
+  }
+  function pick(item: string | number) {
+    pauseEditing()
+    chooseGroup(toggleSelection(group ?? initialGroup(), item))
+  }
+  function handleCue(
+    e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; detail: number },
+    item: Operation,
+    otherwise: () => void,
+  ) {
+    if (!multi(e)) return otherwise()
+    if (e.detail <= 1) pick(item.id)
+  }
+  const first = group?.clips[0] ?? selectedIndex,
+    last = group?.clips.at(-1) ?? selectedIndex
   function shiftClip(before: number) {
     pauseEditing()
-    moveClip?.(selectedIndex, before)
+    if (group) moveGroup(group, { before })
+    else moveClip?.(selectedIndex, before)
   }
   const drop = useTrackDrop({
     timeline: t,
     assets: assetById,
+    group: group?.clips,
     scroll,
     pps,
     pause: pauseEditing,
     grab: (index) => {
+      if (group) return
       select(t.clips[index])
       mark()
     },
-    moveClip: canMove ? moveClip : undefined,
-    insertClip: readOnly ? undefined : insertClip,
+    moveClip: canMove
+      ? (index, before) => {
+          if (!group) return moveClip?.(index, before)
+          moveGroup(group, { before })
+        }
+      : undefined,
+    insertClip: readOnly || mainLocked || group ? undefined : insertClip,
   })
   const step =
     [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((s) => s * pps > 74) ?? 7200
@@ -273,14 +317,25 @@ export function Tracks({
     const current = clip ? t.clips[Number(clip.dataset.clip)] : undefined
     const edge = target.closest<HTMLElement>('[data-trim]')?.dataset.trim
     const seek = readOnly || !!target.closest('.ruler,.head')
+    if (!seek && multi(e) && (!edge || group)) {
+      if (clip) pick(Number(clip.dataset.clip))
+      else chooseGroup()
+      return
+    }
     pauseEditing()
     e.currentTarget.setPointerCapture(e.pointerId)
     const pointer = { pointer: e.pointerId, x: e.clientX, latestX: e.clientX, alt: e.altKey }
     if (!seek && trimRange && current && (edge === 'start' || edge === 'end')) {
       const start = current[edge]
-      const mode = { clip: current, edge, initialTime: clock.time } satisfies Trim
+      const mode = {
+        clip: current,
+        edge,
+        initialTime: clock.time,
+        roll: e.shiftKey,
+        index: Number(clip!.dataset.clip),
+      } satisfies Trim
       drag.current = { ...pointer, start, mode }
-      showGuide(start, edge === 'start' ? '向右拖动裁剪片头' : '向左拖动裁剪片尾', true)
+      showGuide(start, mode.roll ? '联动相邻切点' : '向内裁剪 · 向外恢复', true)
       return
     }
     const start = at(e.clientX, e.altKey)
@@ -290,6 +345,16 @@ export function Tracks({
     }
     drag.current = { ...pointer, start, mode: seek ? 'seek' : 'range' }
     clock.seek(start)
+  }
+  function edgeDelta(mode: Trim, dx: number, time: number) {
+    if (Math.abs(dx) < 4) return 0
+    const exact = time - mode.clip[mode.edge]
+    // An outward drag at the first/last frame can cross the ruler edge.
+    const raw =
+      (mode.edge === 'start' && time === 0 && mode.clip.start === 0) ||
+      (mode.edge === 'end' && time === t.duration && mode.clip.end === t.duration)
+    const amount = raw ? dx / pps : exact
+    return dx * amount > 0 ? Math.round(amount / frame) * frame : 0
   }
   function move(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current
@@ -305,8 +370,16 @@ export function Tracks({
       const x = d.latestX
       const time = at(x, d.alt)
       if (typeof d.mode === 'object') {
-        const result = edgeTrim(t, d.mode.clip, d.mode.edge, time, x - d.x)
         const el = preview.current!
+        const delta = edgeDelta(d.mode, x - d.x, time)
+        if (d.mode.roll || (d.mode.edge === 'start' ? delta < 0 : delta > 0)) {
+          el.hidden = true
+          return showGuide(
+            time,
+            (d.mode.roll ? '联动切点 ' : '向外恢复 ') + Math.round(Math.abs(delta) / frame) + ' 帧',
+          )
+        }
+        const result = edgeTrim(t, d.mode.clip, d.mode.edge, time, x - d.x)
         el.hidden = typeof result === 'string'
         if (typeof result === 'string') return showGuide(time, result, true)
         const [from, until] = result
@@ -336,6 +409,15 @@ export function Tracks({
         e.clientY > bounds.bottom
       )
         return cancelDrag()
+      const delta = edgeDelta(d.mode, e.clientX - d.x, time)
+      if (d.mode.roll || (d.mode.edge === 'start' ? delta < 0 : delta > 0)) {
+        if (!delta || readOnly) return cancelDrag()
+        const { index, edge, roll, initialTime } = d.mode
+        finishDrag()
+        clock.seek(initialTime)
+        editEdge({ index, edge, roll, delta })
+        return
+      }
       const cut = edgeTrim(t, d.mode.clip, d.mode.edge, time, e.clientX - d.x)
       if (typeof cut === 'string' || !trimRange || readOnly) return cancelDrag()
       finishDrag()
@@ -392,7 +474,8 @@ export function Tracks({
     () => cutMarkers(p.operations, t, batchId, original),
     [p.operations, t, batchId, original],
   )
-  const active = (c: Clip) => (c === selected || (op && c.opIds.includes(op.id)) ? ' active' : '')
+  const active = (c: Clip, i: number) =>
+    pickedClips.has(i) || c === selected || (op && c.opIds.includes(op.id)) ? ' active' : ''
   const controls = [
     ['split', '在播放头处分割 S', Scissors],
     ['cut', '删除所选区域或片段 ⌫', Trash2],
@@ -415,7 +498,7 @@ export function Tracks({
           <Icon
             key={kind}
             title={title}
-            disabled={!canEdit || (kind === 'cut' && !range && !selected && !op?.layer)}
+            disabled={!canEdit || !!group || (kind === 'cut' && !range && !selected && !op?.layer)}
             onClick={() => modify(kind)}
           >
             <Symbol />
@@ -439,26 +522,45 @@ export function Tracks({
             <i />
             <Icon
               title="所选片段前移一位"
-              disabled={selectedIndex <= 0}
-              onClick={() => shiftClip(selectedIndex - 1)}
+              disabled={mainLocked || first <= 0}
+              onClick={() => shiftClip(first - 1)}
             >
               <ArrowLeft />
             </Icon>
             <Icon
               title="所选片段后移一位"
-              disabled={selectedIndex < 0 || selectedIndex >= t.clips.length - 1}
-              onClick={() => shiftClip(selectedIndex + 2)}
+              disabled={mainLocked || last < 0 || last >= t.clips.length - 1}
+              onClick={() => shiftClip(last + 2)}
             >
               <ArrowRight />
             </Icon>
           </>
         )}
         <i />
-        <button type="button" className="fx-open" disabled={!canEdit} onClick={() => modify('effect')}>
+        <button
+          type="button"
+          className="fx-open"
+          disabled={!canEdit || !!group}
+          onClick={() => modify('effect')}
+        >
           <Layers />
           效果
         </button>
-        {range ? (
+        <TimelineTools
+          {...{ locks, toggleLock, group, moveGroup, editEdge, canEdit }}
+          pause={pauseEditing}
+          timeline={t}
+          index={selectedIndex}
+          toggleGroup={() => {
+            pauseEditing()
+            chooseGroup(group ? undefined : initialGroup())
+          }}
+        />
+        {group ? (
+          <small>
+            {group.clips.length ? '拖动所选片段的手柄，或点「移动所选」' : '点选轨道内容，Esc 退出'}
+          </small>
+        ) : range ? (
           <span className="selection">
             已选 {stamp(range[1] - range[0])}
             <Icon title="取消选区" onClick={() => mark()}>
@@ -517,7 +619,7 @@ export function Tracks({
           <small>{compared ? '方案' : original ? '原片' : '时间线'}</small>
           <span>
             <Captions />
-            字幕
+            字幕{lock('caption')}
           </span>
           {hasLayers ? (
             <div
@@ -533,6 +635,7 @@ export function Tracks({
                   <span key={row}>
                     {track ? <Film /> : <Layers />}
                     {track ? '叠加 ' + track : '效果'}
+                    {lock(track ? layerTrack(track) : 'effect')}
                   </span>
                 )
               })}
@@ -541,22 +644,23 @@ export function Tracks({
             showEffects && (
               <span>
                 <Layers />
-                效果
+                效果{lock('effect')}
               </span>
             )
           )}
           <span>
             <Film />
-            视频
+            视频{lock('video')}
           </span>
           <span>
             <AudioLines />
-            原声
+            原声{lock('sound')}
           </span>
-          {soundRows.map(({ label, Symbol }) => (
+          {soundRows.map(({ label, Symbol, detached }) => (
             <span key={label}>
               <Symbol />
               {label}
+              {lock(detached ? 'recording' : 'music')}
             </span>
           ))}
         </div>
@@ -583,11 +687,13 @@ export function Tracks({
                 <button
                   key={c.id}
                   data-operation
-                  className={'cue' + (op?.id === c.id ? ' active' : '')}
+                  className={'cue' + (pickedCues.has(c.id) || op?.id === c.id ? ' active' : '')}
                   style={position(c.start, c.end)}
                   title={c.text + ' · 双击编辑'}
-                  onClick={() => focus(opById.get(c.id)!)}
-                  onDoubleClick={() => focus(opById.get(c.id)!, true)}
+                  onClick={(e) => handleCue(e, opById.get(c.id)!, () => focus(opById.get(c.id)!))}
+                  onDoubleClick={(e) => {
+                    if (!multi(e)) focus(opById.get(c.id)!, true)
+                  }}
                 >
                   {c.text}
                 </button>
@@ -607,6 +713,8 @@ export function Tracks({
                     tracks={effects.tracks}
                     assets={assetById}
                     active={op?.id}
+                    picked={pickedCues}
+                    onPick={handleCue}
                     lane={effectsLane}
                     scroll={scroll}
                     pps={pps}
@@ -617,8 +725,23 @@ export function Tracks({
                     guide={guide}
                     showGuide={showGuide}
                     focus={focus}
-                    readOnly={readOnly}
-                    moveLayer={readOnly ? undefined : moveLayer}
+                    readOnly={readOnly || !!group}
+                    moveLayer={
+                      readOnly
+                        ? undefined
+                        : !group
+                          ? moveLayer
+                          : (item, start, track) => {
+                              if (
+                                !pickedCues.has(item.id) ||
+                                group.clips.length ||
+                                item.layer?.track !== track
+                              )
+                                return notify('请选择同组叠加片段水平移动，含主轨时请拖动主轨手柄')
+                              const cue = effects.layers.find((c) => c.op === item)!
+                              moveGroup(group, { seconds: start - cue.start })
+                            }
+                    }
                   />
                 )}
                 {effects.cues.map(({ op: effect, start, end, row }) => {
@@ -628,7 +751,7 @@ export function Tracks({
                   const label = describe(effect) + (name ? ' · ' + name : '')
                   const title = label + ' · ' + stamp(start) + ' – ' + stamp(end)
                   const width = (end - start) * pps
-                  const active = op?.id === effect.id
+                  const active = pickedCues.has(effect.id) || op?.id === effect.id
                   return (
                     <button
                       type="button"
@@ -639,10 +762,12 @@ export function Tracks({
                       aria-label={title}
                       aria-pressed={active}
                       title={title + ' · 双击编辑'}
-                      onClick={() => focus(effect)}
-                      onDoubleClick={() => focus(effect, true)}
+                      onClick={(e) => handleCue(e, effect, () => focus(effect))}
+                      onDoubleClick={(e) => {
+                        if (!multi(e)) focus(effect, true)
+                      }}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
+                        if (e.key === 'Enter' && !group) {
                           e.preventDefault()
                           focus(effect, true)
                         }
@@ -662,7 +787,7 @@ export function Tracks({
                   <div
                     key={i}
                     data-clip={i}
-                    className={'clip' + active(c)}
+                    className={'clip' + active(c, i)}
                     style={{
                       ...position(c.start, c.end),
                       backgroundImage:
@@ -676,18 +801,20 @@ export function Tracks({
                       {c.speed !== 1 ? c.speed + '× · ' : ''}
                       {a.name}
                     </span>
-                    {canMove && (c.end - c.start) * pps >= 48 && (
+                    {canMove && (!group || pickedClips.has(i)) && (c.end - c.start) * pps >= 48 && (
                       <div data-move title="拖到主轨切点调整顺序 · Esc 取消" {...drop.handle}>
                         <GripVertical />
                       </div>
                     )}
                     {canEdit &&
+                      !mainLocked &&
+                      !group &&
                       trimRange &&
                       c.end - c.start >= 2 * frame &&
                       (c.end - c.start) * pps >= 24 && (
                         <>
-                          <div data-trim="start" title="向右拖动裁剪片头 · Esc 取消" />
-                          <div data-trim="end" title="向左拖动裁剪片尾 · Esc 取消" />
+                          <div data-trim="start" title="片头 · 向内裁剪，向外恢复，Shift 联动切点" />
+                          <div data-trim="end" title="片尾 · 向内裁剪，向外恢复，Shift 联动切点" />
                         </>
                       )}
                   </div>
@@ -701,7 +828,12 @@ export function Tracks({
               {t.clips.map((c, i) => {
                 const a = assetById.get(c.assetId)!
                 return (
-                  <div key={i} data-clip={i} className={'wave' + active(c)} style={position(c.start, c.end)}>
+                  <div
+                    key={i}
+                    data-clip={i}
+                    className={'wave' + active(c, i)}
+                    style={position(c.start, c.end)}
+                  >
                     <Wave
                       clip={c}
                       asset={a}
@@ -746,13 +878,15 @@ export function Tracks({
                       key={c.id + ':' + (c.sourceStart ?? c.start)}
                       type="button"
                       data-operation
-                      className={'cue' + (op?.id === c.id ? ' active' : '')}
+                      className={'cue' + (pickedCues.has(c.id) || op?.id === c.id ? ' active' : '')}
                       style={position(c.start, c.end)}
                       aria-label={title}
-                      aria-pressed={op?.id === c.id}
+                      aria-pressed={pickedCues.has(c.id) || op?.id === c.id}
                       title={title + (compared ? '' : ' · 双击编辑')}
-                      onClick={() => choose()}
-                      onDoubleClick={() => choose(true)}
+                      onClick={(e) => handleCue(e, track, () => choose())}
+                      onDoubleClick={(e) => {
+                        if (!multi(e)) choose(true)
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === ' ') e.stopPropagation()
                       }}

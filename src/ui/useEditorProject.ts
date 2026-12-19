@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Bridge } from '../core/bridge'
+import { checkTrackLocks, type TrackId } from '../core/trackLocks'
 import { blank } from '../core/document'
 import { appendEdit, openHistory, restoreEdit, type EditorHistory } from '../core/editorHistory'
 import { priorSteps, type Entry } from '../core/history'
@@ -19,6 +20,20 @@ interface Options {
 export function useEditorProject({ api, assistant, pause, report, notify }: Options) {
   const [state, setState] = useState(() => openHistory(blank(), '新建工程'))
   const current = useRef(state)
+  // Locks are editing-session state. Keep a ref so late assistant or
+  // import callbacks cannot bypass a lock enabled after the job started.
+  const [locks, setLocks] = useState<ReadonlySet<TrackId>>(() => new Set())
+  const lockRef = useRef(locks)
+  function toggleLock(id?: TrackId) {
+    pause()
+    notify('')
+    const next = new Set(lockRef.current)
+    if (!id) next.clear()
+    else if (next.has(id)) next.delete(id)
+    else next.add(id)
+    lockRef.current = next
+    setLocks(next)
+  }
   const { history, future, edited } = state
   const project = history.at(-1)!.project
   const playback = useEditorPlayback(project, edited, pause)
@@ -61,6 +76,8 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     saveId.current++
     switchDraft(recovery)
     pause()
+    lockRef.current = new Set()
+    setLocks(lockRef.current)
     playback.resetPlayback()
     publish(opened)
     markSaved({
@@ -74,6 +91,7 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     if (!automatic) pause()
     try {
       const next = appendEdit(state, change, action)
+      checkTrackLocks(lockRef.current, project, edited, next.history.at(-1)!.project, next.edited)
       playback.position(next.history.at(-1)!.project, next.edited)
       publish(next)
       return next.edited
@@ -88,6 +106,12 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     pause()
     const next = restoreEdit(state, index)
     if (!next) return
+    try {
+      checkTrackLocks(lockRef.current, project, edited, next.history.at(-1)!.project, next.edited)
+    } catch (e) {
+      report(e)
+      return
+    }
     playback.position(next.history.at(-1)!.project, next.edited, true)
     publish(next)
   }
@@ -116,6 +140,8 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
   }
   return {
     project,
+    locks,
+    toggleLock,
     projectFile,
     playback,
     history,

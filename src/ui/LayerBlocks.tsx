@@ -12,6 +12,12 @@ type Props = {
   tracks: number[]
   assets: Map<string, Asset>
   active?: string
+  picked: ReadonlySet<string>
+  onPick: (
+    e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; detail: number },
+    op: Operation,
+    otherwise: () => void,
+  ) => void
   readOnly: boolean
   lane: ElementRef
   scroll: ElementRef
@@ -72,6 +78,8 @@ export function LayerBlocks({
   tracks,
   assets,
   active,
+  picked,
+  onPick,
   readOnly,
   lane,
   scroll,
@@ -263,7 +271,9 @@ export function LayerBlocks({
             data-operation
             data-layer-id={op.id}
             className={
-              'cue layer-block' + (active === op.id ? ' active' : '') + (moveLayer ? ' movable' : '')
+              'cue layer-block' +
+              (picked.has(op.id) || active === op.id ? ' active' : '') +
+              (moveLayer ? ' movable' : '')
             }
             style={{
               left: start * pps,
@@ -276,14 +286,14 @@ export function LayerBlocks({
               (readOnly ? '' : ' · 双击编辑')
             }
             aria-label={summary}
-            aria-pressed={active === op.id}
+            aria-pressed={picked.has(op.id) || active === op.id}
             onPointerDown={(e) => down(e, cue)}
             onPointerMove={move}
             onPointerUp={up}
             onPointerCancel={cancel}
             onLostPointerCapture={cancel}
             onClick={(e) => {
-              if (!e.detail || !skipClick.current) focus(op)
+              if (!e.detail || !skipClick.current) onPick(e, op, () => focus(op))
             }}
             onDoubleClick={() => {
               if (!readOnly && !skipClick.current) focus(op, true)

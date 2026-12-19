@@ -21,9 +21,15 @@ export function nearestDrop(points: ReturnType<typeof dropPoints>, time: number)
   return !right || (left && time - left.time <= right.time - time) ? left : right
 }
 
-// Both sides of the source clip describe its existing position.
-export function changesOrder(from: number, before: number) {
-  return before !== from && before !== from + 1
+// A sorted continuous selection is already in position at every gap
+// inside it. Collecting disjoint clips always changes their order, even
+// when the destination is adjacent to the handle the user actually grabbed.
+export function changesOrder(from: number | readonly number[], before: number) {
+  if (typeof from === 'number') return before !== from && before !== from + 1
+  if (!from.length) return false
+  const first = from[0],
+    after = from.at(-1)! + 1
+  return after - first !== from.length || before < first || before > after
 }
 
 // CSS pixels per second. A stationary pointer near either edge keeps

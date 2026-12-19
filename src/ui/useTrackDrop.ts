@@ -11,6 +11,7 @@ type Options = {
   pps: number
   pause: () => void
   grab: (index: number) => void
+  group?: readonly number[]
   moveClip?: (from: number, before: number) => void
   insertClip?: (assetId: string, before: number) => void
 }
@@ -30,6 +31,7 @@ export function useTrackDrop({
   pps,
   pause,
   grab,
+  group,
   moveClip,
   insertClip,
 }: Options) {
@@ -97,7 +99,7 @@ export function useTrackDrop({
         return
       }
       const { time, before, view, left } = hit
-      const stay = !!d.move && !changesOrder(d.move.from, before)
+      const stay = !!d.move && !changesOrder(group ?? d.move.from, before)
       const place =
         before === 0 ? '片头' : before === t.clips.length ? '片尾' : '第 ' + (before + 1) + ' 段前'
       const label = stay ? '位置不变' : (d.move ? '移至' : '插入到') + place
@@ -121,7 +123,9 @@ export function useTrackDrop({
       pause()
       grab(from)
       e.currentTarget.setPointerCapture(e.pointerId)
-      preview.current!.firstElementChild!.textContent = assets.get(t.clips[from].assetId)!.name
+      preview.current!.firstElementChild!.textContent = group?.length
+        ? '已选 ' + group.length + ' 段'
+        : assets.get(t.clips[from].assetId)!.name
       active.current = {
         x: e.clientX,
         y: e.clientY,
@@ -145,7 +149,7 @@ export function useTrackDrop({
       if (!m || m.pointer !== e.pointerId) return
       const hit = m.moved && locate(e.clientX, e.clientY)
       cancel()
-      if (hit && changesOrder(m.from, hit.before)) moveClip?.(m.from, hit.before)
+      if (hit && changesOrder(group ?? m.from, hit.before)) moveClip?.(m.from, hit.before)
     },
     onPointerCancel: cancel,
     onLostPointerCapture: cancel,
