@@ -19,6 +19,7 @@ export const requests = {
   capabilities: 'capabilities',
 
   pick: 'pick',
+  runSkill: 'run-skill',
   extractAudio: 'extract-audio',
   drop: 'drop',
   speechSample: 'speech-sample',

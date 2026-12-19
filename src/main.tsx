@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { appendScene } from './core/scenes'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUpFromLine,
+  Wrench,
   FilePlus2,
   FolderOpen,
   History,
@@ -43,20 +44,38 @@ import { Library } from './ui/Library'
 import { LayerInspector } from './ui/LayerInspector'
 import { Preview } from './ui/Preview'
 import { Tracks, type Range } from './ui/Tracks'
-import { EffectPanel } from './ui/EffectPanel'
+import { SkillPanel, type SkillLaunch } from './ui/SkillPanel'
+import { editorTools } from './core/skills/editorTools'
+import { placeResult } from './core/skills/placement'
 import { effectDraft } from './core/effects'
-import { Edit, Delivery, Help, Proof } from './ui/Dialogs'
 import { QueueControls } from './ui/ExportQueue'
 import './ui/style.css'
 
 const api = window.cutflow
+const loadDialogs = () => import('./ui/Dialogs')
+const Edit = lazy(() => loadDialogs().then((m) => ({ default: m.Edit })))
+const Delivery = lazy(() => loadDialogs().then((m) => ({ default: m.Delivery })))
+const Proof = lazy(() => loadDialogs().then((m) => ({ default: m.Proof })))
+const Help = lazy(() => loadDialogs().then((m) => ({ default: m.Help })))
+const EffectPanel = lazy(() => import('./ui/EffectPanel').then((m) => ({ default: m.EffectPanel })))
 
 function App() {
   const [page, setPage] = useState<'assets' | 'script' | 'versions'>('assets')
   const [suggestion, suggest] = useState<Suggestion>()
   const [dialog, show] = useState<
-    'export' | 'recent' | 'help' | 'proof' | 'queue' | 'speakers' | 'bilingual' | 'scenes' | Operation
+    | 'export'
+    | 'recent'
+    | 'help'
+    | 'proof'
+    | 'queue'
+    | 'speakers'
+    | 'bilingual'
+    | 'scenes'
+    | 'skills'
+    | Operation
   >()
+  const [skill, setSkill] = useState<SkillLaunch>({ tool: 'freeze' })
+  const [deliveryTool, setDeliveryTool] = useState<string>()
   const [speakerSelection, setSpeakerSelection] = useState<string[]>([])
   const [exporting, setExporting] = useState(false)
   const [caps, setCaps] = useState<Capability>({ llm: null, asr: null })
@@ -139,12 +158,58 @@ function App() {
     assistant,
     editor,
     apply,
+    openSkill,
     tab,
     suggest,
     report,
     notify,
   })
 
+  function openSkill(launch: SkillLaunch) {
+    if (original || candidate || loading) return notify('请先切换到成片模式')
+    pause()
+    clock.pause()
+    setSkill(launch)
+    show('skills')
+  }
+  function launchEditorTool(tool: string) {
+    close()
+    if (tool === 'insert') return void importMedia('pick')
+    if (!edited.duration) return notify('请先在主轨添加视频')
+    if (tool === 'scenes') {
+      if (!p.assets.some((a) => a.kind === 'video' && !a.still)) return notify('请先导入视频素材')
+      tab('assets')
+      return show('scenes')
+    }
+    if (['export', 'waveform', 'batch', 'render'].includes(tool)) {
+      setDeliveryTool(tool)
+      return show('export')
+    }
+    if (tool === 'speedramp') return modify('speed')
+    if (tool === 'caption') return modify('caption')
+    if (tool === 'silence') return void submit('删除静音', true)
+    if (tool === 'broll') {
+      const start = range?.[0] ?? (clock.time >= edited.duration ? 0 : clock.time)
+      const a =
+        p.assets.find((a) => a.kind === 'video' && !p.sequence.includes(a.id)) ??
+        p.assets.find((a) => a.kind === 'video')!
+      const end = Math.min(range?.[1] ?? start + 3, edited.duration, start + a.duration)
+      return show({
+        id: crypto.randomUUID(),
+        kind: 'overlay',
+        status: 'applied',
+        assetId: a.id,
+        start: toSource(edited, start),
+        end: toSource(edited, end, 'left'),
+      })
+    }
+    const effect = editorTools[tool].effect
+    if (effect) {
+      const start = range ? toSource(edited, range[0]) : (selected?.sourceStart ?? 0)
+      const end = range ? toSource(edited, range[1], 'left') : (selected?.sourceEnd ?? edited.sourceDuration)
+      show(effectDraft(effect, p, start, end))
+    }
+  }
   function tab(key: typeof page) {
     if (candidate && key !== 'versions') previewVersion()
     suggest(undefined)
@@ -517,6 +582,15 @@ function App() {
             {backupState}
           </small>
         )}
+        <button
+          className="skill-open"
+          title="FFmpeg 工具"
+          disabled={!!candidate || original || !!loading}
+          onClick={() => openSkill({ tool: p.sequence.length ? 'freeze' : 'background' })}
+        >
+          <Wrench />
+          工具
+        </button>
         <QueueControls
           visible={dialog === 'queue'}
           close={close}
@@ -535,6 +609,7 @@ function App() {
           onClick={() => {
             pause()
             clock.pause()
+            setDeliveryTool(undefined)
             show('export')
           }}
         >
@@ -744,6 +819,39 @@ function App() {
         strips={strips}
         pause={pause}
       />
+      {dialog === 'skills' && (
+        <SkillPanel
+          project={p}
+          initial={skill}
+          time={clock.time}
+          clip={selected ?? edited.clips[clipAt(edited, clock.time)]}
+          edit={launchEditorTool}
+          close={close}
+          busy={setExporting}
+          add={(asset, placement, title) => {
+            if (!editor.isCurrent()) return '工程已切换，保留文件但未加入素材库。'
+            let change: Partial<typeof p>
+            let message = ''
+            try {
+              change = placeResult(p, asset, placement, selected ?? edited.clips[clipAt(edited, clock.time)])
+            } catch (e) {
+              message = (e as Error).message + '。仅加入素材库。'
+              change = { assets: [...p.assets, asset] }
+            }
+            if (!commit(change, title + ' · ' + asset.name)) return '已保存文件，请手动导入。'
+            tab('assets')
+            if (placement === 'append' && !message) playback.selectAfterEdit(edited.duration)
+            return (
+              message ||
+              {
+                library: '已加入素材库。',
+                append: '已追加到主轨。',
+                replace: '已替换主轨素材，原片保留在素材库。',
+              }[placement]
+            )
+          }}
+        />
+      )}
       {dialog === 'recent' && (
         <Recent
           items={recents}
@@ -769,70 +877,80 @@ function App() {
       {dialog === 'speakers' && (
         <Speakers project={p} selection={speakerSelection} close={close} commit={commit} />
       )}
-      {dialog === 'help' && (
-        <Help
-          caps={caps}
-          close={close}
-          cleared={() => {
-            if (analysis?.kind === 'brief' && analysis.cues) checkpoint({ ...analysis, cues: undefined })
-          }}
-        />
-      )}
-      {dialog === 'proof' && (
-        <Proof
-          project={displayed}
-          timeline={t}
-          close={close}
-          busy={setExporting}
-          time={clock.time}
-          selection={original ? undefined : range}
-        />
-      )}
-      {dialog === 'export' && (
-        <Delivery
-          locate={(op) => {
-            close()
-            focus(op)
-          }}
-          project={p}
-          timeline={edited}
-          close={close}
-          busy={setExporting}
-          queued={() => {
-            close()
-            notify('已加入后台导出队列，可继续剪辑')
-          }}
-          done={(path) => {
-            close()
-            notify('已导出至 ' + path)
-          }}
-        />
-      )}
-      {typeof dialog === 'object' && dialog.kind === 'effect' && (
-        <EffectPanel
-          project={p}
-          op={dialog}
-          close={close}
-          apply={apply}
-          selection={
-            range
-              ? [toSource(t, range[0]), toSource(t, range[1], 'left')]
-              : selected
-                ? [selected.sourceStart, selected.sourceEnd]
-                : undefined
-          }
-          time={toSource(t, clock.time)}
-        />
-      )}
-      {typeof dialog === 'object' && dialog.kind !== 'effect' && (
-        <Edit
-          project={p}
-          op={dialog}
-          exists={p.operations.some((o) => o.id === dialog.id)}
-          close={close}
-          apply={apply}
-        />
-      )}
+      <Suspense
+        fallback={
+          <div className="overlay" role="status">
+            <Loader className="spin" />
+            正在打开工具…
+          </div>
+        }
+      >
+        {dialog === 'help' && (
+          <Help
+            caps={caps}
+            close={close}
+            cleared={() => {
+              if (analysis?.kind === 'brief' && analysis.cues) checkpoint({ ...analysis, cues: undefined })
+            }}
+          />
+        )}
+        {dialog === 'proof' && (
+          <Proof
+            project={displayed}
+            timeline={t}
+            close={close}
+            busy={setExporting}
+            time={clock.time}
+            selection={original ? undefined : range}
+          />
+        )}
+        {dialog === 'export' && (
+          <Delivery
+            initialTool={deliveryTool}
+            locate={(op) => {
+              close()
+              focus(op)
+            }}
+            project={p}
+            timeline={edited}
+            close={close}
+            busy={setExporting}
+            queued={() => {
+              close()
+              notify('已加入后台导出队列，可继续剪辑')
+            }}
+            done={(path) => {
+              close()
+              notify('已导出至 ' + path)
+            }}
+          />
+        )}
+        {typeof dialog === 'object' && dialog.kind === 'effect' && (
+          <EffectPanel
+            project={p}
+            op={dialog}
+            close={close}
+            apply={apply}
+            selection={
+              range
+                ? [toSource(t, range[0]), toSource(t, range[1], 'left')]
+                : selected
+                  ? [selected.sourceStart, selected.sourceEnd]
+                  : undefined
+            }
+            time={toSource(t, clock.time)}
+          />
+        )}
+        {typeof dialog === 'object' && dialog.kind !== 'effect' && (
+          <Edit
+            project={p}
+            op={dialog}
+            exists={p.operations.some((o) => o.id === dialog.id)}
+            close={close}
+            apply={apply}
+          />
+        )}
+      </Suspense>
       {loading && (
         <div className="overlay">
           <Loader className="spin" />

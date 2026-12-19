@@ -6,9 +6,12 @@ import { mediaFingerprint } from '../projectMedia'
 import { alignCamera } from '../sync'
 import { extractAudio } from '../detach'
 import { analyzeScenes } from '../scenes'
+import { registerSkills } from './skills'
 import type { DesktopContext } from './context'
 
-export function registerMedia({ router, jobs, win, registry }: DesktopContext) {
+export function registerMedia(ctx: DesktopContext) {
+  registerSkills(ctx)
+  const { router, jobs, win, registry } = ctx
   const { handle } = router
   const { run: job } = jobs
   const { assets, paths } = registry

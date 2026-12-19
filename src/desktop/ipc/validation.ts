@@ -110,6 +110,29 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   capabilities: [[], fields({ asr: oneOf('local', 'remote', null), llm: nullable(text) })],
 
   pick: [[count], list(asset)],
+  runSkill: [
+    [
+      fields({
+        tool: id,
+        ids: list(id, maxAssets),
+        previewAt: optional(number),
+        params: (v) =>
+          record(v) &&
+          Object.keys(v).length <= 40 &&
+          Object.values(v).every((x) => number(x) || (typeof x === 'string' && x.length <= 16000)),
+      }),
+      count,
+    ],
+    nullable(
+      fields({
+        message: text,
+        frame: optional(text),
+        file: optional(id),
+        asset: optional(asset),
+        rect: optional(fields({ x: count, y: count, width: count, height: count })),
+      }),
+    ),
+  ],
   drop: [[list(id), count], list(asset)],
   demo: [[], list(asset)],
   speechSample: [[], list(asset)],

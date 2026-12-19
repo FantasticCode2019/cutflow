@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { Capability, Bridge } from '../core/bridge'
 import type { Operation, Project } from '../core/types'
 import { silenceRequest, type Analysis } from '../core/assistantSession'
+import { skillCommand } from '../core/skills/catalog'
 import { parseCommands, correctPlan } from '../core/commands'
 import { checkProject } from '../core/document'
 import { parseBrief, roughCut, type Brief } from '../core/roughCut'
@@ -26,6 +27,7 @@ interface Options {
   activity: ReturnType<typeof useAssistantActivity>
   assistant: ReturnType<typeof useAssistantSession>
   editor: ReturnType<typeof useEditorProject>
+  openSkill: (launch: NonNullable<ReturnType<typeof skillCommand>>) => void
   apply: (op: Operation) => boolean | undefined
   tab: (key: 'script') => void
   suggest: (suggestion: Suggestion) => void
@@ -40,6 +42,7 @@ export function useAssistantCommands({
   assistant,
   editor,
   apply,
+  openSkill,
   tab,
   suggest,
   report,
@@ -239,6 +242,17 @@ export function useAssistantCommands({
     if (/^继续(剪辑|执行)?[。！!]*$/.test(text)) {
       type('')
       return resume()
+    }
+    if (!resumed) {
+      try {
+        const launch = skillCommand(text)
+        if (launch) {
+          type('')
+          return openSkill(launch)
+        }
+      } catch (e) {
+        return report(e)
+      }
     }
     if (!edited.duration || (original && !resumed)) return notify('请先在成片模式添加视频')
     pause()

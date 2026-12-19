@@ -18,6 +18,7 @@ export const jobChannels = [
   'proof',
   'voice-preview',
   'scenes',
+  'skill',
   'installer',
 ] as const
 export type JobChannel = (typeof jobChannels)[number]
@@ -33,6 +34,10 @@ export interface Bridge {
   settings(): Promise<void>
   capabilities(): Promise<Capability>
   pick(currentCount: number): Promise<Asset[]>
+  runSkill(
+    request: import('./skills/schema').SkillRequest,
+    currentCount: number,
+  ): Promise<import('./skills/schema').SkillResult | null>
   extractAudio(assetId: string, currentCount: number): Promise<Asset | null>
   drop(files: File[], currentCount: number): Promise<Asset[]>
   speechSample(): Promise<Asset[]>
