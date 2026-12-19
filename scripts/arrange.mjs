@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { verifyLayers } from './layers.mjs'
 
 const dir = await mkdtemp(join(tmpdir(), 'cutflow-arrange-'))
 const savePath = join(dir, '剪辑.cutflow')
@@ -156,6 +157,8 @@ try {
   )
   assert.deepEqual(errors, [])
   console.log('Desktop reordering, insert, images, detach, v2 recovery and rendered picture/audio passed')
+  await verifyLayers({ app, page, savePath, output, click, ffmpeg, undo })
+  assert.deepEqual(errors, [])
 } finally {
   if (app) {
     const closed = app.waitForEvent('close', { timeout: 15000 })
