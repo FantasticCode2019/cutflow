@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { SilenceGroup } from './SilenceGroup'
+import { useEffect, useRef, useMemo } from 'react'
 import {
   ArrowUp,
   AudioLines,
@@ -27,6 +28,8 @@ type Props = {
   focus: (o: Operation, edit?: boolean) => void
   remove: (o: Operation) => void
   toggle: (o: Operation) => void
+  toggleGroup: (o: Operation) => void
+  restoreGroup: (batchId: string) => void
   running: boolean
   busy: string
   resume: () => void
@@ -55,6 +58,8 @@ export function Assistant({
   focus,
   remove,
   toggle,
+  toggleGroup,
+  restoreGroup,
   running,
   busy,
   resume,
@@ -76,6 +81,16 @@ export function Assistant({
   setModel,
   help,
 }: Props) {
+  const batches = useMemo(() => {
+    const groups = new Map<string, Operation[]>()
+    for (const op of operations) {
+      if (op.kind !== 'cut' || !op.batchId) continue
+      const group = groups.get(op.batchId)
+      if (group) group.push(op)
+      else groups.set(op.batchId, [op])
+    }
+    return groups
+  }, [operations])
   const pending = operations.filter((o) => o.status === 'pending'),
     active = running ? pending[0] : undefined
   const working = busy || active
@@ -167,7 +182,17 @@ export function Assistant({
               title={o.prompt || describe(o)}
               className={'task ' + o.status + (focused?.id === o.id ? ' selected' : '')}
             >
-              {o.prompt && operations[i - 1]?.prompt !== o.prompt && <p>{o.prompt}</p>}
+              {o.batchId && o.kind === 'cut'
+                ? batches.get(o.batchId)?.[0] === o && (
+                    <SilenceGroup
+                      operations={batches.get(o.batchId)!}
+                      active={focused?.batchId === o.batchId}
+                      readOnly={readOnly}
+                      select={() => toggleGroup(o)}
+                      restore={() => restoreGroup(o.batchId!)}
+                    />
+                  )
+                : o.prompt && operations[i - 1]?.prompt !== o.prompt && <p>{o.prompt}</p>}
               <div>
                 <button onClick={() => focus(o)} className="task-main">
                   {o === active ? (

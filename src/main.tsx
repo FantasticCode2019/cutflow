@@ -1020,6 +1020,25 @@ function App() {
           readOnly={!!candidate}
           focused={op}
           focus={candidate ? viewStep : focus}
+          toggleGroup={(first) => {
+            if (op?.batchId === first.batchId) {
+              pause()
+              highlight(undefined)
+            } else if (candidate) viewStep(first)
+            else focus(first)
+          }}
+          restoreGroup={(batchId) => {
+            const operations = p.operations.map((o) =>
+              o.kind === 'cut' && o.batchId === batchId ? { ...o, status: 'disabled' as const } : o,
+            )
+            commit({ operations }, '恢复整批静音')
+            const result = compile({ ...p, operations })
+            const hidden = operations.filter(
+              (o) =>
+                o.kind === 'cut' && o.batchId === batchId && !outputSpan(result, o.start, o.end).duration,
+            )
+            if (hidden.length) notify('仍有 ' + hidden.length + ' 处停顿被其他裁剪覆盖')
+          }}
           toggle={(o) => apply({ ...o, status: o.status === 'applied' ? 'disabled' : 'applied' })}
           remove={(o) => commit({ operations: p.operations.filter((v) => v !== o) }, '移除指令')}
           running={running}
@@ -1074,6 +1093,7 @@ function App() {
         focus={candidate ? viewStep : focus}
         modify={modify}
         trimRange={trimRange}
+        batchId={op?.batchId}
         undo={undo}
         redo={redo}
         peaks={peaks}

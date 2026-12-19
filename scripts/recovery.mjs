@@ -1,5 +1,5 @@
 import { _electron as electron } from 'playwright-core'
-import { mkdtemp, readdir, readFile, rename, rm, copyFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, writeFile, rename, rm, copyFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
@@ -61,6 +61,15 @@ try {
   const autosaved = () => page.getByText('已自动保存', { exact: true }).waitFor()
   await click('导入素材')
   await page.locator('.clip').first().waitFor()
+  const handle = page.locator('[data-trim="end"]').first()
+  await handle.hover()
+  const edge = await handle.boundingBox()
+  await page.mouse.down()
+  await page.mouse.move(edge.x - 80, edge.y + edge.height / 2, { steps: 6 })
+  await page.mouse.up()
+  await tasks(1)
+  await click('撤销 ⌘/Ctrl Z')
+  await tasks(0)
   const input = page.locator('.composer textarea')
   await input.fill('剪掉开头 1 秒')
   await input.press('Enter')
@@ -106,6 +115,26 @@ try {
   await tasks(1)
   await page.locator('.clip').first().waitFor()
   await page.waitForFunction(() => [...document.querySelectorAll('video')].some((v) => v.readyState >= 2))
+  const fixture = JSON.parse(await readFile(savePath, 'utf8'))
+  for (const start of [2, 3, 4])
+    fixture.operations.push({
+      kind: 'cut',
+      status: 'applied',
+      prompt: '删除静音',
+      batchId: 'gaps',
+      id: 'gap-' + start,
+      start,
+      end: start + 0.25,
+    })
+  await writeFile(savePath, JSON.stringify(fixture))
+  await click('打开工程 ⌘/Ctrl O')
+  await tasks(4)
+  await page.locator('.silence-select').click()
+  await page.waitForFunction(() => document.querySelectorAll('.cut-point.batch-highlight').length === 3)
+  await click('整批恢复')
+  await tasks(1)
+  await click('撤销 ⌘/Ctrl Z')
+  await tasks(4)
   assert.deepEqual(errors, [])
   console.log('Desktop recovery, undo, relinking and portable reopen passed')
 } finally {
