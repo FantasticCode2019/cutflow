@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { blank } from '../src/core/document'
 import type { Asset } from '../src/core/types'
 import { binary, probe } from '../src/desktop/media'
-import { transcribeTimeline } from '../src/desktop/transcription'
+import { TranscriptChunks, transcribeTimeline } from '../src/desktop/transcription'
 
 async function fixture(t: TestContext, seconds = 2, silent = false) {
   const dir = await mkdtemp(join(tmpdir(), 'cutflow 转录-'))
@@ -230,3 +230,140 @@ test('invalid remote timestamps fail clearly and late results are discarded afte
   await assert.rejects(transcribeTimeline(project, 'en', abort.signal, quiet), { name: 'AbortError' })
   assert.equal(request, 3)
 })
+
+test('the local transcript LRU bounds both entry count and retained text, including empty chunks', () => {
+  const cache = new TranscriptChunks(2)
+  cache.set('a', [])
+  cache.set('b', [])
+  assert.deepEqual(cache.get('a'), [])
+  cache.set('c', [])
+  assert.equal(cache.get('b'), undefined)
+  const small = new TranscriptChunks(10, 8)
+  small.set('aa', [])
+  small.set('bb', [])
+  small.set('bb', [])
+  assert.deepEqual(small.get('aa'), [])
+  small.set('cc', [])
+  assert.equal(small.get('bb'), undefined)
+  small.set('too long', [])
+  assert.equal(small.get('too long'), undefined)
+  assert.deepEqual(small.get('cc'), [])
+})
+
+test('even silent local chunks are isolated by language, model, file, asset ID and exact interval', async (t) => {
+  const { project, asset, dir } = await fixture(t, 2, true)
+  const model = join(dir, 'model.bin')
+  await writeFile(model, 'a')
+  process.env.CUTFLOW_WHISPER_MODEL = model
+  process.env.CUTFLOW_ASR_URL = service
+  t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected upload'))
+  async function hit(language: 'zh' | 'en' = 'zh') {
+    const progress: string[] = []
+    await assert.rejects(
+      transcribeTimeline(project, language, signal(), (s) => progress.push(s)),
+      /没有识别到语音/,
+    )
+    assert.equal(progress.length, 1)
+    return progress[0].startsWith('复用本地转录')
+  }
+  assert.equal(await hit(), false)
+  assert.equal(await hit(), true)
+  assert.equal(await hit('en'), false)
+  assert.equal(await hit(), true)
+  await writeFile(model, 'modified')
+  assert.equal(await hit(), false)
+  const other = join(dir, 'other.bin')
+  await copyFile(model, other)
+  process.env.CUTFLOW_WHISPER_MODEL = other
+  assert.equal(await hit(), false)
+  const copy = join(dir, 'other.mkv')
+  await copyFile(asset.path, copy)
+  asset.path = copy
+  assert.equal(await hit(), false)
+  await utimes(copy, 1_700_000_000, 1_700_000_000)
+  assert.equal(await hit(), false)
+  asset.id = 'new-session-id'
+  project.sequence = [asset.id]
+  assert.equal(await hit(), false)
+  asset.duration = 1.7
+  assert.equal(await hit(), false)
+  assert.equal(await hit(), true)
+})
+
+test(
+  'retry skips completed local chunks but transcribes the interrupted chunk again',
+  {
+    skip: process.platform === 'win32' && 'fixture uses a POSIX shebang',
+  },
+  async (t) => {
+    const { project, asset, dir } = await fixture(t, 301)
+    const executable = join(dir, 'mock whisper')
+    const log = join(dir, 'calls.txt')
+    await writeFile(
+      executable,
+      `#!/usr/bin/env node
+    const fs=require('node:fs')
+    const log=${JSON.stringify(log)}
+    fs.appendFileSync(log,'x')
+    const n=fs.statSync(log).size
+    const out=process.argv[process.argv.indexOf('-of')+1]+'.srt'
+    fs.writeFileSync(out,'1\\n00:00:00,250 --> 00:00:01,500\\nlocal '+n+'\\n')
+    if(n===2){
+      process.stderr.write('progress = 25%')
+      setTimeout(()=>process.exit(1),10000)
+    }
+  `,
+      { mode: 0o700 },
+    )
+    process.env.CUTFLOW_WHISPER_MODEL = join(dir, 'model.bin')
+    await writeFile(process.env.CUTFLOW_WHISPER_MODEL, 'model')
+    process.env.CUTFLOW_WHISPER_BIN = executable
+    process.env.CUTFLOW_ASR_URL = service
+    const uploads = t.mock.method(globalThis, 'fetch', () =>
+      Response.json({ segments: [{ start: 0, end: 0.5, text: 'remote' }] }),
+    )
+    const abort = new AbortController()
+    await assert.rejects(
+      transcribeTimeline(project, 'en', abort.signal, (msg) => {
+        if (msg.includes('2 / 2 · 25%')) abort.abort()
+      }),
+      { name: 'AbortError' },
+    )
+    assert.equal((await stat(log)).size, 2)
+    const progress: string[] = []
+    const cues = await transcribeTimeline(project, 'en', signal(), (s) => progress.push(s))
+    assert.deepEqual(progress, ['复用本地转录 · 1 / 2', '正在提取音轨 · 2 / 2', '本地转录 · 2 / 2'])
+    assert.deepEqual(
+      cues.map(({ start, end, text }) => [start, end, text]),
+      [
+        [0.25, 1.5, 'local 1'],
+        [300.25, 301, 'local 3'],
+      ],
+    )
+    const priorId = cues[0].id
+    cues[0].text = 'manual edit'
+    const repeated = await transcribeTimeline(
+      { ...project, sequence: [asset.id, asset.id] },
+      'en',
+      signal(),
+      quiet,
+    )
+    assert.deepEqual(
+      repeated.map((c) => c.start),
+      [0.25, 300.25, 301.25, 601.25],
+    )
+    assert.equal(repeated[0].text, 'local 1')
+    assert.notEqual(repeated[0].id, priorId)
+    assert.equal((await stat(log)).size, 3)
+    assert.equal(uploads.mock.callCount(), 0)
+
+    // Explicit service selection cannot see or overwrite local results.
+    delete process.env.CUTFLOW_WHISPER_MODEL
+    const remote = await transcribeTimeline(project, 'en', signal(), quiet)
+    assert.equal(remote[0].text, 'remote')
+    assert.equal(uploads.mock.callCount(), 2)
+    process.env.CUTFLOW_WHISPER_MODEL = join(dir, 'model.bin')
+    assert.equal((await transcribeTimeline(project, 'en', signal(), quiet))[0].text, 'local 1')
+    assert.equal((await stat(log)).size, 3)
+  },
+)
