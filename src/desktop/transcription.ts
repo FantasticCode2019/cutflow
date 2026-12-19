@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseSrt, validateTranscript } from '../core/transcript'
 import type { Asset, Cue, Project } from '../core/types'
+import { audioSpans, projectAudio } from './audioSpans'
 import { env, post, simplified } from './intelligence'
 import { binary } from './media'
 
@@ -210,14 +211,7 @@ export async function transcribeTimeline(
   signal.throwIfAborted()
   if (!['auto', 'zh', 'en'].includes(language)) throw new Error('请选择有效的转录语言')
   if (!project.sequence.length) throw new Error('请先添加视频到时间线')
-  const assets = new Map(project.assets.map((asset) => [asset.id, asset]))
-  const sequence = project.sequence.map((id) => {
-    const asset = assets.get(id)
-    if (!asset || asset.kind !== 'video' || !Number.isFinite(asset.duration) || asset.duration <= 0)
-      throw new Error('视频素材缺失或时长无效，请重新导入')
-    return asset
-  })
-  const unique = new Set(sequence.filter((asset) => asset.hasAudio))
+  const { assets: unique, runs } = audioSpans(project)
   if (!unique.size) throw new Error('时间线中的视频没有音轨')
   const model = env('WHISPER_MODEL')
   if (!model && !env('ASR_URL')) throw new Error('请先配置本地 Whisper 模型或语音识别服务')
@@ -280,15 +274,8 @@ export async function transcribeTimeline(
 
   // Each occurrence gets independent source anchors and fresh cue IDs.
   signal.throwIfAborted()
-  const cues: Cue[] = []
-  let anchor = 0
-  for (const asset of sequence) {
-    for (const { start, end, text } of byAsset.get(asset) ?? []) {
-      cues.push({ id: randomUUID(), start: anchor + start, end: anchor + end, text })
-    }
-    anchor += asset.duration
-  }
+  const cues = Array.from(projectAudio(runs, byAsset), (segment) => ({ ...segment, id: randomUUID() }))
   if (!cues.length) throw new Error('没有识别到语音，请检查视频音轨或切换语言')
-  validateTranscript(cues, anchor)
+  validateTranscript(cues, runs.at(-1)!.end)
   return cues
 }

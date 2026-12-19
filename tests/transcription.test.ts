@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { blank } from '../src/core/document'
 import type { Asset } from '../src/core/types'
+import { audioSpans } from '../src/desktop/audioSpans'
 import { binary, probe } from '../src/desktop/media'
+import { analyzeSilence } from '../src/desktop/silence'
 import { TranscriptChunks, transcribeTimeline } from '../src/desktop/transcription'
 
 async function fixture(t: TestContext, seconds = 2, silent = false) {
@@ -100,6 +102,87 @@ test('ASR recognizes a repeated asset once, skips silent tracks and retains uned
   assert.equal(wav.readUInt32LE(24), 16_000)
   assert.equal(wav.readUInt16LE(34), 16)
   assert.ok(!wav.includes('private-'))
+})
+
+test('ASR projects reordered and repeated ranges without splitting words at a continuous seam', async (t) => {
+  const { asset, project } = await fixture(t, 4)
+  const insert = { ...asset, id: 'insert', hasAudio: false }
+  project.assets.push(insert)
+  project.sequence = [asset.id, asset.id, insert.id, asset.id, asset.id]
+  project.ranges = [
+    { in: 1, out: 2 },
+    { in: 2, out: 3.5 },
+    { in: 1, out: 2 },
+    { in: 0, out: 0.75 },
+    { in: 1.5, out: 2.5 },
+  ]
+  process.env.CUTFLOW_ASR_URL = service
+  const calls = t.mock.method(globalThis, 'fetch', () =>
+    Response.json({
+      segments: [
+        { start: 0.25, end: 1.5, text: 'A' },
+        { start: 1.5, end: 2.5, text: 'B' },
+        { start: 3, end: 4, text: 'C' },
+        { start: 3.5, end: 4, text: 'outside' },
+      ],
+    }),
+  )
+  const cues = await transcribeTimeline(project, 'en', signal(), quiet)
+  assert.equal(calls.mock.callCount(), 1)
+  assert.equal(new Set(cues.map((c) => c.id)).size, 5)
+  assert.deepEqual(
+    cues.map(({ start, end, text }) => [start, end, text]),
+    [
+      [0, 0.5, 'A'],
+      [0.5, 1.5, 'B'],
+      [2, 2.5, 'C'],
+      [3.75, 4.25, 'A'],
+      [4.25, 5.25, 'B'],
+    ],
+  )
+})
+
+test('silence scans a split and repeated asset once and projects the actual FFmpeg gaps in batch order', async (t) => {
+  const { asset, project } = await fixture(t, 4, true)
+  const insert = { ...asset, id: 'insert', hasAudio: false }
+  project.assets.push(insert)
+  project.sequence = [asset.id, asset.id, insert.id, asset.id, asset.id]
+  project.ranges = [
+    { in: 0.5, out: 1.5 },
+    { in: 1.5, out: 2.5 },
+    { in: 1, out: 2 },
+    { in: 3.25, out: 4 },
+    { in: 0, out: 0.75 },
+  ]
+  assert.deepEqual([...audioSpans(project).assets], [asset])
+  const edits = await analyzeSilence(project, signal())
+  assert.deepEqual(
+    edits.map(({ start, end }) => [Math.round(start * 1000), Math.round(end * 1000)]),
+    [
+      [0, 2000],
+      [3000, 3650],
+      [3850, 4500],
+    ],
+  )
+  assert.equal(new Set(edits.map((op) => op.id)).size, 3)
+  assert.ok(edits[0].batchId)
+  assert.ok(
+    edits.every(
+      (op) =>
+        op.batchId === edits[0].batchId &&
+        op.kind === 'cut' &&
+        op.status === 'pending' &&
+        op.prompt === '删除静音',
+    ),
+  )
+  const [full] = await analyzeSilence({ ...project, sequence: [asset.id], ranges: undefined }, signal())
+  assert.notEqual(full.batchId, edits[0].batchId)
+  assert.deepEqual([full.start, full.end], [0.1, 3.9])
+  assert.deepEqual(
+    await analyzeSilence({ ...project, sequence: [insert.id], ranges: undefined }, signal()),
+    [],
+  )
+  await assert.rejects(analyzeSilence(project, AbortSignal.abort()), { name: 'AbortError' })
 })
 
 test('long recordings are extracted in bounded chunks with timestamps relative to each chunk', async (t) => {
