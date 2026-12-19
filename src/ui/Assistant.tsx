@@ -1,5 +1,7 @@
 import { SilenceGroup } from './SilenceGroup'
-import { useEffect, useRef, useMemo } from 'react'
+import { useEffect, useRef, useMemo, useState } from 'react'
+import { Conversation } from './Conversation'
+import type { Turn } from '../core/assistantSession'
 import {
   ArrowUp,
   AudioLines,
@@ -10,6 +12,7 @@ import {
   EyeOff,
   Loader,
   Mic,
+  MessagesSquare,
   Pause,
   Pencil,
   Play,
@@ -22,6 +25,12 @@ import type { Operation } from '../core/types'
 import { describe, Icon, stamp } from './common'
 
 type Props = {
+  turns: Turn[]
+  anchor?: string
+  pin: (id?: string) => void
+  clearTurns: () => void
+  includeHistory: boolean
+  shareHistory: (value: boolean) => void
   readOnly?: boolean
   operations: Operation[]
   focused?: Operation
@@ -52,6 +61,12 @@ type Props = {
   help: () => void
 }
 export function Assistant({
+  turns,
+  anchor,
+  pin,
+  clearTurns,
+  includeHistory,
+  shareHistory,
   operations,
   readOnly,
   focused,
@@ -81,6 +96,8 @@ export function Assistant({
   setModel,
   help,
 }: Props) {
+  const [chat, setChat] = useState(false)
+  const reference = turns.find((t) => t.id === anchor)
   const batches = useMemo(() => {
     const groups = new Map<string, Operation[]>()
     for (const op of operations) {
@@ -100,7 +117,7 @@ export function Assistant({
     const target = active || focused
     if (target) list.current?.children.namedItem('task-' + target.id)?.scrollIntoView({ block: 'nearest' })
     else if (list.current) list.current.scrollTop = list.current.scrollHeight
-  }, [active, focused, operations.length])
+  }, [active, focused, operations.length, chat])
   return (
     <section className="assistant pane">
       <header>
@@ -109,6 +126,18 @@ export function Assistant({
           剪辑助手
         </h2>
         <div className="spacer" />
+        {!readOnly && (
+          <button
+            className="chat-switch"
+            aria-label="对话记录"
+            aria-pressed={chat}
+            title={chat ? '返回指令列表' : '查看对话并继续修改'}
+            onClick={() => setChat(!chat)}
+          >
+            <MessagesSquare />
+            {chat ? '指令' : '对话'}
+          </button>
+        )}
         {readOnly ? (
           <small>方案预览 · 只读</small>
         ) : working ? (
@@ -123,7 +152,7 @@ export function Assistant({
                 <X />
               </Icon>
             )}
-            <button className="secondary accent" onClick={resume}>
+            <button className="secondary accent" onClick={resume} title="按当前剪辑检查后续任务并继续">
               <Play />
               继续
             </button>
@@ -143,7 +172,9 @@ export function Assistant({
                 ? '已暂停 · ' + pausedTask
                 : pending.length
                   ? '已暂停'
-                  : '剪辑指令')}
+                  : chat && !readOnly
+                    ? '对话记录'
+                    : '剪辑指令')}
         </span>
         {!!operations.length && (
           <small>
@@ -151,7 +182,19 @@ export function Assistant({
           </small>
         )}
       </div>
-      {!operations.length && readOnly ? (
+      {chat && !readOnly ? (
+        <Conversation
+          turns={turns}
+          operations={operations}
+          clear={clearTurns}
+          choose={(turn, op) => {
+            focus(op)
+            pin(turn.id)
+            setChat(false)
+            input.current?.focus()
+          }}
+        />
+      ) : !operations.length && readOnly ? (
         <div className="suggestions">
           <small>此方案未添加剪辑指令</small>
         </div>
@@ -240,14 +283,25 @@ export function Assistant({
             ))}
           </div>
           <div className="composer">
+            {reference && (
+              <div className="reply-to">
+                <span title={reference.prompt}>接着修改 · {reference.prompt}</span>
+                <Icon title="取消指定对话" onClick={() => pin(undefined)}>
+                  <X />
+                </Icon>
+              </div>
+            )}
             <textarea
               ref={input}
+              maxLength={2000}
               placeholder={
                 recording
                   ? '正在听，松开后执行…'
-                  : caps.asr
-                    ? '输入剪辑指令，或按住麦克风说话'
-                    : '输入剪辑指令，Enter 执行'
+                  : reference
+                    ? '输入新的参数，例如「改成 50%」'
+                    : caps.asr
+                      ? '输入剪辑指令，或按住麦克风说话'
+                      : '输入剪辑指令，Enter 执行'
               }
               value={prompt}
               onChange={(e) => type(e.target.value)}
@@ -314,6 +368,16 @@ export function Assistant({
               <label className="model-lines">
                 <input type="checkbox" checked={includeText} onChange={(e) => share(e.target.checked)} />
                 附带成片逐字稿节选（最多 80 条）
+              </label>
+            )}
+            {model && !!turns.length && (
+              <label className="model-lines">
+                <input
+                  type="checkbox"
+                  checked={includeHistory}
+                  onChange={(e) => shareHistory(e.target.checked)}
+                />
+                本次附带最近指令（最多 3 条）
               </label>
             )}
             {model && <small>指令和时间信息将发送给所选模型</small>}

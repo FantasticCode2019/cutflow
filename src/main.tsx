@@ -31,6 +31,18 @@ import {
   validateOutputCuts,
 } from './core/timeline'
 import { parseCommands, correctPlan } from './core/commands'
+import {
+  addTurn,
+  recentPrompts,
+  reconcileTurns,
+  resumeAnalysis,
+  sessionFor,
+  silenceRequest,
+  type Analysis,
+  type Turn,
+} from './core/assistantSession'
+import { followUp } from './core/followUp'
+import { markPlan, replan } from './core/replan'
 import { record } from './ui/recorder'
 import { describe, Icon, Transport } from './ui/common'
 import { Assistant } from './ui/Assistant'
@@ -51,10 +63,6 @@ import { QueueControls } from './ui/ExportQueue'
 import './ui/style.css'
 
 const api = window.cutflow
-type Analysis =
-  | { kind: 'script'; language: Language }
-  | { kind: 'silence'; prompt: string }
-  | { kind: 'brief'; brief: Brief; sequence: string[]; ranges: Project['ranges']; cues?: Cue[] }
 
 function App() {
   const [history, setHistory] = useState<Entry[]>(() => [{ project: blank(), action: '新建工程' }])
@@ -102,6 +110,18 @@ function App() {
   const [running, run] = useState(false)
   const [busy, work] = useState('')
   const [analysis, checkpoint] = useState<Analysis>()
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [anchor, pin] = useState<string>()
+  const [includeHistory, shareHistory] = useState(false)
+  const [savedSession, setSavedSession] = useState<string>()
+  const session = useMemo(() => sessionFor(turns, analysis), [turns, analysis])
+  const sessionKey = useMemo(() => JSON.stringify(session), [session])
+  const projectFile = useMemo(() => (session ? { ...p, assistant: session } : p), [p, session])
+  function remember(text: string, reply: string, ids: string[], id?: string) {
+    setTurns((previous) => addTurn(previous, text, reply, ids, id))
+    pin(undefined)
+    shareHistory(false)
+  }
   const [loading, load] = useState('')
   const [caps, setCaps] = useState<Capability>({ llm: null, asr: null })
   const [model, setModel] = useState(false)
@@ -117,7 +137,7 @@ function App() {
     importId = useRef(0),
     voice = useRef(false),
     revision = useRef(0)
-  const unsaved = clean !== p
+  const unsaved = clean !== p || savedSession !== sessionKey
   const [recents, setRecents] = useState<RecentFile[]>([])
   const [draftKey, setDraftKey] = useState<string>(() => crypto.randomUUID())
   const [backupState, setBackupState] = useState('')
@@ -151,7 +171,7 @@ function App() {
     const timer = setTimeout(
       () => {
         firstEdit.current = 0
-        api.backup(draftKey, p, priorSteps(history)).then(
+        api.backup(draftKey, projectFile, priorSteps(history)).then(
           () => {
             if (active) setBackupState('已自动保存')
           },
@@ -169,7 +189,7 @@ function App() {
       active = false
       clearTimeout(timer)
     }
-  }, [draftKey, p, unsaved, history])
+  }, [draftKey, projectFile, unsaved, history])
   function report(e: unknown) {
     notify(
       String(e instanceof Error ? e.message : e)
@@ -218,10 +238,19 @@ function App() {
     highlight(undefined)
   }
   function reset(next: Project, action: string, recovery?: string, previous: Entry[] = [], relinked = false) {
+    const restored = resumeAnalysis(next)
+    const turns = next.assistant?.turns ?? []
+    // Conversation is project-level. Undo rows, named cuts and portable
+    // exports contain only the edit, never a copy of the chat or checkpoint.
+    const { assistant, ...edit } = next
     if (unsaved && recovery !== draftKey) void api.forget(draftKey).catch(report)
     firstEdit.current = 0
     setDraftKey(recovery ?? crypto.randomUUID())
-    checkpoint(undefined)
+    checkpoint(restored)
+    setTurns(turns)
+    pin(undefined)
+    shareHistory(false)
+    setSavedSession(JSON.stringify(sessionFor(turns, restored)))
     pause()
     clear()
     clock.pause()
@@ -236,8 +265,8 @@ function App() {
     suggest(undefined)
     share(false)
     revision.current = next.revision
-    setHistory([...previous, { project: next, action }])
-    saved(recovery || relinked ? blank() : next)
+    setHistory([...previous, { project: edit, action }])
+    saved(recovery || relinked ? blank() : edit)
     if (relinked) notify('已更新素材关联，请保存工程')
     setFuture([])
     type('')
@@ -356,8 +385,9 @@ function App() {
   async function save() {
     pause()
     try {
-      if (await api.save(p, priorSteps(history))) {
+      if (await api.save(projectFile, priorSteps(history))) {
         saved(p)
+        setSavedSession(sessionKey)
         notify('已保存工程')
       }
     } catch (e) {
@@ -531,6 +561,7 @@ function App() {
   }
   function apply(o: Operation) {
     try {
+      if (o.autoPlan && o.status !== 'disabled') o = { ...o, autoPlan: undefined }
       validate(o, p)
       const exists = p.operations.some((v) => v.id === o.id)
       const operations = exists ? p.operations.map((v) => (v.id === o.id ? o : v)) : [...p.operations, o]
@@ -544,6 +575,7 @@ function App() {
         return
       highlight(o)
       show(undefined)
+      return true
     } catch (e) {
       report(e)
     }
@@ -642,9 +674,27 @@ function App() {
       if (analysis.kind === 'silence') return void submit(analysis.prompt, false, analysis)
       return void submit(analysis.brief.prompt, false, analysis)
     }
-    run(true)
+    try {
+      if (p.operations.some((o) => o.status === 'pending' && o.autoPlan)) {
+        const { operations, changed, messages } = replan(projectFile)
+        if (changed) {
+          checkProject({ ...p, operations })
+          if (!commit({ operations }, '重新规划 · ' + changed + ' 项', true)) return
+          setTurns((previous) => reconcileTurns(previous, operations))
+        }
+        if (changed || messages.length)
+          notify(
+            [changed ? '按当前剪辑更新了 ' + changed + ' 项后续任务' : '', ...messages]
+              .filter(Boolean)
+              .join('。'),
+          )
+      }
+      run(true)
+    } catch (e) {
+      report(e)
+    }
   }
-  async function loadScript(source: Language | 'file') {
+  async function loadScript(source: Language | 'file', request?: string) {
     if (!edited.sourceDuration || busy) return
     if (
       p.transcript?.length &&
@@ -655,7 +705,8 @@ function App() {
     clock.pause()
     tab('script')
     const id = epoch.current
-    checkpoint(source === 'file' ? undefined : { kind: 'script', language: source })
+    const waiting = analysis?.kind === 'brief' || analysis?.kind === 'silence' ? analysis : undefined
+    if (source !== 'file' && !waiting) checkpoint({ kind: 'script', language: source })
     work(source === 'file' ? '正在导入字幕' : '正在准备转录')
     const off = api.onTranscript((value) => {
       if (id === epoch.current) work(value)
@@ -663,13 +714,20 @@ function App() {
     try {
       const cues = await (source === 'file' ? api.importSrt() : api.transcript(p, source))
       if (id !== epoch.current || !cues) return
-      checkpoint(undefined)
-      commit(withTranscript(p, cues), source === 'file' ? '导入字幕' : '语音转录与字幕')
+      const edit = withTranscript(p, cues)
+      if (!commit(edit, source === 'file' ? '导入字幕' : '语音转录与字幕')) return
+      checkpoint(waiting?.kind === 'brief' ? { ...waiting, cues: undefined } : waiting)
+      if (source !== 'file')
+        remember(
+          request ?? '识别字幕',
+          '已生成 ' + cues.length + ' 条字幕',
+          edit.operations.filter((o) => o.cueId && o.kind === 'caption').map((o) => o.id),
+        )
       share(false)
       notify('已生成 ' + cues.length + ' 条字幕，点击语句定位，勾选后可剪辑')
     } catch (e) {
       if (id === epoch.current) {
-        checkpoint(undefined)
+        if (String(e).includes('已取消转录')) checkpoint(waiting)
         report(e)
       }
     } finally {
@@ -724,11 +782,12 @@ function App() {
     let gaps: Operation[] = []
     if (brief.silence) {
       work('正在分析静音')
-      gaps = await api.silence(draft)
+      gaps = await scanSilence(draft, id)
       if (id !== epoch.current) return
     }
-    checkpoint(undefined)
-    const { operations: steps, warnings } = roughCut(draft, brief, gaps)
+    const { operations: rawSteps, warnings } = roughCut(draft, brief, gaps)
+    const turnId = crypto.randomUUID()
+    const steps = markPlan(rawSteps, turnId)
     const operations = draft.operations.slice()
     const queue = operations.findIndex((o) => o.status === 'pending')
     operations.splice(queue < 0 ? operations.length : queue, 0, ...steps)
@@ -737,7 +796,7 @@ function App() {
     if (draft !== p || steps.length || ratio !== p.ratio) {
       const next = { ...draft, ratio, operations }
       checkProject(next)
-      commit(next, '粗剪计划 · ' + brief.seconds + ' 秒', true)
+      if (!commit(next, '粗剪计划 · ' + brief.seconds + ' 秒', true)) return
       type('')
       if (steps.length) run(true)
     }
@@ -745,11 +804,31 @@ function App() {
       ...draft,
       operations: [...draft.operations, ...steps.map((op) => ({ ...op, status: 'applied' as const }))],
     })
-    notify(['按完整语句粗剪 · 预计 ' + planned.duration.toFixed(1) + ' 秒', ...warnings].join('。'))
+    checkpoint(undefined)
+    const summary = ['按完整语句粗剪 · 预计 ' + planned.duration.toFixed(1) + ' 秒', ...warnings].join('。')
+    const previous = new Set(p.operations.map((o) => o.id))
+    remember(
+      brief.prompt,
+      summary,
+      operations.filter((o) => !previous.has(o.id)).map((o) => o.id),
+      turnId,
+    )
+    notify(summary)
+  }
+  async function scanSilence(project: Project, id: number) {
+    const off = api.onTranscript((value) => {
+      if (epoch.current === id) work(value)
+    })
+    try {
+      return await api.silence(project)
+    } finally {
+      off()
+    }
   }
   async function submit(raw = prompt, quick = false, resumed?: Analysis) {
     const text = raw.trim()
     if (!text) return
+    if (text.length > 2000) return notify('请将指令缩短到 2000 个字符以内')
     if (/^(不对[，, ]*)?撤销(上一步)?[。！!]*$/.test(text)) {
       type('')
       return undo?.()
@@ -766,8 +845,36 @@ function App() {
     pause()
     const id = epoch.current
     const selection = range ? { ...(selected ?? t.clips[0]), start: range[0], end: range[1] } : selected
+    const reference = anchor ? turns.find((t) => t.id === anchor) : turns.at(-1)
+    const previous = includeHistory ? recentPrompts(turns, anchor) : undefined
+    shareHistory(false)
     try {
       let ops: Operation[]
+      if (!resumed) {
+        const update = followUp(text, p, reference?.ids ?? [])
+        if (update) {
+          const target = new Set(update.ids)
+          const captions = new Map(
+            update.operations
+              .filter((o) => target.has(o.id) && o.kind === 'caption' && o.cueId)
+              .map((o) => [o.cueId, o]),
+          )
+          const transcript = captions.size
+            ? p.transcript
+                ?.map((cue) => {
+                  const change = captions.get(cue.id)
+                  return change ? { ...cue, text: change.text!, start: change.start, end: change.end } : cue
+                })
+                .sort((a, b) => a.start - b.start)
+            : p.transcript
+          const change = { operations: update.operations, transcript }
+          checkProject({ ...p, ...change })
+          if (!commit(change, '追问 · ' + update.message)) return
+          remember(text, update.message, update.ids)
+          type('')
+          return notify(update.message)
+        }
+      }
       const simple = text.replace(/[。！!，, ]/g, '')
       if (
         /^(?:请|帮我|请帮我)?(?:把|将)?(?:当前|这句|这条|这个)(?:话|字幕|文字)?(?:放大|设为重点字幕|居中弹入|加上动画)(?:显示)?(?:在画面中间|在中间|居中)?$/.test(
@@ -778,25 +885,46 @@ function App() {
         const target = p.operations.find((o) => o.id === cue?.id)
         if (!target) return notify('请先将播放头移到需要强调的字幕上')
         type('')
-        return apply({ ...target, emphasis: true })
+        if (apply({ ...target, emphasis: true })) remember(text, '已设为重点字幕', [target.id])
+        return
       }
       const brief = resumed?.kind === 'brief' ? resumed.brief : parseBrief(text)
       if (brief) {
-        try {
-          await prepareBrief(brief, id, resumed?.kind === 'brief' ? resumed : undefined)
-        } catch (e) {
-          if (id === epoch.current) checkpoint(undefined)
-          throw e
-        }
+        await prepareBrief(brief, id, resumed?.kind === 'brief' ? resumed : undefined)
         return
       }
       const correction = correctPlan(text, p)
       if (correction) {
-        if (correction.changed) {
-          if (!commit({ operations: correction.operations }, '调整剪辑计划')) return
+        const notes = [correction.message]
+        const waiting = analysis?.kind === 'brief' ? analysis : undefined
+        const omit =
+          waiting &&
+          correction.omitTransitions &&
+          !waiting.brief.omitTransitions &&
+          (waiting.brief.fade || waiting.brief.effects?.some((effect) => effect.includes('转场')))
+        const mood = waiting?.brief.music && correction.musicMood
+        if (correction.changed && !commit({ operations: correction.operations }, '调整剪辑计划')) return
+        if (waiting && (omit || mood)) {
+          const brief = { ...waiting.brief }
+          if (omit) {
+            brief.omitTransitions = true
+            notes.push('后续粗剪已取消转场')
+          }
+          if (mood) {
+            brief.musicMood = mood
+            notes.push('后续粗剪将匹配' + mood + '配乐')
+          }
+          checkpoint({ ...waiting, brief })
+        }
+        if (correction.changed || omit || mood) {
+          remember(
+            text,
+            notes.join('。'),
+            correction.operations.filter((o, i) => o !== p.operations[i]).map((o) => o.id),
+          )
           type('')
         }
-        return notify(correction.message)
+        return notify(notes.join('。'))
       }
       if (/^(?:帮我|请)?(?:生成|添加|自动生成|识别)?(?:中文|英文|自动)?(?:字幕|逐字稿|转录)$/.test(simple)) {
         type('')
@@ -804,7 +932,10 @@ function App() {
           tab('script')
           return notify('请先配置语音识别，或导入字幕文件')
         }
-        return await loadScript(simple.includes('中文') ? 'zh' : simple.includes('英文') ? 'en' : 'auto')
+        return await loadScript(
+          simple.includes('中文') ? 'zh' : simple.includes('英文') ? 'en' : 'auto',
+          text,
+        )
       }
       const isHighlight = /^(?:提取重点|提取精华|保留重点|精简到)(?:[0-9]+秒)?$/.test(simple)
       if (isHighlight || /^(?:查找|检查|删除|去掉|查)(?:口误|口头禅|重复句)$/.test(simple)) {
@@ -828,25 +959,21 @@ function App() {
                 )
               ? 'music'
               : null
-      if (kind) ops = finishingOps(p, t, kind, text)
-      else if (
-        /^(?:请|帮我)?(?:删除|去掉|移除|剪掉)(?:所有|无效)?(?:静音|停顿|静默)(?:片段|部分)?[。！!]*$/.test(
-          text,
-        )
-      ) {
+      const turnId = crypto.randomUUID()
+      if (kind) ops = markPlan(finishingOps(p, t, kind, text), turnId)
+      else if (silenceRequest.test(text)) {
         work('正在分析静音')
         checkpoint({ kind: 'silence', prompt: text })
-        try {
-          ops = (await api.silence(p)).filter((o) => outputSpan(edited, o.start, o.end).duration > 0.04)
-        } finally {
-          if (id === epoch.current) checkpoint(undefined)
-        }
+        ops = (await scanSilence(p, id)).filter((o) => outputSpan(edited, o.start, o.end).duration > 0.04)
       } else if (model) {
         work('正在规划剪辑')
-        ops = await api.plan(text, p, clock.time, selection, includeText)
+        ops = await api.plan(text, p, clock.time, selection, includeText, previous)
       } else ops = parseCommands(text, p, clock.time, selection)
       if (id !== epoch.current) return
-      if (!ops.length) return notify('没有找到需要移除的静音段')
+      if (!ops.length) {
+        if (silenceRequest.test(text)) checkpoint(undefined)
+        return notify('没有找到需要移除的静音段')
+      }
       validateAll(ops, p)
       if (edited.music.some((m) => m.detached) || edited.overlays?.some((o) => o.layer)) {
         // Fail incompatible requests before inserting them into the undo history or assistant queue.
@@ -860,10 +987,20 @@ function App() {
       const operations = p.operations.slice()
       operations.splice(queue < 0 ? operations.length : queue, 0, ...ops)
       if (!commit({ operations }, '生成 ' + ops.length + ' 条指令', true)) return
+      if (silenceRequest.test(text)) checkpoint(undefined)
+      remember(
+        text,
+        ops.length === 1 ? '已生成 · ' + describe(ops[0]) : '生成了 ' + ops.length + ' 条剪辑指令',
+        ops.map((o) => o.id),
+        turnId,
+      )
       if (!quick) type('')
       run(true)
     } catch (e) {
-      if (id === epoch.current) report(e)
+      if (id === epoch.current) {
+        if (String(e).includes('已取消转录')) checkpoint(undefined)
+        report(e)
+      }
     } finally {
       if (id === epoch.current) work('')
     }
@@ -970,6 +1107,11 @@ function App() {
     }
   })
   const close = () => show(undefined)
+  function revokePendingRequest() {
+    // A microphone callback captures sharing choices at release. Reject
+    // late results when a user changes the model or its allowed context.
+    if (busy || recording) pause()
+  }
   function help() {
     pause()
     show('help')
@@ -1177,6 +1319,25 @@ function App() {
           />
         )}
         <Assistant
+          key={draftKey}
+          turns={turns}
+          anchor={anchor}
+          pin={(id) => {
+            revokePendingRequest()
+            pin(id)
+            shareHistory(false)
+          }}
+          includeHistory={includeHistory}
+          shareHistory={(value) => {
+            revokePendingRequest()
+            shareHistory(value)
+          }}
+          clearTurns={() => {
+            revokePendingRequest()
+            setTurns([])
+            pin(undefined)
+            shareHistory(false)
+          }}
           operations={displayed.operations}
           readOnly={!!candidate}
           focused={op}
@@ -1227,10 +1388,15 @@ function App() {
           caps={caps}
           model={model}
           setModel={(value) => {
+            revokePendingRequest()
             share(false)
+            shareHistory(false)
             setModel(value)
           }}
-          share={share}
+          share={(value) => {
+            revokePendingRequest()
+            share(value)
+          }}
           includeText={includeText}
           hasTranscript={!!p.transcript?.length}
           submitQuick={(text) => submit(text, true)}
@@ -1286,7 +1452,15 @@ function App() {
           }}
         />
       )}
-      {dialog === 'help' && <Help caps={caps} close={close} />}
+      {dialog === 'help' && (
+        <Help
+          caps={caps}
+          close={close}
+          cleared={() => {
+            if (analysis?.kind === 'brief' && analysis.cues) checkpoint({ ...analysis, cues: undefined })
+          }}
+        />
+      )}
       {dialog === 'proof' && (
         <Proof
           project={displayed}

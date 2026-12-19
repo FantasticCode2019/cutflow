@@ -345,7 +345,27 @@ export function Delivery({
     </Modal>
   )
 }
-export function Help({ caps, close }: { caps: Capability; close: () => void }) {
+export function Help({ caps, close, cleared }: { caps: Capability; close: () => void; cleared: () => void }) {
+  const [message, setMessage] = useState('')
+  const [cleaning, setCleaning] = useState(false)
+  async function clearCache() {
+    if (
+      !window.confirm(
+        '清理本机所有工程的转录和静音分析缓存？已保存的逐字稿及剪辑会保留，未完成的分析需要重新计算。',
+      )
+    )
+      return
+    setCleaning(true)
+    try {
+      await window.cutflow.clearAnalysisCache()
+      cleared()
+      setMessage('已清理本机分析缓存')
+    } catch {
+      setMessage('清理失败，请暂停分析后重试')
+    } finally {
+      setCleaning(false)
+    }
+  }
   return (
     <Modal title="剪辑快捷键与指令" close={close}>
       <p>
@@ -370,6 +390,10 @@ export function Help({ caps, close }: { caps: Capability; close: () => void }) {
       </p>
       <p>按住麦克风或 Alt + 空格说话，松开后识别并执行。说「撤销」「暂停」或「继续剪辑」控制任务。</p>
       <p>
+        试试先说「把原声音量调到 60%」，再说「改成
+        30%」。点「对话」可以接着修改较早的指令。恢复暂停的任务时，助手会按当前剪辑重新检查后续步骤。
+      </p>
+      <p>
         语音识别 ·{' '}
         {caps.asr === 'local'
           ? '本地 Whisper'
@@ -384,7 +408,12 @@ export function Help({ caps, close }: { caps: Capability; close: () => void }) {
         时间线「效果」提供交叠转场、调色、多机位、打码和音频处理。试试「全片添加溶解转场」「开头两秒加马赛克」。快速播放用于定位和检查图文，点「合成预览」查看完整效果与混音。
       </p>
       <p>点击下方按钮找到 cutflow.env。编辑并保存后重启应用，密钥仅保存在本机配置中。</p>
+      <p>本机缓存识别文字和静音区间，7 天后过期。清理缓存不会删除工程里的逐字稿和对话记录。</p>
+      {message && <small role="status">{message}</small>}
       <footer>
+        <button disabled={cleaning} onClick={clearCache}>
+          清理分析缓存
+        </button>
         <button className="secondary" onClick={() => window.cutflow.settings()}>
           打开配置文件夹
         </button>
