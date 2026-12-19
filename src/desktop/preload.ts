@@ -40,6 +40,7 @@ const api: Bridge = {
   onQueue: (cb) => listen('queue-changed', cb),
   cancel: (kind) => ipcRenderer.send('cancel', kind),
   transcript: (p, language) => ipcRenderer.invoke('transcript', p, language),
+  identifySpeakers: (p) => ipcRenderer.invoke('identify-speakers', p),
   clearAnalysisCache: () => ipcRenderer.invoke('clear-analysis-cache'),
   importSrt: () => ipcRenderer.invoke('import-srt'),
   exportSrt: (p) => ipcRenderer.invoke('export-srt', p),

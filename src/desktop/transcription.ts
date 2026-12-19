@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { parseSrt, validateTranscript } from '../core/transcript'
+import { parseSrt, speakerName, validateTranscript } from '../core/transcript'
 import type { Asset, Cue, Project, SourceRange } from '../core/types'
 import { audioSpans, projectAudio } from './audioSpans'
 import { env, post, simplified } from './intelligence'
@@ -11,7 +11,7 @@ import { binary } from './media'
 import { AnalysisCache, clearAnalysisCache, executableSignature, fileSignature } from './transcriptCache'
 
 type Language = 'auto' | 'zh' | 'en'
-type Segment = Pick<Cue, 'start' | 'end' | 'text'>
+type Segment = Pick<Cue, 'start' | 'end' | 'text' | 'speaker'>
 // A 5-minute mono PCM16 chunk is 9.6 MB. Keep one chunk on disk at a time.
 const chunkSeconds = 300
 
@@ -220,11 +220,12 @@ async function remote(wav: string, language: Language, signal: AbortSignal): Pro
   if (!Array.isArray(response?.segments)) {
     throw new Error('转录服务未返回时间戳，请使用支持 verbose_json 分段时间戳的模型')
   }
-  return response.segments.map((entry: Segment) => {
+  return response.segments.map((entry: Omit<Segment, 'speaker'> & { speaker?: unknown }) => {
     if (!Number.isFinite(entry?.start) || !Number.isFinite(entry?.end) || typeof entry?.text !== 'string') {
       throw new Error('转录服务返回的片段时间或文本无效')
     }
-    return { start: entry.start, end: entry.end, text: entry.text }
+    const speaker = speakerName(Number.isSafeInteger(entry.speaker) ? String(entry.speaker) : entry.speaker)
+    return { start: entry.start, end: entry.end, text: entry.text, ...(speaker && { speaker }) }
   })
 }
 
@@ -316,7 +317,8 @@ export async function transcribeTimeline(
           const start = Math.max(0, part.start)
           const end = Math.min(part.end, duration)
           if (!text || end - start <= 1e-8 || /^\[(?:blank_audio|silence|no speech)\]$/i.test(text)) continue
-          parts.push({ start: offset + start, end: offset + end, text })
+          const { speaker } = part
+          parts.push({ start: offset + start, end: offset + end, text, ...(speaker && { speaker }) })
         }
         await save(parts.slice(before))
       }

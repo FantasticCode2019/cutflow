@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Scissors,
   Search,
+  Users,
   X,
 } from 'lucide-react'
 import type { Project, Cue, Operation, Timeline } from '../core/types'
@@ -28,6 +29,7 @@ type Props = {
   caps: Capability
   busy: string
   load: (source: Language | 'file') => void
+  speakers: (ids: string[]) => void
   seek: (cue: Cue) => void
   edit: (op: Operation) => void
   commit: (change: Partial<Project>, action: string) => void
@@ -43,6 +45,7 @@ export function Transcript({
   caps,
   busy,
   load,
+  speakers,
   seek,
   edit,
   commit,
@@ -52,9 +55,13 @@ export function Transcript({
 }: Props) {
   const [lang, language] = useState<Language>('auto')
   const [query, search] = useState('')
+  const [speaker, filter] = useState('')
   const [budget, limit] = useState(60)
   const [ids, choose] = useState<Set<string>>(() => new Set())
   const cues = p.transcript ?? []
+  const names = useMemo(() => new Set(cues.map((c) => c.speaker)), [cues])
+  // Prefix actual names to make the unlabelled filter unambiguous.
+  const selectedName = speaker && names.has(speaker.slice(1) || undefined) ? speaker : ''
   const rows = useRef<HTMLDivElement>(null)
   const mapped = useMemo(
     () => new Map(p.operations.filter((o) => o.cueId && o.kind === 'caption').map((o) => [o.cueId, o])),
@@ -72,11 +79,16 @@ export function Transcript({
   const visible = (cue: Cue) => outputSpan(t, cue.start, cue.end).duration > 0.001
   const usable = cues.filter(visible)
   const chosen = usable.filter((c) => ids.has(c.id))
-  const present = cues.filter((c) => c.text.toLowerCase().includes(query.toLowerCase()))
+  const present = cues.filter(
+    (c) =>
+      (!selectedName || selectedName === ':' + (c.speaker ?? '')) &&
+      c.text.toLowerCase().includes(query.toLowerCase()),
+  )
   function suggest(kind: 'fillers' | 'highlights', seconds = budget) {
     const found = kind === 'fillers' ? fillerCues(usable) : suggestHighlights(usable, t, seconds)
     choose(new Set(found.map((c) => c.id)))
     search('')
+    filter('')
     notify(
       !found.length
         ? kind === 'fillers'
@@ -110,7 +122,7 @@ export function Transcript({
       off()
       nodes[last]?.classList.remove('speaking')
     }
-  }, [t, query, p, clock, original, ids])
+  }, [t, query, selectedName, p, clock, original, ids])
   function cut(keep: boolean) {
     try {
       const steps = selectLines(p, chosen, keep)
@@ -179,6 +191,33 @@ export function Transcript({
               </Icon>
             )}
           </div>
+          <div className="transcription-actions transcript-tools">
+            <button
+              title="区分或标注说话人"
+              disabled={!!busy}
+              onClick={() => speakers(chosen.map((c) => c.id))}
+            >
+              <Users />
+              说话人
+            </button>
+            {(names.size > 1 || !names.has(undefined)) && (
+              <select
+                aria-label="筛选说话人"
+                value={selectedName}
+                onChange={(e) => {
+                  filter(e.target.value)
+                  choose(new Set())
+                }}
+              >
+                <option value="">全部</option>
+                {[...names].map((name) => (
+                  <option key={name ?? ''} value={':' + (name ?? '')}>
+                    {name ?? '未标注'}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
           <div className="transcription-actions hints">
             <button title="选中口头禅和紧邻的重复句" onClick={() => suggest('fillers')}>
               查口误
@@ -216,6 +255,7 @@ export function Transcript({
                   <button className="line-text" onClick={() => seek(c)} title="定位到原片中对应的语句">
                     <small>
                       {stamp(c.start)}
+                      {c.speaker && <b>{c.speaker}</b>}
                       {gone ? ' · 已移除' : ''}
                     </small>
                     <span>{c.text}</span>

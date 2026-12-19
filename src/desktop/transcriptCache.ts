@@ -2,9 +2,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { access, lstat, mkdir, open, readdir, rename, stat, unlink } from 'node:fs/promises'
 import { delimiter, extname, join, resolve } from 'node:path'
+import { speakerName } from '../core/transcript'
 
 type Span = { start: number; end: number }
-type Result = { whisper: Span & { text: string }; silence: Span }
+type Result = { whisper: Span & { text: string; speaker?: string }; silence: Span }
 type Kind = keyof Result
 const maxAge = 7 * 24 * 60 * 60 * 1000
 const maxFile = 512 * 1024
@@ -118,12 +119,16 @@ function valid(kind: Kind, entries: unknown, start: number, end: number) {
       !Number.isFinite(entry.end) ||
       entry.start < last ||
       entry.end - entry.start <= 1e-8 ||
-      entry.end > end + 1e-8 ||
-      Object.keys(entry).length !== (kind === 'whisper' ? 3 : 2) ||
-      (kind === 'whisper' &&
-        (typeof entry.text !== 'string' || !entry.text.trim() || entry.text.includes('\0')))
+      entry.end > end + 1e-8
     )
       return false
+    const fields = Object.keys(entry).length
+    if (kind === 'whisper') {
+      const labelled = Object.hasOwn(entry, 'speaker')
+      if (fields !== (labelled ? 4 : 3)) return false
+      if (typeof entry.text !== 'string' || !entry.text.trim() || entry.text.includes('\0')) return false
+      if (labelled && (!entry.speaker || speakerName(entry.speaker) !== entry.speaker)) return false
+    } else if (fields !== 2) return false
     last = entry.start
   }
   return true

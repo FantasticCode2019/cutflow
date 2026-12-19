@@ -196,15 +196,37 @@ test('empty windows distinguish language, exact in/out, model, source and clear 
   assert.equal(await hit(), false)
 })
 
+test('local speaker tags survive a cache hit and unexpected fields remain excluded', async (t) => {
+  const { cache } = await folder(t)
+  const speech = new AnalysisCache(cache, 'whisper')
+  const silence = new AnalysisCache(cache, 'silence')
+  const part = { start: 0, end: 1, text: '欢迎', speaker: '主持人' }
+  const parts = [part, { start: 1, end: 2, text: '你好' }]
+  await speech.set('tagged', 0, 2, parts)
+  assert.deepEqual(await new AnalysisCache(cache, 'whisper').get('tagged', 0, 2), parts)
+  for (const invalid of [
+    { ...part, speaker: 'bad\nlabel' },
+    { ...part, path: 'private' },
+  ]) {
+    await speech.set('bad', 0, 2, [invalid])
+    assert.equal(await speech.get('bad', 0, 2), undefined)
+  }
+  const extra = { start: 0, end: 1, speaker: '主持人' }
+  await silence.set('empty', 0, 2, [extra])
+  assert.equal(await silence.get('empty', 0, 2), undefined)
+})
+
 test('remote responses neither consume local chunks nor create persistent data', posix, async (t) => {
   const { project, cache, file, model } = await fixture(t)
   const recognize = (dir: string) => transcribeTimeline(project, 'en', signal(), () => {}, dir)
   assert.equal((await recognize(cache))[0].text, 'chunk 1')
   delete process.env.CUTFLOW_WHISPER_MODEL
   const mock = t.mock.method(globalThis, 'fetch', () =>
-    Response.json({ segments: [{ start: 0, end: 1, text: 'remote' }] }),
+    Response.json({ segments: [{ start: 0, end: 1, text: 'remote', speaker: 'Guest' }] }),
   )
-  assert.equal((await recognize(cache))[0].text, 'remote')
+  const [remote] = await recognize(cache)
+  assert.equal(remote.text, 'remote')
+  assert.equal(remote.speaker, 'Guest')
   await clearTranscriptCache(cache)
   assert.equal((await recognize(cache))[0].text, 'remote')
   assert.equal(mock.mock.callCount(), 2)

@@ -15,6 +15,7 @@ import { fromRecipe, recipeSources, recipeCaptionPath, recipeSrt, toRecipe } fro
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { analyzeSilence } from './silence'
+import { identifySpeakers } from './speakers'
 import { probe, prepare, render, filmstrip } from './media'
 import { capabilities, plan, previewSpeech, transcribe } from './intelligence'
 import { transcribeTimeline, clearTranscriptCache } from './transcription'
@@ -385,6 +386,12 @@ handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en') =>
       if (choice.response !== 1) throw Error('已取消转录')
     }
     return transcribeTimeline(p, language, signal, (msg) => send('transcript-progress', msg), analysisDir())
+  }),
+)
+handle('identify-speakers', (p: Project) =>
+  job('assistant', (signal) => {
+    hydrate(p)
+    return identifySpeakers(p, signal)
   }),
 )
 handle('import-srt', async () => {

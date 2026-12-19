@@ -4,6 +4,12 @@ import type { Cue, Operation, Timeline } from './types'
 const MAX_SECONDS = Number.MAX_SAFE_INTEGER / 1000
 const byStart = (a: Cue, b: Cue) => a.start - b.start
 
+export function speakerName(value: unknown): string | undefined {
+  if (typeof value !== 'string' || /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value)) return
+  const name = value.trim()
+  if (name && name.length <= 40) return name
+}
+
 /** Check original-sequence anchors, independently of current cuts and playback speed. */
 export function validateTranscript(cues: Cue[], duration: number): void {
   if (!Array.isArray(cues) || !Number.isFinite(duration) || duration < 0) {
@@ -19,6 +25,8 @@ export function validateTranscript(cues: Cue[], duration: number): void {
     if (typeof cue.text !== 'string' || !cue.text.trim() || cue.text.includes('\0')) {
       throw new Error(label + '没有有效文字')
     }
+    if (cue.speaker !== undefined && speakerName(cue.speaker) !== cue.speaker)
+      throw new Error(label + '说话人名称无效，请输入 1 至 40 个字符')
     const { start, end } = cue
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end - start <= 1e-8) {
       throw new Error(label + '时间无效，结束时间必须晚于开始时间')
@@ -35,7 +43,7 @@ function seconds(value: string, index: number) {
 }
 
 // The editor stores plain text, with the original line breaks but no VTT positioning or inline timing.
-function plainText(lines: string[]) {
+function plainText(input: string) {
   const entities: Record<string, string> = {
     amp: '&',
     lt: '<',
@@ -45,11 +53,28 @@ function plainText(lines: string[]) {
     apos: "'",
     '#39': "'",
   }
-  return lines
-    .join('\n')
+  return input
     .replace(/<\/?(?:b|i|u|c|v|ruby|rt|lang|font)(?:[.\s][^<>]*)?>|<\d[\d:]*\.\d{3}>/gi, '')
     .replace(/&(amp|lt|gt|nbsp|quot|apos|#39);/g, (_, key: string) => entities[key])
     .trim()
+}
+
+// A VTT voice annotation is metadata. Explicit SRT prefixes remain visible
+// as authored. Never assign a whole line of dialogue to one of several voices.
+function cueSpeaker(body: string, text: string) {
+  const voices = [...body.matchAll(/<v(?:\.[^\s<>]+)?[ \t]([^<>\n]*)>/gi)]
+  if (voices.length) {
+    if (plainText(body.slice(0, voices[0].index))) return
+    const names = new Set(voices.map((v) => speakerName(plainText(v[1]))))
+    return names.size === 1 ? names.values().next().value : undefined
+  }
+  const role =
+    /^[\[【]?((?:speaker|说话人|发言人|主持人|嘉宾|采访者|受访者)(?:[ _-]?(?:\d+|[a-z甲乙丙丁]))?)\s*[:：\]】]/i
+  const labels = text.split('\n').map((line) => {
+    const start = line.replace(/^[-–—]\s*/, '')
+    return start.match(/^[\[【]([^\]】]+)[\]】]\s*[:：]/)?.[1] ?? start.match(role)?.[1]
+  })
+  if (labels.every((label) => !label || label === labels[0])) return speakerName(labels[0])
 }
 
 export function parseSrt(input: string): Cue[] {
@@ -78,11 +103,15 @@ export function parseSrt(input: string): Cue[] {
       if (!match) throw new Error(`第 ${index} 条字幕的时间行不完整`)
       const body = lines.slice(line + 1, markers[i + 1])
       if (i + 1 < markers.length && body.length > 1 && /^\d+$/.test(body.at(-1)!)) body.pop()
+      const raw = body.join('\n')
+      const text = plainText(raw)
+      const speaker = cueSpeaker(raw, text)
       cues.push({
         id: crypto.randomUUID(),
         start: seconds(match[1], index),
         end: seconds(match[2], index),
-        text: plainText(body),
+        text,
+        ...(speaker && { speaker }),
       })
     })
   }

@@ -68,8 +68,8 @@ test('ASR recognizes a repeated asset once, skips silent tracks and retains uned
     requests.push(init.body as FormData)
     return Response.json({
       segments: [
-        { start: 1, end: 3, text: ' B ' },
-        { start: 0, end: 0.5, text: 'A' },
+        { start: 1, end: 3, text: ' B ', speaker: ' 嘉宾 ' },
+        { start: 0, end: 0.5, text: 'A', speaker: 0 },
         { start: 0.5, end: 1, text: '[BLANK_AUDIO]' },
         { start: 4, end: 5, text: 'out of range' },
       ],
@@ -86,6 +86,10 @@ test('ASR recognizes a repeated asset once, skips silent tracks and retains uned
     ],
   )
   assert.equal(new Set(cues.map((c) => c.id)).size, 4)
+  assert.deepEqual(
+    cues.map((c) => c.speaker),
+    ['0', '嘉宾', '0', '嘉宾'],
+  )
   assert.equal(requests.length, 1)
   assert.ok(progress.some((s) => s.includes('1 / 1')))
   const form = requests[0]
@@ -120,7 +124,7 @@ test('ASR projects reordered and repeated ranges without splitting words at a co
   const calls = t.mock.method(globalThis, 'fetch', () =>
     Response.json({
       segments: [
-        { start: 0.25, end: 1.5, text: 'A' },
+        { start: 0.25, end: 1.5, text: 'A', speaker: { invalid: true } },
         { start: 1.5, end: 2.5, text: 'B' },
         { start: 3, end: 4, text: 'C' },
         { start: 3.5, end: 4, text: 'outside' },
@@ -130,6 +134,7 @@ test('ASR projects reordered and repeated ranges without splitting words at a co
   const cues = await transcribeTimeline(project, 'en', signal(), quiet)
   assert.equal(calls.mock.callCount(), 1)
   assert.equal(new Set(cues.map((c) => c.id)).size, 5)
+  assert.ok(cues.every((c) => c.speaker === undefined))
   assert.deepEqual(
     cues.map(({ start, end, text }) => [start, end, text]),
     [

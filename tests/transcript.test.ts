@@ -6,6 +6,7 @@ import {
   fillerCues,
   parseSrt,
   serializeSrt,
+  speakerName,
   suggestHighlights,
   transcriptCuts,
   validateTranscript,
@@ -81,6 +82,41 @@ A &lt; B &amp; C`)
     [1.05, 3, 'A < B & C'],
     [3723.456, 3725, '剪辑 示例'],
   ])
+  assert.deepEqual(
+    cues.map((c) => c.speaker),
+    [undefined, 'Alice'],
+  )
+})
+
+test('speaker labels retain dialogue and avoid music, mixed voices or arbitrary text before a colon', () => {
+  const line = (text: string) => parseSrt('00:00.000 --> 00:01.000\n' + text)[0]
+  for (const [text, speaker] of [
+    ['说话人 2：测试', '说话人 2'],
+    ['- SPEAKER_01: Hello', 'SPEAKER_01'],
+    ['【主持人】晚安', '主持人'],
+    ['[Alice]: Welcome', 'Alice'],
+    ['Step 2: export', undefined],
+    ['[Music]', undefined],
+    ['[说话人甲]你好\n[说话人乙]你好', undefined],
+  ] as const) {
+    const cue = line(text)
+    assert.equal(cue.speaker, speaker)
+    assert.equal(cue.text, text)
+    assert.equal(captionOps([cue])[0].text, text)
+  }
+  assert.equal(line('<v.host Mae &amp; Lou>Good</v>\n<v Mae &amp; Lou>Morning').speaker, 'Mae & Lou')
+  assert.equal(line('<v A>One</v> <v B>Two</v>').speaker, undefined)
+  assert.equal(line('Hi <v Guest>Two</v>').speaker, undefined)
+})
+
+test('speaker labels are optional short single lines', () => {
+  assert.equal(speakerName(' 甲 '), '甲')
+  const first = cue(0, 1, '欢迎')
+  for (const speaker of ['   ', 'A'.repeat(41), 'A\nB', '\u202eAlice', 4, null]) {
+    assert.equal(speakerName(speaker), undefined)
+    assert.throws(() => validateTranscript([{ ...first, speaker } as Cue], 2), /说话人/)
+  }
+  validateTranscript([{ ...first, speaker: '甲'.repeat(40) }], 2)
 })
 
 test('SRT numbering and rounded milliseconds carry across minute and hour boundaries', () => {

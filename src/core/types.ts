@@ -126,6 +126,8 @@ export interface Clip {
 }
 export interface Cue {
   emphasis?: boolean
+  /** Transcript label only. Captions and dialogue keep their original text. */
+  speaker?: string
   id: string
   start: number
   end: number

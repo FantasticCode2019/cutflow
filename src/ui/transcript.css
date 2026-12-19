@@ -88,6 +88,7 @@
 }
 .line-text {
   flex: 1;
+  min-width: 0;
   display: block;
   text-align: left;
   white-space: pre-wrap;
@@ -98,6 +99,58 @@
   display: block;
   font: 11px var(--time);
   margin-bottom: 5px;
+}
+.line-text small b {
+  color: var(--teal);
+  font:
+    500 11px/1.3 system-ui,
+    sans-serif;
+  margin-left: 6px;
+}
+.transcript-tools button,
+.speaker-groups button {
+  background: var(--raised);
+  padding: 5px 7px;
+}
+.transcript-tools select {
+  min-width: 0;
+  max-width: none;
+  font-size: 12px;
+  padding: 4px;
+}
+.transcript-tools svg {
+  width: 14px;
+  height: 14px;
+}
+.speaker-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 125px;
+  overflow: auto;
+  margin: 16px 0 8px;
+}
+.speaker-groups span {
+  max-width: 220px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.speaker-groups button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.speakers form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.speakers form label {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.speakers footer {
+  margin-top: 16px;
 }
 .line .icon {
   color: var(--muted);
@@ -130,6 +183,12 @@
   flex: 1;
 }
 @media (max-width: 1190px) {
+  .transcript-tools svg {
+    display: none;
+  }
+  .transcript-tools button {
+    padding-inline: 5px;
+  }
   .transcript {
     padding: 8px;
     gap: 6px;

@@ -44,6 +44,7 @@ export interface Bridge {
   onQueue(callback: (items: QueueItem[]) => void): () => void
   cancel(channel: 'assistant' | 'export' | 'import' | 'sync' | 'proof' | 'voice-preview'): void
   transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
+  identifySpeakers(project: Project): Promise<Cue[]>
   clearAnalysisCache(): Promise<void>
   importSrt(): Promise<Cue[] | null>
   exportSrt(project: Project): Promise<boolean>

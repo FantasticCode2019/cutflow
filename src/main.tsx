@@ -47,6 +47,7 @@ import { record } from './ui/recorder'
 import { describe, Icon, Transport } from './ui/common'
 import { Assistant } from './ui/Assistant'
 import { Transcript, type Language } from './ui/Transcript'
+import { Speakers } from './ui/Speakers'
 import Variants from './ui/Variants'
 import { withTranscript } from './core/scriptEdits'
 import { parseBrief, roughCut, type Brief } from './core/roughCut'
@@ -105,7 +106,8 @@ function App() {
   const [selected, select] = useState<Clip>()
   const [op, highlight] = useState<Operation>()
   const layer = !original && !candidate && isLayer(op) ? op : undefined
-  const [dialog, show] = useState<'export' | 'recent' | 'help' | 'proof' | 'queue' | Operation>()
+  const [dialog, show] = useState<'export' | 'recent' | 'help' | 'proof' | 'queue' | 'speakers' | Operation>()
+  const [speakerSelection, setSpeakerSelection] = useState<string[]>([])
   const [exporting, setExporting] = useState(false)
   const [running, run] = useState(false)
   const [busy, work] = useState('')
@@ -1279,6 +1281,12 @@ function App() {
               caps={caps}
               busy={busy}
               load={loadScript}
+              speakers={(ids) => {
+                pause()
+                clock.pause()
+                setSpeakerSelection(ids)
+                show('speakers')
+              }}
               commit={commit}
               notify={notify}
               seek={seekCue}
@@ -1475,6 +1483,9 @@ function App() {
             }
           }}
         />
+      )}
+      {dialog === 'speakers' && (
+        <Speakers project={p} selection={speakerSelection} close={close} commit={commit} />
       )}
       {dialog === 'help' && (
         <Help
