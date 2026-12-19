@@ -1,0 +1,167 @@
+import type { Asset, Cue, Operation, Project, SourceRange, Timeline } from './types'
+import { sourceSpans } from './sequence'
+import { compile, outputSpan, toOutput, toSource } from './timeline'
+import { definition } from './effects'
+import { checkProject } from './document'
+
+const epsilon = 1e-8
+// Each retained block is a pure translation on the unedited clock. There
+// are at most four blocks, even when the source has thousands of cuts.
+type Block = { from: number; until: number; at: number }
+type Timed = { id: string; start: number; end: number }
+export type Arrangement = { project: Project; time: number; splitText: boolean }
+
+function fragments<T extends Timed>(blocks: Block[], item: T) {
+  const pieces: { item: T; block: Block; from: number; until: number }[] = []
+  for (const block of blocks) {
+    const from = Math.max(block.from, item.start)
+    const until = Math.min(block.until, item.end)
+    if (until - from <= epsilon) continue
+    const id = from <= item.start + epsilon ? item.id : crypto.randomUUID()
+    const start = block.at + (from - block.from)
+    const end = block.at + (until - block.from)
+    pieces.push({ block, from, until, item: { ...item, id, start, end } })
+  }
+  return pieces
+}
+
+function remap(p: Project, t: Timeline, blocks: Block[], duration: number) {
+  const links = new Map<string, Map<Block, string>>()
+  let splitText = false
+  const transcript = p.transcript
+    ?.flatMap((cue) => {
+      const parts = fragments<Cue>(blocks, cue)
+      if (parts.length > 1) splitText = true
+      links.set(cue.id, new Map(parts.map((piece) => [piece.block, piece.item.id])))
+      return parts.map((piece) => piece.item)
+    })
+    .sort((a, b) => a.start - b.start)
+  const operations: Operation[] = []
+  const assets = new Map(p.assets.map((a) => [a.id, a]))
+  for (const op of p.operations) {
+    if (op.kind === 'split') {
+      // A boundary used for the rearrangement is now a structural join.
+      // Interior split markers are still editable in the new position.
+      const block = blocks.find((b) => op.start > b.from + epsilon && op.start < b.until - epsilon)
+      if (block) {
+        const start = block.at + (op.start - block.from)
+        operations.push({ ...op, start, end: start })
+      }
+      continue
+    }
+    const full = op.start <= epsilon && op.end >= t.sourceDuration - epsilon
+    const globalEffect = op.kind === 'effect' && definition(op.effect).whole
+    if (globalEffect || (full && (op.kind === 'music' || op.effect === 'transition'))) {
+      operations.push({ ...op, start: 0, end: duration })
+      continue
+    }
+    const parts = fragments(blocks, op)
+    if (op.kind === 'caption' && parts.length > 1) splitText = true
+    for (const { block, item, from, until } of parts) {
+      if (op.cueId) {
+        const cueId = links.get(op.cueId)?.get(block)
+        if (cueId) item.cueId = cueId
+        else if (links.has(op.cueId)) delete item.cueId
+      }
+      if (op.assetId && from > op.start + epsilon) {
+        const media = assets.get(op.assetId)!
+        const offset = Math.max(0, outputSpan(t, from, until).start - outputSpan(t, op.start, op.end).start)
+        if (op.kind === 'music') item.mediaOffset = ((op.mediaOffset ?? 0) + offset) % media.duration
+        else if (op.kind === 'overlay') {
+          item.mediaOffset = (op.mediaOffset ?? 0) + offset
+          if (item.mediaOffset >= media.duration - epsilon) continue
+        } else if (op.kind === 'effect') {
+          const start = Number(op.params?.offset ?? 0) + offset
+          if (start >= media.duration - epsilon) continue
+          item.params = { ...op.params, offset: start }
+        }
+      }
+      operations.push(item)
+    }
+  }
+  return { transcript, operations, splitText }
+}
+
+function arrange(
+  p: Project,
+  t: Timeline,
+  destination: number,
+  edit: Asset | { start: number; end: number },
+): Arrangement {
+  const spans = sourceSpans(p)
+  const ranges: SourceRange[] = []
+  const sequence: string[] = []
+  const blocks: Block[] = []
+  const total = t.sourceDuration
+  let duration = 0
+  function source(from: number, until: number) {
+    if (until - from <= epsilon) return
+    blocks.push({ from, until, at: duration })
+    for (const span of spans) {
+      const first = Math.max(from, span.start)
+      const last = Math.min(until, span.end)
+      if (last - first <= epsilon) continue
+      const range = { in: span.in + (first - span.start), out: span.in + (last - span.start) }
+      sequence.push(span.asset.id)
+      ranges.push(range)
+      duration += range.out - range.in
+    }
+  }
+  let target: number
+  if ('id' in edit) {
+    source(0, destination)
+    target = duration
+    sequence.push(edit.id)
+    ranges.push({ in: 0, out: edit.duration })
+    duration += edit.duration
+    source(destination, total)
+  } else if (destination < edit.start) {
+    source(0, destination)
+    target = duration
+    source(edit.start, edit.end)
+    source(destination, edit.start)
+    source(edit.end, total)
+  } else {
+    source(0, edit.start)
+    source(edit.end, destination)
+    target = duration
+    source(edit.start, edit.end)
+    source(destination, total)
+  }
+  const { operations, transcript, splitText } = remap(p, t, blocks, duration)
+  const project = { ...p, sequence, ranges, operations, transcript }
+  const result = checkProject(project)
+  return { project, time: toOutput(result, target), splitText }
+}
+
+function boundary(t: Timeline, index: number) {
+  if (!Number.isInteger(index) || index < 0 || index > t.clips.length) throw Error('请选择有效的插入位置')
+  return index === 0 ? 0 : (t.clips[index]?.sourceStart ?? t.sourceDuration)
+}
+
+// before is the destination gap in the ORIGINAL visible clip list.
+export function moveClip(p: Project, from: number, before: number): Arrangement | null {
+  const t = compile(p)
+  const clip = t.clips[from]
+  if (!clip) throw Error('请选择有效的视频片段')
+  const destination = boundary(t, before)
+  if (from === before || from + 1 === before) return null
+  return arrange(p, t, destination, { start: clip.sourceStart, end: clip.sourceEnd })
+}
+
+export function insertClip(
+  p: Project,
+  id: string,
+  where: { before: number } | { time: number },
+): Arrangement {
+  const asset = p.assets.find((a) => a.id === id)
+  if (!asset || asset.kind !== 'video') throw Error('请从素材库选择视频或图片')
+  const t = compile(p)
+  if ('before' in where) return arrange(p, t, boundary(t, where.before), asset)
+  const time = where.time
+  if (!Number.isFinite(time) || time < 0 || time > t.duration + epsilon) throw Error('请在成片时间范围内插入')
+  if (t.transitions?.some((x) => time > x.start + epsilon && time < x.end - epsilon))
+    throw Error('播放头位于交叠转场内，请拖动素材到切点或先停用转场')
+  const at = time <= epsilon ? 0 : time >= t.duration - epsilon ? t.sourceDuration : toSource(t, time)
+  return arrange(p, t, at, asset)
+}
