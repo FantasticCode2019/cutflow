@@ -1,0 +1,170 @@
+import type { Asset, Timeline } from '../core/types'
+import { parseCube, validateEffect } from '../core/effects'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+const even = (n: number) => Math.max(2, 2 * Math.round(n / 2))
+const stereo = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
+const seconds = (v: number) => v.toFixed(7)
+const db = (v: unknown) => Math.pow(10, Number(v) / 20).toFixed(7)
+export async function composeEffects(
+  t: Timeline,
+  assets: Map<string, Asset>,
+  graph: string[],
+  addInput: (path: string) => number,
+  picture: string,
+  music: string[],
+  width: number,
+  height: number,
+  dir: string,
+  signal: AbortSignal,
+  options: { lufs?: number; wave?: boolean; preview?: boolean } = {},
+) {
+  let sound = '[sound]'
+  for (const [i, o] of (t.effects ?? []).entries()) {
+    validateEffect(o, assets)
+    if (
+      !Number.isFinite(o.start) ||
+      !Number.isFinite(o.end) ||
+      o.start < 0 ||
+      o.end > t.duration + 1e-6 ||
+      o.start >= o.end
+    )
+      throw Error('无效的效果时间')
+    const p = o.params!
+    const first = Math.ceil(o.start * 30 - 1e-7),
+      after = Math.ceil(o.end * 30 - 1e-7)
+    const enable = `enable='between(n,${first},${after - 1})'`
+    const v = `[fx${i}]`
+    const video = (chain: string) => {
+      graph.push(`${picture}${chain}${v}`)
+      picture = v
+    }
+    const audio = (chain: string) => {
+      const range = `gte(t,${seconds(o.start)})*lt(t,${seconds(o.end)})`
+      // Some audio filters don't accept timeline expressions. Gate the processed
+      // and dry buses in opposite directions, keeping the full track clock.
+      graph.push(
+        `${sound}asplit=2[dry${i}][wet${i}]`,
+        `[dry${i}]volume=0:enable='${range}'[bypass${i}]`,
+        `[wet${i}]${chain},volume=0:enable='not(${range})'[processed${i}]`,
+        `[bypass${i}][processed${i}]amix=inputs=2:duration=first:normalize=0[sfx${i}]`,
+      )
+      sound = `[sfx${i}]`
+    }
+    switch (o.effect) {
+      case 'color':
+        video(`eq=brightness=${p.brightness}:contrast=${p.contrast}:saturation=${p.saturation}:${enable}`)
+        break
+      case 'lut': {
+        // Only a generated basename reaches FFmpeg's filter parser.
+        const file = `table-${i}.cube`
+        await writeFile(join(dir, file), parseCube(String(p.cube)), { signal })
+        video(`lut3d=file=${file}:${enable},format=yuv420p`)
+        break
+      }
+      case 'denoise':
+        video(`hqdn3d=luma_spatial=${p.strength}:${enable}`)
+        break
+      case 'stabilize':
+      case 'blur':
+      case 'mosaic': {
+        const full = o.effect === 'stabilize'
+        const w = full ? width : even((width * Number(p.width)) / 100)
+        const h = full ? height : even((height * Number(p.height)) / 100)
+        const x = full ? 0 : 2 * Math.round(((width - w) * Number(p.x)) / 200)
+        const y = full ? 0 : 2 * Math.round(((height - h) * Number(p.y)) / 200)
+        const block = Math.min(w, h, Math.max(2, Math.round(Number(p.block) * (options.preview ? 0.5 : 1))))
+        const filter = full
+          ? `deshake=rx=${p.radius}:ry=${p.radius}:edge=mirror`
+          : o.effect === 'blur'
+            ? `gblur=sigma=${Number(p.sigma) * (options.preview ? 0.5 : 1)}`
+            : `pixelize=w=${block}:h=${block}`
+        graph.push(
+          `${picture}split[base${i}][region${i}]`,
+          `[region${i}]crop=${w}:${h}:${x}:${y},${filter}[mask${i}]`,
+          `[base${i}][mask${i}]overlay=${x}:${y}:${enable}${v}`,
+        )
+        picture = v
+        break
+      }
+      case 'camera':
+      case 'pip':
+      case 'key': {
+        if (after <= first) break
+        const a = assets.get(o.assetId!)!,
+          slot = addInput(a.path)
+        const offset = Number(p.offset)
+        const camera = o.effect === 'camera'
+        const w = camera ? width : even((width * Number(p.width)) / 100)
+        const h = camera ? height : even(Math.min(height, (w * a.height) / a.width))
+        const key =
+          o.effect === 'key'
+            ? `,format=yuva420p,chromakey=${p.color === 'green' ? '0x00FF00' : '0x0000FF'}:${p.similarity}:${p.blend}`
+            : ''
+        const alpha =
+          camera || p.opacity === 100 ? '' : `,format=rgba,colorchannelmixer=aa=${Number(p.opacity) / 100}`
+        const x = camera ? '0' : `(W-w)*${p.x}/100`,
+          y = camera ? '0' : `(H-h)*${p.y}/100`
+        const pad = camera ? `,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2` : ''
+        graph.push(
+          `[${slot}:V:0]trim=start=${seconds(offset)}:duration=${seconds(o.end - o.start)},settb=AVTB,setpts=PTS-STARTPTS+${seconds(o.start)}/TB,scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1${pad}${key}${alpha}[extra${i}]`,
+        )
+        graph.push(`${picture}[extra${i}]overlay=x=${x}:y=${y}:${enable}${v}`)
+        picture = v
+        break
+      }
+      case 'voice':
+        audio(
+          `highpass=f=85,equalizer=f=3000:t=q:w=1:g=2,acompressor=threshold=0.14:ratio=3:attack=8:release=180,volume=${p.gain}dB`,
+        )
+        break
+      case 'compressor':
+        audio(`acompressor=threshold=${db(p.threshold)}:ratio=${p.ratio}:attack=10:release=200`)
+        break
+      case 'eq':
+        audio(
+          [
+            ['100', p.bass],
+            ['1000', p.mid],
+            ['8000', p.treble],
+          ]
+            .map(([f, g]) => `equalizer=f=${f}:t=q:w=1:g=${g}`)
+            .join(','),
+        )
+        break
+      case 'noise':
+        audio(`afftdn=nr=${p.reduction}:tn=1`)
+        break
+    }
+  }
+  const duck = t.effects?.findLast((o) => o.effect === 'duck')?.params
+  if (music.length) {
+    graph.push(`${music.join('')}amix=inputs=${music.length}:duration=longest:normalize=0[bed]`)
+    if (duck) {
+      graph.push(
+        `${sound}asplit[detector][speech]`,
+        `[bed][detector]sidechaincompress=threshold=${db(duck.threshold)}:ratio=${duck.ratio}:attack=20:release=350[ducked]`,
+        '[speech][ducked]amix=inputs=2:duration=first:normalize=0[mixout]',
+      )
+    } else graph.push(`${sound}[bed]amix=inputs=2:duration=first:normalize=0[mixout]`)
+    sound = '[mixout]'
+  }
+  const norm = t.effects?.findLast((o) => o.effect === 'loudness')?.params
+  if (norm || options.lufs) {
+    graph.push(
+      `${sound}loudnorm=I=${norm?.lufs ?? options.lufs}:TP=${norm?.tp ?? -1}:LRA=11,aresample=48000,${stereo}[normalized]`,
+    )
+    sound = '[normalized]'
+  }
+  if (options.wave) {
+    const h = even(height * 0.16)
+    graph.push(
+      `${sound}asplit[wavein][waveout]`,
+      `[wavein]showwaves=s=${width}x${h}:mode=cline:rate=30:colors=0xb1f775,format=rgba[wave]`,
+      `${picture}[wave]overlay=x=0:y=H-h[withwave]`,
+    )
+    picture = '[withwave]'
+    sound = '[waveout]'
+  }
+  return { picture, sound }
+}

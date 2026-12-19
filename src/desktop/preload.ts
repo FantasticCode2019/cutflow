@@ -1,0 +1,42 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { Bridge } from '../core/bridge'
+function listen<T>(channel: string, cb: (v: T) => void) {
+  const receive = (_event: Electron.IpcRendererEvent, v: T) => cb(v)
+  ipcRenderer.on(channel, receive)
+  return () => {
+    ipcRenderer.off(channel, receive)
+  }
+}
+const api: Bridge = {
+  retain: (ids) => ipcRenderer.send('retain', ids),
+  settings: () => ipcRenderer.invoke('settings'),
+  capabilities: () => ipcRenderer.invoke('capabilities'),
+  pick: () => ipcRenderer.invoke('pick'),
+  drop: (files) =>
+    ipcRenderer.invoke(
+      'drop',
+      files.map((f) => webUtils.getPathForFile(f)),
+    ),
+  speechSample: () => ipcRenderer.invoke('speech-sample'),
+  demo: () => ipcRenderer.invoke('demo'),
+  open: () => ipcRenderer.invoke('open'),
+  save: (p) => ipcRenderer.invoke('save', p),
+  exportVideo: (p, q, c, platform, flatten) => ipcRenderer.invoke('export', p, q, c, platform, flatten),
+  align: (main, other) => ipcRenderer.invoke('align', main, other),
+  proof: (p, frames) => ipcRenderer.invoke('proof', p, frames),
+  saveRecipe: (p) => ipcRenderer.invoke('recipe', p),
+  batch: (p, q, id) => ipcRenderer.invoke('batch', p, q, id),
+  cancel: (kind) => ipcRenderer.send('cancel', kind),
+  transcript: (p, language) => ipcRenderer.invoke('transcript', p, language),
+  importSrt: () => ipcRenderer.invoke('import-srt'),
+  exportSrt: (p) => ipcRenderer.invoke('export-srt', p),
+  onTranscript: (cb) => listen('transcript-progress', cb),
+  silence: (p) => ipcRenderer.invoke('silence', p),
+  transcribe: (data) => ipcRenderer.invoke('transcribe', data),
+  plan: (prompt, p, t, s, include) => ipcRenderer.invoke('plan', prompt, p, t, s, include),
+  onStatus: (cb) => listen('status', cb),
+  onProgress: (cb) => listen('progress', cb),
+  onStrip: (cb) => listen('strip', cb),
+  onPeaks: (cb) => listen('peaks', cb),
+}
+contextBridge.exposeInMainWorld('cutflow', api)

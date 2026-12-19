@@ -1,0 +1,50 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { blank, checkProject, serialize } from '../src/core/document'
+import { frameSize } from '../src/core/bridge'
+import { mediaResponse } from '../src/desktop/streams'
+
+test('media protocol restricts requests to registered identifiers and serves only requested bytes', async () => {
+  const path = 'samples/veo_sea.mp4'
+  const original = await readFile(path)
+  const assets = new Map([['id', path]])
+  const get = (range: string, url = 'cutmedia://local/id', method = 'GET') =>
+    mediaResponse(new Request(url, { headers: { Range: range }, method }), assets)
+  assert.equal((await get('bytes=10-', 'cutmedia://local/other')).status, 404)
+  assert.equal((await get('bytes=10-', 'cutmedia://evil/id')).status, 404)
+  const response = await get('bytes=10-63')
+  assert.equal(response.status, 206)
+  assert.equal(response.headers.get('Content-Range'), 'bytes 10-63/' + original.byteLength)
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), original.subarray(10, 64))
+  assert.deepEqual(Buffer.from(await (await get('bytes=-32')).arrayBuffer()), original.subarray(-32))
+  assert.equal((await get('bytes=4-2')).status, 416)
+  assert.equal((await get('bytes=999999999-')).status, 416)
+  assert.equal((await get('bytes=0-', undefined, 'HEAD')).body, null)
+})
+test('documents retain original references only and reject invalid edits even while disabled', () => {
+  const p = blank()
+  p.assets = [
+    {
+      id: 'one',
+      name: 'source',
+      url: 'cutmedia://local/one',
+      path: '/tmp/input.mov',
+      duration: 8,
+      kind: 'video',
+      width: 720,
+      height: 1280,
+      hasAudio: true,
+      fps: 24,
+      poster: 'data:image/jpeg;base64,...',
+      peaks: [0.4],
+    },
+  ]
+  p.sequence = ['one']
+  assert.equal(checkProject(p).duration, 8)
+  assert.deepEqual(JSON.parse(serialize(p)).assets, [{ id: 'one', path: '/tmp/input.mov' }])
+  assert.deepEqual(frameSize({ ...p, ratio: 'original' }, 1080), { width: 1080, height: 1920 })
+  assert.deepEqual(frameSize({ ...p, ratio: '1:1' }, 720), { width: 720, height: 720 })
+  p.operations = [{ id: 'bad', kind: 'cut', start: 3, end: 9, status: 'disabled' }]
+  assert.throws(() => checkProject(p))
+})

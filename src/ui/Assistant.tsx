@@ -1,0 +1,279 @@
+import { useEffect, useRef } from 'react'
+import {
+  ArrowUp,
+  AudioLines,
+  Check,
+  Circle,
+  CircleHelp,
+  Eye,
+  EyeOff,
+  Loader,
+  Mic,
+  Pause,
+  Pencil,
+  Play,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
+import type { Capability } from '../core/bridge'
+import type { Operation } from '../core/types'
+import { describe, Icon, stamp } from './common'
+
+type Props = {
+  readOnly?: boolean
+  operations: Operation[]
+  focused?: Operation
+  focus: (o: Operation, edit?: boolean) => void
+  remove: (o: Operation) => void
+  toggle: (o: Operation) => void
+  running: boolean
+  busy: string
+  resume: () => void
+  pause: () => void
+  prompt: string
+  type: (s: string) => void
+  submit: () => void
+  start: () => void
+  finish: () => void
+  recording: boolean
+  caps: Capability
+  submitQuick: (s: string) => void
+  includeText: boolean
+  share: (v: boolean) => void
+  hasTranscript: boolean
+  model: boolean
+  setModel: (v: boolean) => void
+  help: () => void
+}
+export function Assistant({
+  operations,
+  readOnly,
+  focused,
+  focus,
+  remove,
+  toggle,
+  running,
+  busy,
+  resume,
+  pause,
+  prompt,
+  type,
+  submit,
+  start,
+  finish,
+  recording,
+  caps,
+  model,
+  includeText,
+  share,
+  hasTranscript,
+  submitQuick,
+  setModel,
+  help,
+}: Props) {
+  const pending = operations.filter((o) => o.status === 'pending'),
+    active = running ? pending[0] : undefined
+  const working = busy || active
+  const input = useRef<HTMLTextAreaElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const target = active || focused
+    if (target) list.current?.children.namedItem('task-' + target.id)?.scrollIntoView({ block: 'nearest' })
+    else if (list.current) list.current.scrollTop = list.current.scrollHeight
+  }, [active, focused, operations.length])
+  return (
+    <section className="assistant pane">
+      <header>
+        <h2>
+          <Sparkles />
+          剪辑助手
+        </h2>
+        <div className="spacer" />
+        {readOnly ? (
+          <small>方案预览 · 只读</small>
+        ) : working ? (
+          <button className="secondary" onClick={pause}>
+            <Pause />
+            暂停
+          </button>
+        ) : pending.length ? (
+          <button className="secondary accent" onClick={resume}>
+            <Play />
+            继续
+          </button>
+        ) : (
+          <Icon title="指令与语音帮助" onClick={help}>
+            <CircleHelp />
+          </Icon>
+        )}
+      </header>
+      <div className="counter">
+        <span>{busy || (active ? '正在执行' : pending.length ? '已暂停' : '剪辑指令')}</span>
+        {!!operations.length && (
+          <small>
+            {operations.filter((o) => o.status === 'applied').length} / {operations.length} 已应用
+          </small>
+        )}
+      </div>
+      {!operations.length && readOnly ? (
+        <div className="suggestions">
+          <small>此方案未添加剪辑指令</small>
+        </div>
+      ) : !operations.length ? (
+        <div className="suggestions">
+          <p>用一句话调整视频</p>
+          <small>选中片段或拖出范围，试试这些指令</small>
+          {['剪辑成 60 秒的精华，去掉停顿，加字幕', '剪掉开头 2 秒', '把这段放慢到 0.8 倍速', '删除静音'].map(
+            (text) => (
+              <button
+                key={text}
+                onClick={() => {
+                  type(text)
+                  input.current?.focus()
+                }}
+              >
+                {text}
+              </button>
+            ),
+          )}
+        </div>
+      ) : (
+        <div className="tasks" ref={list}>
+          {operations.map((o, i) => (
+            <div
+              key={o.id}
+              id={'task-' + o.id}
+              title={o.prompt || describe(o)}
+              className={'task ' + o.status + (focused?.id === o.id ? ' selected' : '')}
+            >
+              {o.prompt && operations[i - 1]?.prompt !== o.prompt && <p>{o.prompt}</p>}
+              <div>
+                <button onClick={() => focus(o)} className="task-main">
+                  {o === active ? (
+                    <Loader className="spin" />
+                  ) : o.status === 'applied' ? (
+                    <Check />
+                  ) : o.status === 'disabled' ? (
+                    <EyeOff />
+                  ) : (
+                    <Circle />
+                  )}
+                  <span>
+                    {describe(o)}
+                    <small>
+                      {stamp(o.start)}
+                      {o.kind !== 'split' ? ' – ' + stamp(o.end) : ''}
+                    </small>
+                  </span>
+                </button>
+                {!readOnly && (
+                  <div className="actions">
+                    <Icon title="修改指令" onClick={() => focus(o, true)}>
+                      <Pencil />
+                    </Icon>
+                    <Icon title={o.status === 'applied' ? '停用指令' : '应用指令'} onClick={() => toggle(o)}>
+                      {o.status === 'applied' ? <Eye /> : <EyeOff />}
+                    </Icon>
+                    <Icon title="删除指令" onClick={() => remove(o)}>
+                      <Trash2 />
+                    </Icon>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!readOnly && (
+        <>
+          <div className="shortcuts">
+            {['智能转场', '渐进推镜', '匹配画面', '自动配乐'].map((k) => (
+              <button key={k} disabled={!!working || recording} onClick={() => submitQuick(k)}>
+                {k}
+              </button>
+            ))}
+          </div>
+          <div className="composer">
+            <textarea
+              ref={input}
+              placeholder={
+                recording
+                  ? '正在听，松开后执行…'
+                  : caps.asr
+                    ? '输入剪辑指令，或按住麦克风说话'
+                    : '输入剪辑指令，Enter 执行'
+              }
+              value={prompt}
+              onChange={(e) => type(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  submit()
+                }
+              }}
+            />
+            <div>
+              {caps.llm ? (
+                <select
+                  aria-label="指令模式"
+                  value={model ? 'llm' : 'local'}
+                  onChange={(e) => setModel(e.target.value === 'llm')}
+                >
+                  <option value="local">本地指令</option>
+                  <option value="llm">{caps.llm}</option>
+                </select>
+              ) : (
+                <button className="local" onClick={help}>
+                  <span />
+                  本地指令
+                </button>
+              )}
+              <div className="spacer" />
+              <Icon
+                className={recording ? 'recording' : ''}
+                title={
+                  !caps.asr
+                    ? '配置语音识别'
+                    : caps.asr === 'remote'
+                      ? '按住说话 · 发送录音到配置的服务'
+                      : '按住说话 · 本地识别'
+                }
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  start()
+                }}
+                onPointerUp={finish}
+                onPointerCancel={pause}
+                onKeyDown={(e) => {
+                  if (e.key === ' ' && !e.repeat) start()
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === ' ') finish()
+                }}
+              >
+                {recording ? <AudioLines /> : <Mic />}
+              </Icon>
+              <Icon
+                className="submit"
+                title="发送指令 Enter"
+                disabled={!prompt.trim() || !!busy || recording}
+                onClick={submit}
+              >
+                <ArrowUp />
+              </Icon>
+            </div>
+            {caps.asr === 'remote' && <small>按住说话会将录音发送到配置的语音服务</small>}
+            {model && hasTranscript && (
+              <label className="model-lines">
+                <input type="checkbox" checked={includeText} onChange={(e) => share(e.target.checked)} />
+                附带成片逐字稿节选（最多 80 条）
+              </label>
+            )}
+            {model && <small>指令和时间信息将发送给所选模型</small>}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}

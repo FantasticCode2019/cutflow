@@ -1,0 +1,267 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowDownToLine,
+  Captions,
+  Check,
+  FileText,
+  Mic,
+  Pencil,
+  RotateCcw,
+  Scissors,
+  Search,
+  X,
+} from 'lucide-react'
+import type { Project, Cue, Operation, Timeline } from '../core/types'
+import type { Capability } from '../core/bridge'
+import { outputSpan, toSource } from '../core/timeline'
+import { captionOps, fillerCues, suggestHighlights } from '../core/transcript'
+import { selectLines } from '../core/scriptEdits'
+import { Icon, Transport, stamp } from './common'
+import './transcript.css'
+
+export type Language = 'auto' | 'zh' | 'en'
+type Props = {
+  project: Project
+  original: boolean
+  timeline: Timeline
+  clock: Transport
+  caps: Capability
+  busy: string
+  load: (source: Language | 'file') => void
+  seek: (cue: Cue) => void
+  edit: (op: Operation) => void
+  commit: (change: Partial<Project>, action: string) => void
+  notify: (message: string) => void
+  help: () => void
+  initial?: { type: 'fillers' | 'highlights'; seconds?: number }
+}
+export function Transcript({
+  project: p,
+  timeline: t,
+  original,
+  clock,
+  caps,
+  busy,
+  load,
+  seek,
+  edit,
+  commit,
+  notify,
+  help,
+  initial,
+}: Props) {
+  const [lang, language] = useState<Language>('auto')
+  const [query, search] = useState('')
+  const [budget, limit] = useState(60)
+  const [ids, choose] = useState<Set<string>>(() => new Set())
+  const cues = p.transcript ?? []
+  const rows = useRef<HTMLDivElement>(null)
+  const mapped = useMemo(
+    () => new Map(p.operations.filter((o) => o.cueId && o.kind === 'caption').map((o) => [o.cueId, o])),
+    [p],
+  )
+  const cuts = useMemo(
+    () =>
+      new Map(
+        p.operations
+          .filter((o) => o.cueId && o.kind === 'cut' && o.status === 'applied')
+          .map((o) => [o.cueId, o]),
+      ),
+    [p],
+  )
+  const visible = (cue: Cue) => outputSpan(t, cue.start, cue.end).duration > 0.001
+  const usable = cues.filter(visible)
+  const chosen = usable.filter((c) => ids.has(c.id))
+  const present = cues.filter((c) => c.text.toLowerCase().includes(query.toLowerCase()))
+  function suggest(kind: 'fillers' | 'highlights', seconds = budget) {
+    const found = kind === 'fillers' ? fillerCues(usable) : suggestHighlights(usable, t, seconds)
+    choose(new Set(found.map((c) => c.id)))
+    search('')
+    notify(
+      !found.length
+        ? kind === 'fillers'
+          ? '没有发现独立的口头禅或紧邻的重复句'
+          : '预算内没有合适的完整句段'
+        : kind === 'fillers'
+          ? '已选中 ' + found.length + ' 处候选，请试听后决定是否删除'
+          : '已选中 ' + found.length + ' 个完整句段，点击「仅保留」生成精简版',
+    )
+  }
+  useEffect(() => {
+    if (initial) {
+      if (initial.seconds) limit(initial.seconds)
+      suggest(initial.type, initial.seconds)
+    }
+  }, [initial])
+  useEffect(() => {
+    // A playhead update only touches the active row, not the entire transcript.
+    if (!rows.current) return
+    const nodes = [...rows.current.querySelectorAll<HTMLElement>('.line')]
+    let last = -1
+    const off = clock.subscribe((time) => {
+      const raw = original ? time : toSource(t, time)
+      const current = present.findIndex((c) => raw >= c.start && raw < c.end)
+      if (last === current) return
+      nodes[last]?.classList.remove('speaking')
+      nodes[current]?.classList.add('speaking')
+      last = current
+    })
+    return () => {
+      off()
+      nodes[last]?.classList.remove('speaking')
+    }
+  }, [t, query, p, clock, original, ids])
+  function cut(keep: boolean) {
+    try {
+      const steps = selectLines(p, chosen, keep)
+      commit({ operations: [...p.operations, ...steps] }, (keep ? '仅保留' : '删除') + chosen.length + ' 句')
+      choose(new Set())
+    } catch (err) {
+      notify((err as Error).message)
+    }
+  }
+  async function exportText() {
+    try {
+      if (await window.cutflow.exportSrt(p)) notify('已导出成片字幕')
+    } catch (e) {
+      notify((e as Error).message)
+    }
+  }
+  return (
+    <div className="transcript">
+      <div className="transcription-actions">
+        <select value={lang} aria-label="识别语言" onChange={(e) => language(e.target.value as Language)}>
+          <option value="auto">自动</option>
+          <option value="zh">中文</option>
+          <option value="en">英语</option>
+        </select>
+        <button
+          className="secondary"
+          title={caps.asr === 'remote' ? '语音服务转录' : '本地 Whisper 转录'}
+          disabled={!!busy || !t.sourceDuration}
+          onClick={() => (caps.asr ? load(lang) : help())}
+        >
+          <Mic />
+          {!caps.asr ? '配置识别' : cues.length ? '重新识别' : '识别字幕'}
+        </button>
+        <Icon title="导入 SRT / VTT" disabled={!!busy || !t.sourceDuration} onClick={() => load('file')}>
+          <FileText />
+        </Icon>
+        <Icon title="导出成片 SRT" disabled={!t.captions.length} onClick={exportText}>
+          <ArrowDownToLine />
+        </Icon>
+      </div>
+      {!cues.length ? (
+        <div className="transcript-empty">
+          <Captions />
+          <h2>按语句剪辑视频</h2>
+          <p>
+            {!t.sourceDuration
+              ? '先导入一段有原声的视频。'
+              : caps.asr === 'local'
+                ? '本地识别原片语音，按时间生成字幕。'
+                : caps.asr === 'remote'
+                  ? '使用配置的语音服务生成带时间码的字幕。'
+                  : '配置语音识别，或导入现有字幕。'}
+          </p>
+          <button className="secondary" disabled={!!busy || !t.sourceDuration} onClick={() => load('file')}>
+            导入 SRT / VTT
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="search">
+            <Search />
+            <input placeholder="搜索逐字稿" value={query} onChange={(e) => search(e.target.value)} />
+            {query && (
+              <Icon title="清除搜索" onClick={() => search('')}>
+                <X />
+              </Icon>
+            )}
+          </div>
+          <div className="transcription-actions hints">
+            <button title="选中口头禅和紧邻的重复句" onClick={() => suggest('fillers')}>
+              查口误
+            </button>
+            <button title="按文本和时长推荐完整句段" onClick={() => suggest('highlights')}>
+              提取重点
+            </button>
+            <input
+              type="number"
+              aria-label="精简时长"
+              min={1}
+              value={budget || ''}
+              onChange={(e) => limit(+e.target.value)}
+            />
+            秒
+          </div>
+          <div className="lines" ref={rows}>
+            {!present.length && <small>没有匹配的语句</small>}
+            {present.map((c) => {
+              const gone = !visible(c),
+                cut = cuts.get(c.id)
+              return (
+                <div className={'line' + (gone ? ' gone' : '') + (ids.has(c.id) ? ' marked' : '')} key={c.id}>
+                  <input
+                    type="checkbox"
+                    aria-label={'选中 ' + c.text}
+                    disabled={gone}
+                    checked={!gone && ids.has(c.id)}
+                    onChange={() => {
+                      const next = new Set(ids)
+                      next.has(c.id) ? next.delete(c.id) : next.add(c.id)
+                      choose(next)
+                    }}
+                  />
+                  <button className="line-text" onClick={() => seek(c)} title="定位到原片中对应的语句">
+                    <small>
+                      {stamp(c.start)}
+                      {gone ? ' · 已移除' : ''}
+                    </small>
+                    <span>{c.text}</span>
+                  </button>
+                  {gone && cut ? (
+                    <Icon
+                      title="恢复语句"
+                      onClick={() =>
+                        commit({ operations: p.operations.filter((o) => o.id !== cut.id) }, '恢复语句')
+                      }
+                    >
+                      <RotateCcw />
+                    </Icon>
+                  ) : (
+                    <Icon title="修改语句和字幕" onClick={() => edit(mapped.get(c.id) ?? captionOps([c])[0])}>
+                      <Pencil />
+                    </Icon>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <div className="line-footer">
+            <small>
+              已选 {chosen.length} / {cues.length} 句 · 原片时间
+            </small>
+            <button
+              onClick={() =>
+                choose(chosen.length ? new Set() : new Set(present.filter(visible).map((c) => c.id)))
+              }
+            >
+              {chosen.length ? '清空' : '全选'}
+            </button>
+            <div>
+              <button className="secondary" disabled={!chosen.length} onClick={() => cut(false)}>
+                <Scissors />
+                删除所选
+              </button>
+              <button className="primary" disabled={!chosen.length} onClick={() => cut(true)}>
+                <Check />
+                仅保留
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

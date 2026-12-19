@@ -1,0 +1,64 @@
+import type { Asset, Clip, Operation, Project, Cue } from './types'
+export type Capability = { asr: 'local' | 'remote' | null; llm: string | null }
+export type Quality = 720 | 1080
+export interface Bridge {
+  retain(ids: string[]): void
+  settings(): Promise<void>
+  capabilities(): Promise<Capability>
+  pick(): Promise<Asset[]>
+  drop(files: File[]): Promise<Asset[]>
+  speechSample(): Promise<Asset[]>
+  demo(): Promise<Asset[]>
+  open(): Promise<Project | null>
+  save(project: Project): Promise<boolean>
+  exportVideo(
+    project: Project,
+    quality: Quality,
+    captions: Record<string, string>,
+    platform?: string,
+    flatten?: boolean,
+  ): Promise<string | null>
+  align(main: string, other: string): Promise<number>
+  proof(project: Project, frames: Record<string, string>): Promise<string>
+  saveRecipe(project: Project): Promise<string | null>
+  batch(project: Project, quality: Quality, platform: string): Promise<string | null>
+  cancel(channel: 'assistant' | 'export' | 'import' | 'sync'): void
+  transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
+  importSrt(): Promise<Cue[] | null>
+  exportSrt(project: Project): Promise<boolean>
+  onTranscript(callback: (value: string) => void): () => void
+  silence(project: Project): Promise<Operation[]>
+  transcribe(data: Uint8Array): Promise<string>
+  plan(
+    prompt: string,
+    project: Project,
+    time: number,
+    selected?: Clip,
+    includeText?: boolean,
+  ): Promise<Operation[]>
+  onStatus(callback: (value: string) => void): () => void
+  onProgress(callback: (value: number) => void): () => void
+  onStrip(callback: (value: { id: string; strip: string }) => void): () => void
+  onPeaks(callback: (value: { id: string; peaks: number[] }) => void): () => void
+}
+declare global {
+  interface Window {
+    cutflow: Bridge
+  }
+}
+export function frameSize(project: Project, quality: Quality | 360) {
+  const first = project.assets.find((a) => a.id === project.sequence[0])
+  const ratio =
+    project.ratio === 'original' && first
+      ? first.width / first.height
+      : project.ratio === '1:1'
+        ? 1
+        : project.ratio === '9:16'
+          ? 9 / 16
+          : 16 / 9
+  const side = Math.round((quality * 16) / 9)
+  const even = (n: number) => Math.max(2, Math.round(n / 2) * 2)
+  return ratio >= 1
+    ? { width: even(Math.min(side, quality * ratio)), height: even(Math.min(side / ratio, quality)) }
+    : { width: even(Math.min(side * ratio, quality)), height: even(Math.min(side, quality / ratio)) }
+}

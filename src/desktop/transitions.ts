@@ -1,0 +1,61 @@
+import { transitionFps as FPS, transitionStyles } from '../core/transitions'
+import type { Timeline } from '../core/types'
+
+const HZ = 48_000
+
+/** Inputs are the nonempty video/audio labels produced by the per-clip filters. */
+export function joinClips(graph: string[], video: string[], audio: string[], timeline: Timeline) {
+  const { clips, transitions } = timeline
+  if (!transitions?.length) {
+    graph.push(`${video.join('')}concat=n=${video.length}:v=1:a=0,setpts=N/(${FPS}*TB)[picture]`)
+    graph.push(`${audio.join('')}concat=n=${audio.length}:v=0:a=1[sound]`)
+    return
+  }
+
+  // Join contiguous fragments and hard cuts before each xfade. Video and
+  // audio label counts can differ when a tiny edit rounds to zero frames.
+  let clip = 0,
+    v = 0,
+    a = 0
+  let picture = '[shotV0]',
+    sound = '[shotA0]'
+  for (let i = 0; i <= transitions.length; i++) {
+    const until = transitions[i]?.index ?? clips.length
+    if (!Number.isInteger(until) || until > clips.length || until <= clip) throw Error('转场剪切点无效')
+    const v0 = v,
+      a0 = a
+    for (; clip < until; clip++) {
+      const c = clips[clip]
+      if (Math.round(c.end * FPS) > Math.round(c.start * FPS)) v++
+      if (Math.round(c.end * HZ) > Math.round(c.start * HZ)) a++
+    }
+    if (v <= v0 || a <= a0 || v > video.length || a > audio.length) throw Error('转场缺少有效的音视频片段')
+    // Work on integer frame and sample clocks. concat otherwise supplies
+    // microsecond timestamps, which can drift over many chained overlaps.
+    graph.push(
+      `${video.slice(v0, v).join('')}concat=n=${v - v0}:v=1:a=0,settb=1/${FPS},setpts=N,format=yuv444p[shotV${i}]`,
+    )
+    graph.push(
+      `${audio.slice(a0, a).join('')}concat=n=${a - a0}:v=0:a=1,asettb=1/${HZ},asetpts=N/SR/TB[shotA${i}]`,
+    )
+    if (!i) continue
+    const { style, start, duration } = transitions[i - 1]
+    const frames = Math.round(duration * FPS),
+      offset = Math.round(start * FPS)
+    if (
+      !Object.hasOwn(transitionStyles, style) ||
+      !Number.isSafeInteger(frames) ||
+      frames < 2 ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    )
+      throw Error('转场样式或时间无效')
+    const blend = `xfade=transition=${style}:duration=${(frames / FPS).toFixed(6)}:offset=${(offset / FPS).toFixed(6)}`
+    graph.push(`${picture}[shotV${i}]${blend}[mixV${i}]`)
+    graph.push(`${sound}[shotA${i}]acrossfade=ns=${(frames * HZ) / FPS}:c1=tri:c2=tri[mixA${i}]`)
+    picture = `[mixV${i}]`
+    sound = `[mixA${i}]`
+  }
+  graph.push(`${picture}format=yuv420p,setpts=N/(${FPS}*TB)[picture]`)
+  graph.push(`${sound}asetpts=N/SR/TB[sound]`)
+}

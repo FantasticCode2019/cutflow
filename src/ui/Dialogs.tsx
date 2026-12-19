@@ -1,0 +1,401 @@
+import { templates, delivery, sharedProcessing } from '../core/delivery'
+import { useEffect, useRef, useState } from 'react'
+import type { Operation, Project, Timeline } from '../core/types'
+import { validate } from '../core/timeline'
+import { frameSize, type Quality, type Capability } from '../core/bridge'
+import { Modal, labels, stamp } from './common'
+import { captionFrames } from './Preview'
+
+export function Edit({
+  project,
+  op,
+  close,
+  apply,
+  exists,
+}: {
+  project: Project
+  op: Operation
+  close: () => void
+  apply: (op: Operation) => void
+  exists: boolean
+}) {
+  const [draft, setDraft] = useState(op),
+    [error, setError] = useState('')
+  const patch = (fields: Partial<Operation>) => setDraft({ ...draft, ...fields })
+  const split = draft.kind === 'split'
+  const max = draft.kind === 'motion' ? 1.5 : draft.kind === 'speed' ? 4 : draft.kind === 'zoom' ? 3 : 1
+  const min = draft.kind === 'motion' ? 1 : draft.kind === 'speed' ? 0.25 : draft.kind === 'zoom' ? 1 : 0
+  return (
+    <Modal title={labels[op.kind]} close={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          try {
+            validate(draft, project)
+            apply(draft)
+          } catch (e) {
+            setError((e as Error).message)
+          }
+        }}
+      >
+        <p>下方时间以原片为准，单位为秒。</p>
+        <div className="pair">
+          <label>
+            {split ? '分割位置' : '开始时间'}
+            <input
+              type="number"
+              step="any"
+              min={0}
+              required
+              defaultValue={+draft.start.toFixed(4)}
+              onChange={(e) =>
+                patch({ start: e.target.valueAsNumber, ...(split ? { end: e.target.valueAsNumber } : {}) })
+              }
+            />
+          </label>
+          {!split && (
+            <label>
+              结束时间
+              <input
+                type="number"
+                step="any"
+                min={0}
+                required
+                defaultValue={+draft.end.toFixed(4)}
+                onChange={(e) => patch({ end: e.target.valueAsNumber })}
+              />
+            </label>
+          )}
+        </div>
+        {op.kind === 'caption' && (
+          <label>
+            字幕文字
+            <textarea
+              autoFocus
+              required
+              value={draft.text ?? ''}
+              onChange={(e) => patch({ text: e.target.value })}
+              maxLength={500}
+            />
+          </label>
+        )}
+        {op.kind === 'caption' && (
+          <label className="emphasis-field">
+            <input
+              type="checkbox"
+              checked={!!draft.emphasis}
+              onChange={(e) => patch({ emphasis: e.target.checked })}
+            />
+            重点字幕 · 居中弹入
+          </label>
+        )}
+        {(op.kind === 'music' || op.kind === 'overlay') && (
+          <label>
+            {op.kind === 'music' ? '音乐素材' : '画面素材 · 保留主轨声音'}
+            <select value={draft.assetId} onChange={(e) => patch({ assetId: e.target.value })}>
+              {project.assets
+                .filter((a) => a.kind === (op.kind === 'music' ? 'audio' : 'video'))
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        {draft.value != null && (
+          <label>
+            {max === 1 ? '音量' : '倍数'}
+            <strong>{max === 1 ? Math.round(draft.value * 100) + '%' : draft.value + '×'}</strong>
+            <input
+              aria-label="调整数值"
+              type="range"
+              min={min}
+              max={max}
+              step=".01"
+              value={draft.value}
+              onChange={(e) => patch({ value: +e.target.value })}
+            />
+          </label>
+        )}
+        {error && <p className="error">{error}</p>}
+        <footer>
+          {exists && op.kind === 'cut' && op.status === 'applied' && (
+            <button type="button" className="secondary" onClick={() => apply({ ...op, status: 'disabled' })}>
+              恢复这段
+            </button>
+          )}
+          <div className="spacer" />
+          <button type="button" onClick={close}>
+            取消
+          </button>
+          <button className="primary">{exists ? '保存修改' : '应用'}</button>
+        </footer>
+      </form>
+    </Modal>
+  )
+}
+
+export function Delivery({
+  project,
+  timeline,
+  close,
+  done,
+  busy,
+}: {
+  project: Project
+  timeline: Timeline
+  close: () => void
+  done: (path: string) => void
+  busy: (v: boolean) => void
+}) {
+  const [quality, setQuality] = useState<Quality>(1080),
+    [progress, setProgress] = useState<number | null>(null),
+    [error, setError] = useState('')
+  const [mode, choose] = useState('movie')
+  const [platform, setPlatform] = useState('current')
+  const { project: target, template } = delivery(project, platform)
+  const size = frameSize(target, quality)
+  const batch = mode === 'batch',
+    recipe = mode === 'recipe'
+  const job = useRef<AbortController | null>(null)
+  const cancel = () => {
+    job.current?.abort()
+    if (progress !== null) window.cutflow.cancel('export')
+    else close()
+  }
+  async function render() {
+    const ctrl = new AbortController()
+    job.current = ctrl
+    setProgress(0)
+    setError('')
+    busy(true)
+    const stop = window.cutflow.onProgress(setProgress)
+    try {
+      const frames = recipe || batch ? {} : await captionFrames(timeline, size, ctrl.signal)
+      ctrl.signal.throwIfAborted()
+      const path = recipe
+        ? await window.cutflow.saveRecipe(project)
+        : batch
+          ? await window.cutflow.batch(project, quality, platform)
+          : await window.cutflow.exportVideo(project, quality, frames, platform, mode === 'flat')
+      if (path) done(path)
+    } catch (e) {
+      setError(String(e).includes('AbortError') ? '已取消导出' : (e as Error).message)
+    } finally {
+      job.current = null
+      stop()
+      setProgress(null)
+      busy(false)
+    }
+  }
+  return (
+    <Modal title="导出视频" close={cancel}>
+      <p>
+        {project.name} · {stamp(timeline.duration)}
+      </p>
+      <label>
+        导出内容
+        <select
+          disabled={progress !== null}
+          value={mode}
+          onChange={(e) => {
+            choose(e.target.value)
+            setError('')
+          }}
+        >
+          <option value="movie">成片视频 · MP4</option>
+          <option value="batch">批量处理 · 每个视频素材单独导出</option>
+          <option value="recipe">可编辑工程 · ffmpeg-skill JSON</option>
+          <option value="flat">合成工程 · MP4 与引用成片的 JSON</option>
+        </select>
+      </label>
+      {recipe ? (
+        <p>
+          导出当前已应用的剪辑，JSON 引用原片路径，SRT
+          存在同目录。外部渲染器可能改变尺寸和文字排版。保留方案请另存为 Cutflow
+          工程。遇到无法转换的效果时，可选择「合成工程」保留最终音画。
+        </p>
+      ) : (
+        <>
+          {mode === 'flat' && <p>输出视频和同目录的工程文件，所有效果已合成，无法单独调整。</p>}
+          {batch && (
+            <p>
+              将素材库的 {project.assets.filter((a) => a.kind === 'video').length}{' '}
+              个视频逐个处理到新文件夹。沿用全片处理 {sharedProcessing(project).length}{' '}
+              项，包括适用的调色、降噪、防抖和主轨音频效果。忽略剪切、配乐、图文与其他时间线编辑。取消将保留已完成的文件。
+            </p>
+          )}
+          <label>
+            平台模板
+            <select
+              disabled={progress !== null}
+              value={platform}
+              onChange={(e) => setPlatform(e.target.value)}
+            >
+              {Object.entries(templates).map(([id, t]) => (
+                <option value={id} key={id}>
+                  {t.label}
+                  {t.ratio ? ' · ' + t.ratio : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            画面尺寸
+            <select
+              value={quality}
+              disabled={progress !== null}
+              onChange={(e) => setQuality(+e.target.value as Quality)}
+            >
+              <option value="1080">1080p</option>
+              <option value="720">720p</option>
+            </select>
+          </label>
+          <p>
+            {batch && target.ratio === 'original' ? '按各素材比例' : size.width + ' × ' + size.height} · 30
+            fps · H.264 / AAC · MP4
+            {template.lufs && (
+              <>
+                <br />
+                {template.crop ? '主轨居中裁切' : '主轨完整适配'} ·{' '}
+                {(!batch && timeline.effects?.findLast((o) => o.effect === 'loudness')?.params?.lufs) ||
+                  template.lufs}{' '}
+                LUFS{template.wave ? ' · 混音波形' : ''}
+              </>
+            )}
+          </p>
+        </>
+      )}
+      {project.operations.some((o) => o.status === 'pending') && <p>未执行的指令不会包含在本次导出中。</p>}
+      {error && <p className="error">{error}</p>}
+      {progress !== null && (
+        <>
+          <progress max="1" value={progress} />
+          <small>正在导出 {Math.round(progress * 100)}%</small>
+        </>
+      )}
+      <footer>
+        <button onClick={cancel}>{progress !== null ? '取消导出' : '取消'}</button>
+        <button className="primary" disabled={progress !== null} onClick={render}>
+          选择位置并导出
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+export function Help({ caps, close }: { caps: Capability; close: () => void }) {
+  return (
+    <Modal title="剪辑快捷键与指令" close={close}>
+      <p>
+        空格播放或暂停，左右方向键步进。拖动轨道选取范围，按 S 分割，T 加字幕，Delete 删除。按 Esc 暂停助手。
+      </p>
+      <p>
+        本地指令可连续执行，例如「删除第 2 秒到第 4 秒，然后把这段放慢到 0.8
+        倍速」。指令列表显示原片时间，播放头显示当前预览时间。
+      </p>
+      <p>
+        在「逐字稿」识别原声或导入 SRT /
+        VTT，勾选后可删除或仅保留对应语句。使用「方案」保存当前剪辑，之后可对比、采用。
+      </p>
+      <p>从素材库导入补充视频或配乐，再点击「匹配画面」或「自动配乐」。素材文件名可标注内容或风格。</p>
+      <p>
+        试试「剪辑成 60 秒的精华，去掉停顿，加字幕」。在字幕处说「把这句话放大显示在画面中间」可添加弹入动画。
+      </p>
+      <p>按住麦克风或 Alt + 空格说话，松开后识别并执行。说「撤销」「暂停」或「继续剪辑」控制任务。</p>
+      <p>
+        语音识别 ·{' '}
+        {caps.asr === 'local'
+          ? '本地 Whisper'
+          : caps.asr
+            ? '录音将发送至已配置的语音服务'
+            : '尚未配置。请设置 CUTFLOW_WHISPER_MODEL 或 CUTFLOW_ASR_URL，重启生效。'}
+      </p>
+      <p>
+        模型规划 · {caps.llm || '可选。在环境变量中配置 CUTFLOW_LLM_URL 和 CUTFLOW_LLM_MODEL，详见 README。'}
+      </p>
+      <p>
+        时间线「效果」提供交叠转场、调色、多机位、打码和音频处理。试试「全片添加溶解转场」「开头两秒加马赛克」。快速播放用于定位和检查图文，点「合成预览」查看完整效果与混音。
+      </p>
+      <p>点击下方按钮找到 cutflow.env。编辑并保存后重启应用，密钥仅保存在本机配置中。</p>
+      <footer>
+        <button className="secondary" onClick={() => window.cutflow.settings()}>
+          打开配置文件夹
+        </button>
+        <button className="primary" onClick={close}>
+          知道了
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+
+export function Proof({
+  project,
+  timeline,
+  close,
+  busy,
+  time,
+}: {
+  project: Project
+  timeline: Timeline
+  close: () => void
+  busy: (v: boolean) => void
+  time: number
+}) {
+  const [url, setUrl] = useState(''),
+    [error, setError] = useState(''),
+    [progress, setProgress] = useState(0)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    busy(true)
+    const stop = window.cutflow.onProgress(setProgress)
+    void (async () => {
+      try {
+        const frames = await captionFrames(timeline, frameSize(project, 360), ctrl.signal)
+        ctrl.signal.throwIfAborted()
+        const path = await window.cutflow.proof(project, frames)
+        if (!ctrl.signal.aborted) setUrl(path)
+      } catch (e) {
+        if (!ctrl.signal.aborted) setError((e as Error).message)
+      } finally {
+        if (!ctrl.signal.aborted) busy(false)
+      }
+    })()
+    return () => {
+      ctrl.abort()
+      window.cutflow.cancel('export')
+      stop()
+      busy(false)
+    }
+  }, [project, timeline, busy])
+  return (
+    <Modal close={close} title="合成预览">
+      <div className="proof">
+        {error ? (
+          <p className="error">{error}</p>
+        ) : url ? (
+          <video
+            controls
+            src={url}
+            onLoadedMetadata={(e) => {
+              e.currentTarget.currentTime = time >= timeline.duration - 0.05 ? 0 : time
+            }}
+          />
+        ) : (
+          <>
+            <p>正在合成画面和混音 · {Math.round(progress * 100)}%</p>
+            <progress value={progress} max={1} />
+          </>
+        )}
+        <footer>
+          <small>CPU · 360p · 使用原片合成，重复查看会复用缓存</small>
+          <div className="spacer" />
+          <button className="secondary" onClick={close}>
+            {url || error ? '返回编辑' : '取消合成'}
+          </button>
+        </footer>
+      </div>
+    </Modal>
+  )
+}

@@ -1,0 +1,715 @@
+{
+  "fixtureNote": "HAP Alpha 使用带半透明通道的 alpha.mov。ASR 指向内置 Base 模型。macOS 英文绘字在临时目录指定 Arial 字体。",
+  "platform": "darwin-arm64",
+  "ffmpeg": "20261216-2a475454f8-build-full-www.chantrail.com",
+  "missing": [],
+  "optionalMissing": [
+    "external:parakeet"
+  ],
+  "totals": {
+    "完成": 116
+  },
+  "cases": [
+    {
+      "case": "render",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-stop",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-from",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "audio-extract",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "overlay",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-progress",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-wipeleft",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "audio-duck",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "audio-eq",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "audio-vorbis",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "audio",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "background",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "batch",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "broll",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "caption-default",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "caption-fade",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "caption-karaoke",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "caption-local",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "caption-mux",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "caption-pop",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "caption-slide",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "caption",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "check",
+      "exit": 0,
+      "verified": false,
+      "result": "完成"
+    },
+    {
+      "case": "color-lut",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "color-sdr",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "color",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "crop",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "cropdetect",
+      "exit": 0,
+      "verified": false,
+      "result": "完成"
+    },
+    {
+      "case": "cut",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "deinterlace",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "denoise",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "export-gif",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "export-hap",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "export-prores",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "export",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "fit-interpolate",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "fit-rotate",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "fit-zoom",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "fit",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "freeze",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-bug",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-chapter",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-countdown",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-hook",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-lower-third",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-meme",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-sticker",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "graphics-title",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "grid-labels",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "grid",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "insert",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-circleclose",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-circleopen",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-dissolve",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-fade",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-fadeblack",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-fadewhite",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-jcut",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-lcut",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-none",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-radial",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-slideleft",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-slideright",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-smoothleft",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-smoothright",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-wipedown",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-wiperight",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "join-wipeup",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "look-pip",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "look-progress",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "look-sheet",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "look",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "loop-boomerang",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "loop",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "loudness",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "metadata",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "multicam",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "overlay-fade",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "overlay-green",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "overlay-logo",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "overlay-text",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "pad",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "probe",
+      "exit": 0,
+      "verified": null,
+      "result": "完成"
+    },
+    {
+      "case": "proxy",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "redact-blur",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "redact-delogo",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "redact",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-dry",
+      "exit": 0,
+      "verified": false,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-audiogram",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-facebook",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-linkedin",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-podcast",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-reels",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-shorts",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-tiktok",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-x",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-youtube-shorts",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-platform-youtube",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-preview",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-reels-captions",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "render-templates",
+      "exit": 0,
+      "verified": false,
+      "result": "完成"
+    },
+    {
+      "case": "render-xml",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "report",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "reverse",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "scenes-beats",
+      "exit": 0,
+      "verified": false,
+      "result": "完成"
+    },
+    {
+      "case": "scenes-highlights",
+      "exit": 0,
+      "verified": false,
+      "result": "完成"
+    },
+    {
+      "case": "scenes",
+      "exit": 0,
+      "verified": false,
+      "result": "完成"
+    },
+    {
+      "case": "sequence",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "silence",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "speedramp",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "sphere",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "stabilize",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "straighten",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "sync",
+      "exit": 0,
+      "verified": false,
+      "result": "完成"
+    },
+    {
+      "case": "waveform-title",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    },
+    {
+      "case": "waveform",
+      "exit": 0,
+      "verified": true,
+      "result": "完成"
+    }
+  ],
+  "verify": {
+    "exit": 0,
+    "total": 11,
+    "failed": 0
+  }
+}

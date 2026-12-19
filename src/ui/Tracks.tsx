@@ -1,0 +1,499 @@
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
+import {
+  Blend,
+  Captions,
+  Clapperboard,
+  Film,
+  Layers,
+  Music2,
+  AudioLines,
+  Scissors,
+  Trash2,
+  Undo2,
+  Redo2,
+  Gauge,
+  Volume2,
+  Minus,
+  Plus,
+  Proportions,
+  Type,
+  ZoomIn,
+  X,
+} from 'lucide-react'
+import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
+import { describe, Icon, stamp, Transport } from './common'
+import { toOutput } from '../core/timeline'
+import './effects.css'
+
+export type Range = [number, number]
+type Props = {
+  project: Project
+  timeline: Timeline
+  clock: Transport
+  compared?: boolean
+  original: boolean
+  selected?: Clip
+  op?: Operation
+  select: (c?: Clip) => void
+  range?: Range
+  mark: (range?: Range) => void
+  focus: (o: Operation, edit?: boolean) => void
+  modify: (kind: Operation['kind']) => void
+  undo?: () => void
+  redo?: () => void
+  peaks: Map<string, number[]>
+  strips: Map<string, string>
+  pause: () => void
+}
+
+type Effect = { op: Operation; start: number; end: number; row: number }
+
+function effectLayout(t: Timeline, operations: Map<string, Operation>) {
+  const cues: Effect[] = []
+  for (const clip of t.clips) {
+    if (clip.motion == null) continue
+    const id = clip.opIds.find((id) => operations.get(id)?.kind === 'motion')
+    if (!id) continue
+    // Volume and speed boundaries may split a single motion into several clips.
+    const last = cues.at(-1)
+    if (last?.op.id === id && last.end === clip.start) last.end = clip.end
+    else cues.push({ op: operations.get(id)!, start: clip.start, end: clip.end, row: 0 })
+  }
+  for (const { id, start, end } of [
+    ...(t.overlays ?? []),
+    ...(t.fades ?? []),
+    ...(t.effects ?? []),
+    ...(t.transitions ?? []),
+  ]) {
+    const op = operations.get(id)
+    if (op) cues.push({ op, start, end, row: 0 })
+  }
+
+  // Stack overlapping cues so even short fades remain selectable over a long overlay.
+  const ends: number[] = []
+  for (const cue of cues.sort((a, b) => a.start - b.start || b.end - a.end)) {
+    const free = ends.findIndex((end) => end <= cue.start)
+    cue.row = free === -1 ? ends.length : free
+    ends[cue.row] = cue.end
+  }
+  return { cues, depth: ends.length }
+}
+
+const Thumbnails = memo(function Thumbnails({
+  strip,
+  asset,
+  clip,
+}: {
+  strip: string
+  asset: Asset
+  clip: Clip
+}) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const canvas = ref.current!,
+      ctx = canvas.getContext('2d')!
+    const bitmap = new Image()
+    const draw = () => {
+      const count = Math.max(
+        1,
+        Math.min(96, Math.ceil(canvas.clientWidth / Math.max(1, (canvas.clientHeight * 16) / 9))),
+      )
+      canvas.width = count * 128
+      canvas.height = 72
+      if (!bitmap.naturalWidth) return
+      for (let i = 0; i < count; i++) {
+        const point = clip.in + ((clip.out - clip.in) * (i + 0.5)) / count
+        const tile = Math.max(0, Math.min(7, Math.floor((point / asset.duration) * 8)))
+        ctx.drawImage(bitmap, tile * 128, 0, 128, 72, i * 128, 0, 128, 72)
+      }
+    }
+    const observer = new ResizeObserver(draw)
+    observer.observe(canvas)
+    bitmap.onload = draw
+    bitmap.src = strip
+    return () => {
+      observer.disconnect()
+      bitmap.onload = null
+    }
+  }, [asset, clip, strip])
+  return <canvas ref={ref} />
+})
+function Wave({ asset, clip, peaks }: { asset: Asset; clip: Clip; peaks?: number[] }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const canvas = ref.current!,
+      ctx = canvas.getContext('2d')!
+    function draw() {
+      canvas.width = Math.max(1, Math.min(canvas.clientWidth * 2, 8192))
+      canvas.height = 72
+      if (!peaks?.length) return
+      ctx.fillStyle = getComputedStyle(canvas).color
+      const start = (clip.in / asset.duration) * peaks.length
+      const span = ((clip.out - clip.in) / asset.duration) * peaks.length
+      for (let x = 0; x < canvas.width; x += 5) {
+        const begin = Math.floor(start + (span * x) / canvas.width),
+          end = Math.ceil(start + (span * (x + 5)) / canvas.width)
+        let peak = 0
+        for (let i = begin; i < end; i++) peak = Math.max(peak, peaks[i] ?? 0)
+        const h = Math.min(34, Math.max(1, Math.sqrt(peak) * 32 * clip.volume))
+        ctx.fillRect(x, 36 - h, 3, 2 * h)
+      }
+    }
+    const observer = new ResizeObserver(draw)
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [asset, clip, peaks])
+  return <canvas ref={ref} />
+}
+
+export function Tracks({
+  project: p,
+  timeline: t,
+  clock,
+  original,
+  compared,
+  op,
+  selected,
+  select,
+  range,
+  mark,
+  focus,
+  modify,
+  undo,
+  redo,
+  peaks,
+  strips,
+  pause,
+}: Props) {
+  const scroll = useRef<HTMLDivElement>(null),
+    content = useRef<HTMLDivElement>(null),
+    head = useRef<HTMLDivElement>(null)
+  const [zoom, setZoom] = useState(1),
+    [width, setWidth] = useState(1000)
+  const drag = useRef<{ start: number; mode: 'range' | 'seek'; x: number; frame?: number } | null>(null)
+  const length = t.duration || 10
+  const pps = ((width - 22) * zoom) / length
+  const step =
+    [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600].find((s) => s * pps > 74) ?? 7200
+  useLayoutEffect(() => {
+    const el = scroll.current!
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(
+    () =>
+      clock.subscribe((time) => {
+        const el = scroll.current!,
+          x = time * pps
+        head.current!.style.transform = `translateX(${x}px)`
+        if (!drag.current && (x > el.scrollLeft + el.clientWidth - 4 || x < el.scrollLeft))
+          el.scrollLeft = Math.max(0, x - el.clientWidth * 0.25)
+      }),
+    [clock, pps],
+  )
+  const position = (start: number, end: number): CSSProperties => ({
+    left: start * pps,
+    width: Math.max((end - start) * pps, 2),
+  })
+  const at = (x: number) =>
+    Math.max(0, Math.min(t.duration, (x - content.current!.getBoundingClientRect().left) / pps))
+  function down(e: PointerEvent<HTMLDivElement>) {
+    if (!t.duration || e.button !== 0) return
+    const target = e.target as HTMLElement
+    if (target.closest('[data-operation]')) return
+    const clip = target.closest<HTMLElement>('[data-clip]')
+    const start = at(e.clientX)
+    const seek = original || !!target.closest('.ruler,.head')
+    pause()
+    if (!seek) {
+      const current = clip ? t.clips[Number(clip.dataset.clip)] : undefined
+      select(current)
+      mark()
+    }
+    clock.pause()
+    clock.seek(start)
+    drag.current = { start, mode: seek ? 'seek' : 'range', x: e.clientX }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    if (!d) return
+    const x = e.clientX
+    if (d.frame) cancelAnimationFrame(d.frame)
+    d.frame = requestAnimationFrame(() => {
+      if (d !== drag.current) return
+      const time = at(x)
+      if (d.mode === 'range' && Math.abs(x - d.x) > 3)
+        mark([Math.min(time, d.start), Math.max(time, d.start)])
+      clock.seek(time)
+    })
+  }
+  function up(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    if (!d) return
+    const time = at(e.clientX)
+    if (d.mode === 'range' && Math.abs(e.clientX - d.x) > 3)
+      mark([Math.min(time, d.start), Math.max(time, d.start)])
+    clock.seek(time)
+    drag.current = null
+  }
+  const assetById = useMemo(() => new Map(p.assets.map((a) => [a.id, a])), [p.assets])
+  const opById = useMemo(() => new Map(p.operations.map((o) => [o.id, o])), [p.operations])
+  const effects = useMemo(() => effectLayout(t, opById), [t, opById])
+  const showEffects = effects.depth > 0
+  useLayoutEffect(() => {
+    if (!showEffects || !op || effects.depth < 4) return
+    const cue = content.current?.querySelector<HTMLButtonElement>('.effects-lane .active')
+    const lane = cue?.parentElement
+    if (!cue || !lane) return
+    if (cue.offsetTop < lane.scrollTop) lane.scrollTop = cue.offsetTop
+    else if (cue.offsetTop + cue.offsetHeight > lane.scrollTop + lane.clientHeight)
+      lane.scrollTop = cue.offsetTop + cue.offsetHeight - lane.clientHeight
+  }, [showEffects, effects, op])
+  const canEdit = !!t.duration && !original
+  const cuts = original ? [] : p.operations.filter((o) => o.kind === 'cut' && o.status === 'applied')
+  const active = (c: Clip) => (c === selected || (op && c.opIds.includes(op.id)) ? ' active' : '')
+  const controls = [
+    ['split', '在播放头处分割 S', Scissors],
+    ['cut', '删除所选区域或片段 ⌫', Trash2],
+    ['speed', '变速', Gauge],
+    ['volume', '原声音量', Volume2],
+    ['zoom', '画面缩放', ZoomIn],
+    ['caption', '添加字幕 T', Type],
+  ] as const
+  return (
+    <section className="tracks pane">
+      <div className="toolbar">
+        <Icon title="撤销 ⌘/Ctrl Z" onClick={undo} disabled={!undo}>
+          <Undo2 />
+        </Icon>
+        <Icon title="重做 ⌘/Ctrl ⇧ Z" onClick={redo} disabled={!redo}>
+          <Redo2 />
+        </Icon>
+        <i />
+        {controls.map(([kind, title, Symbol]) => (
+          <Icon
+            key={kind}
+            title={title}
+            disabled={!canEdit || (kind === 'cut' && !range && !selected)}
+            onClick={() => modify(kind)}
+          >
+            <Symbol />
+          </Icon>
+        ))}
+        <i />
+        <button type="button" className="fx-open" disabled={!canEdit} onClick={() => modify('effect')}>
+          <Layers />
+          效果
+        </button>
+        {range ? (
+          <span className="selection">
+            已选 {stamp(range[1] - range[0])}
+            <Icon title="取消选区" onClick={() => mark()}>
+              <X />
+            </Icon>
+          </span>
+        ) : (
+          <small>
+            {original
+              ? compared
+                ? '方案对比 · 只读'
+                : '原片对比 · 只读'
+              : selected
+                ? '已选片段 · ' + stamp(selected.end - selected.start)
+                : '拖动轨道选取范围'}
+          </small>
+        )}
+        <div className="spacer" />
+        <Icon title="适应时间线" onClick={() => setZoom(1)}>
+          <Proportions />
+        </Icon>
+        <Icon title="缩小时间线" onClick={() => setZoom(Math.max(1, zoom / 1.5))}>
+          <Minus />
+        </Icon>
+        <input
+          type="range"
+          min="1"
+          max="18"
+          step=".1"
+          value={zoom}
+          aria-label="时间线缩放"
+          onChange={(e) => setZoom(Number(e.target.value))}
+        />
+        <Icon title="放大时间线" onClick={() => setZoom(Math.min(18, zoom * 1.5))}>
+          <Plus />
+        </Icon>
+      </div>
+      <div
+        className={'lanes' + (showEffects ? ' has-effects' : '')}
+        style={showEffects ? ({ '--effect-depth': effects.depth } as CSSProperties) : undefined}
+      >
+        <div className="track-names rows">
+          <small>{compared ? '方案' : original ? '原片' : '时间线'}</small>
+          <span>
+            <Captions />
+            字幕
+          </span>
+          {showEffects && (
+            <span>
+              <Layers />
+              效果
+            </span>
+          )}
+          <span>
+            <Film />
+            视频
+          </span>
+          <span>
+            <AudioLines />
+            原声
+          </span>
+          <span>
+            <Music2 />
+            音乐
+          </span>
+        </div>
+        <div ref={scroll} className="scrubber">
+          <div
+            className="rows content"
+            ref={content}
+            style={{ width: length * pps }}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={() => (drag.current = null)}
+          >
+            <div className="ruler" style={{ backgroundSize: (step * pps) / 5 + 'px 5px' }}>
+              {Array.from({ length: Math.min(800, Math.ceil(length / step)) }, (_, i) => (
+                <span style={{ left: i * step * pps }} key={i}>
+                  {stamp(i * step, step < 1)}
+                </span>
+              ))}
+            </div>
+            <div className="lane caption-lane">
+              {t.captions.map((c) => (
+                <button
+                  key={c.id}
+                  data-operation
+                  className={'cue' + (op?.id === c.id ? ' active' : '')}
+                  style={position(c.start, c.end)}
+                  title={c.text + ' · 双击编辑'}
+                  onClick={() => focus(opById.get(c.id)!)}
+                  onDoubleClick={() => focus(opById.get(c.id)!, true)}
+                >
+                  {c.text}
+                </button>
+              ))}
+            </div>
+            {showEffects && (
+              <div className="lane effects-lane" role="group" aria-label="效果与补充画面">
+                {effects.cues.map(({ op: effect, start, end, row }) => {
+                  const Symbol =
+                    effect.kind === 'fade' ? Blend : effect.kind === 'motion' ? ZoomIn : Clapperboard
+                  const name = effect.assetId && assetById.get(effect.assetId)?.name
+                  const label = describe(effect) + (name ? ' · ' + name : '')
+                  const title = label + ' · ' + stamp(start) + ' – ' + stamp(end)
+                  const width = (end - start) * pps
+                  const active = op?.id === effect.id
+                  return (
+                    <button
+                      type="button"
+                      key={effect.id + ':' + start}
+                      data-operation
+                      className={'cue effect-' + effect.kind + (active ? ' active' : '')}
+                      style={{ ...position(start, end), top: 'calc(var(--effect-height) * ' + row + ')' }}
+                      aria-label={title}
+                      aria-pressed={active}
+                      title={title + ' · 双击编辑'}
+                      onClick={() => focus(effect)}
+                      onDoubleClick={() => focus(effect, true)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          focus(effect, true)
+                        }
+                      }}
+                    >
+                      {width >= 18 && <Symbol />}
+                      {width >= 52 && <span>{label}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            <div className="lane video-lane">
+              {t.clips.map((c, i) => {
+                const a = assetById.get(c.assetId)!
+                return (
+                  <div
+                    key={i}
+                    data-clip={i}
+                    className={'clip' + active(c)}
+                    style={{
+                      ...position(c.start, c.end),
+                      backgroundImage: a.poster ? 'url(' + a.poster + ')' : '',
+                    }}
+                  >
+                    {strips.has(a.id) && <Thumbnails strip={strips.get(a.id)!} asset={a} clip={c} />}
+                    <span>
+                      {c.speed !== 1 ? c.speed + '× · ' : ''}
+                      {a.name}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+            <div className="lane audio-lane">
+              {t.clips.map((c, i) => {
+                const a = assetById.get(c.assetId)!
+                return (
+                  <div key={i} data-clip={i} className={'wave' + active(c)} style={position(c.start, c.end)}>
+                    <Wave clip={c} asset={a} peaks={peaks.get(a.id) ?? a.peaks} />
+                  </div>
+                )
+              })}
+            </div>
+            <div className="lane music-lane">
+              {t.music.map((c) => (
+                <button
+                  key={c.id}
+                  data-operation
+                  className={'cue' + (op?.id === c.id ? ' active' : '')}
+                  style={position(c.start, c.end)}
+                  onClick={() => focus(opById.get(c.id)!)}
+                  onDoubleClick={() => focus(opById.get(c.id)!, true)}
+                >
+                  <Music2 />
+                  {assetById.get(c.assetId)?.name}
+                </button>
+              ))}
+            </div>
+            {cuts.map((c) => (
+              <button
+                key={c.id}
+                data-operation
+                style={{ left: pps * toOutput(t, c.start) }}
+                title={`已剪去 ${stamp(c.end - c.start)}，点击查看或恢复`}
+                className={'cut-point' + (op?.id === c.id ? ' chosen' : '')}
+                onClick={() => focus(c, true)}
+              >
+                <Scissors />
+              </button>
+            ))}
+            {range && <div className="range" style={position(...range)} />}
+            <div ref={head} className="head" />
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}

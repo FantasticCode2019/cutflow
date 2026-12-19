@@ -1,0 +1,972 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ArrowUpFromLine, FilePlus2, FolderOpen, HelpCircle, Loader, Pencil, Save, X } from 'lucide-react'
+import type { Asset, Clip, Operation, Project, Cue, Variant } from './core/types'
+import type { Capability } from './core/bridge'
+import { captionOps } from './core/transcript'
+import { blank, sample, checkProject } from './core/document'
+import { outputSpan, clipAt, compile, toOutput, toSource, validate } from './core/timeline'
+import { parseCommands, correctPlan } from './core/commands'
+import { record } from './ui/recorder'
+import { describe, Icon, Transport } from './ui/common'
+import { Assistant } from './ui/Assistant'
+import { Transcript, type Language } from './ui/Transcript'
+import Variants from './ui/Variants'
+import { withTranscript } from './core/scriptEdits'
+import { parseBrief, roughCut, type Brief } from './core/roughCut'
+import { finishingOps } from './core/finishing'
+import { Library } from './ui/Library'
+import { Preview } from './ui/Preview'
+import { Tracks, type Range } from './ui/Tracks'
+import { EffectPanel } from './ui/EffectPanel'
+import { effectDraft } from './core/effects'
+import { Edit, Delivery, Help, Proof } from './ui/Dialogs'
+import './ui/style.css'
+
+const api = window.cutflow
+type Entry = { project: Project; action: string }
+function App() {
+  const [history, setHistory] = useState<Entry[]>(() => [{ project: blank(), action: '新建工程' }])
+  const [future, setFuture] = useState<Entry[]>([])
+  const [clock] = useState(() => new Transport())
+  const [strips, setStrips] = useState(new Map<string, string>())
+  const [peaks, setPeaks] = useState(new Map<string, number[]>())
+  const p = history.at(-1)!.project
+  const [clean, saved] = useState(p)
+  const [original, setOriginal] = useState(false)
+  const [candidate, showVariant] = useState<Variant>()
+  const [page, setPage] = useState<'assets' | 'script' | 'versions'>('assets')
+  const [includeText, share] = useState(false)
+  const [suggestion, suggest] = useState<{ type: 'fillers' | 'highlights'; seconds?: number }>()
+  const displayed = useMemo(
+    () =>
+      candidate
+        ? {
+            ...p,
+            sequence: candidate.sequence,
+            operations: candidate.operations,
+            ratio: candidate.ratio,
+            transcript: candidate.transcript,
+          }
+        : p,
+    [candidate, p],
+  )
+  function compare(value: boolean) {
+    showVariant(undefined)
+    setOriginal(value)
+  }
+  function previewVersion(v?: Variant) {
+    pause()
+    clear()
+    clock.pause()
+    const next = v ? compile({ ...p, sequence: v.sequence, operations: v.operations }) : edited
+    clock.tick(toOutput(next, toSource(t, clock.time)))
+    setOriginal(!!v)
+    showVariant(v)
+  }
+  function tab(key: typeof page) {
+    if (candidate && key !== 'versions') previewVersion()
+    suggest(undefined)
+    setPage(key)
+  }
+  const edited = useMemo(() => compile(p), [p])
+  const t = useMemo(
+    () => (candidate ? compile(displayed) : original ? compile({ ...p, operations: [] }) : edited),
+    [candidate, displayed, edited, original],
+  )
+  const [range, mark] = useState<Range>()
+  const [selected, select] = useState<Clip>()
+  const [op, highlight] = useState<Operation>()
+  const [dialog, show] = useState<'export' | 'help' | 'proof' | Operation>()
+  const [exporting, setExporting] = useState(false)
+  const [running, run] = useState(false)
+  const [busy, work] = useState('')
+  const [loading, load] = useState('')
+  const [caps, setCaps] = useState<Capability>({ llm: null, asr: null })
+  const [model, setModel] = useState(false)
+  const [prompt, type] = useState('')
+  const [recording, setRecording] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [toast, notify] = useState('')
+  const [renaming, rename] = useState(false)
+  // A correction should not implicitly resume a plan the user paused.
+  const stopBefore = useRef<string | undefined>(undefined)
+  const recorder = useRef<Awaited<ReturnType<typeof record>> | null>(null)
+  const epoch = useRef(0),
+    importId = useRef(0),
+    voice = useRef(false),
+    revision = useRef(0)
+  const unsaved = clean !== p
+  function report(e: unknown) {
+    notify(
+      String(e instanceof Error ? e.message : e)
+        .replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+        .slice(0, 320),
+    )
+  }
+  useEffect(() => {
+    api.capabilities().then(setCaps).catch(report)
+    const stop = api.onPeaks((a) => setPeaks((prev) => new Map(prev).set(a.id, a.peaks)))
+    const end = api.onStrip((a) => setStrips((prev) => new Map(prev).set(a.id, a.strip)))
+    return () => {
+      stop()
+      end()
+    }
+  }, [])
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => notify(''), 5500)
+    return () => clearTimeout(id)
+  }, [toast])
+  useEffect(() => {
+    function confirm(e: BeforeUnloadEvent) {
+      if (unsaved || exporting || loading) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    window.addEventListener('beforeunload', confirm)
+    return () => window.removeEventListener('beforeunload', confirm)
+  }, [unsaved, exporting, loading])
+
+  function pause() {
+    epoch.current++
+    if (busy) api.cancel('assistant')
+    voice.current = false
+    recorder.current?.cancel()
+    recorder.current = null
+    setRecording(false)
+    run(false)
+    work('')
+  }
+  function clear() {
+    mark(undefined)
+    select(undefined)
+    highlight(undefined)
+  }
+  function reset(next: Project, action: string) {
+    pause()
+    clear()
+    clock.pause()
+    clock.tick(0)
+    compare(false)
+    notify('')
+    const active = new Set(next.assets.map((a) => a.id))
+    api.retain([...active])
+    setStrips((current) => new Map([...current].filter(([id]) => active.has(id))))
+    setPeaks((current) => new Map([...current].filter(([id]) => active.has(id))))
+    setPage('assets')
+    suggest(undefined)
+    share(false)
+    revision.current = next.revision
+    setHistory([{ project: next, action }])
+    saved(next)
+    setFuture([])
+    type('')
+  }
+  function position(next: Project) {
+    const src = toSource(t, clock.time)
+    const nextTimeline = compile(next)
+    clock.tick(toOutput(nextTimeline, src))
+    compare(false)
+    clear()
+  }
+  function commit(change: Partial<Project>, action: string, automatic = false) {
+    if (!automatic) pause()
+    const next = { ...p, ...change, revision: ++revision.current }
+    position(next)
+    setHistory([...history.slice(-79), { project: next, action }])
+    setFuture([])
+  }
+  function restore(index: number) {
+    pause()
+    const prev = index < history.length ? history[index] : future[0]
+    if (!prev) return
+    position(prev.project)
+    if (index < history.length) {
+      setFuture([...history.slice(index + 1), ...future])
+      setHistory(history.slice(0, index + 1))
+    } else {
+      setHistory([...history, prev])
+      setFuture(future.slice(1))
+    }
+  }
+  const undo = !candidate && history.length > 1 ? () => restore(history.length - 2) : undefined
+  const redo = !candidate && future.length ? () => restore(history.length) : undefined
+  function canReplace() {
+    return !unsaved || window.confirm('当前工程还未保存，确定放弃修改吗？')
+  }
+  function cancelImport() {
+    importId.current++
+    api.cancel('import')
+    load('')
+  }
+  async function importMedia(kind: 'open' | 'demo' | 'pick' | 'speech' | 'extra' | File[]) {
+    if (loading || ((kind === 'open' || kind === 'demo' || kind === 'speech') && !canReplace())) return
+    const id = ++importId.current
+    clock.pause()
+    pause()
+    load('正在准备素材')
+    const stop = api.onStatus((value) => {
+      if (id === importId.current) load(value)
+    })
+    try {
+      if (kind === 'open') {
+        const doc = await api.open()
+        if (doc && id === importId.current) reset(doc, '打开工程')
+        return
+      }
+      const files = await (kind === 'demo'
+        ? api.demo()
+        : kind === 'speech'
+          ? api.speechSample()
+          : kind === 'pick' || kind === 'extra'
+            ? api.pick()
+            : api.drop(kind))
+      if (id !== importId.current || !files.length) return
+      if (kind === 'demo') {
+        reset(sample(files), '示例工程')
+        clock.tick(2.2)
+        return
+      }
+      if (kind === 'speech') {
+        reset(
+          { ...blank(), name: '英文口播 · 示例工程', assets: files, sequence: files.map((a) => a.id) },
+          '口播样例',
+        )
+        setPage('script')
+        return
+      }
+      if (kind === 'extra') {
+        commit({ assets: [...p.assets, ...files] }, '导入补充素材')
+        notify('素材已加入素材库，可点击「匹配画面」或「自动配乐」')
+        return
+      }
+      const videos = files.filter((a) => a.kind === 'video')
+      commit(
+        { assets: [...p.assets, ...files], sequence: [...p.sequence, ...videos.map((a) => a.id)] },
+        '导入 ' + files.length + ' 个素材',
+      )
+      if (!videos.length) notify('点击音频素材，将其添加到播放头所在位置')
+    } catch (e) {
+      if (id === importId.current) report(e)
+    } finally {
+      stop()
+      if (id === importId.current) load('')
+    }
+  }
+  async function save() {
+    pause()
+    try {
+      if (await api.save(p)) {
+        saved(p)
+        notify('已保存工程')
+      }
+    } catch (e) {
+      report(e)
+    }
+  }
+  function add(a: Asset) {
+    if (a.kind === 'video') {
+      commit({ sequence: [...p.sequence, a.id] }, '追加视频')
+      clock.tick(edited.duration)
+    } else {
+      if (!t.duration || original) return notify('请先切换到有视频的成片时间线')
+      const start = clock.time >= t.duration ? 0 : clock.time
+      show({
+        id: crypto.randomUUID(),
+        status: 'applied',
+        kind: 'music',
+        assetId: a.id,
+        value: 0.25,
+        start: toSource(t, start),
+        end: toSource(t, t.duration, 'left'),
+      })
+      clock.pause()
+      pause()
+    }
+  }
+  function locate(a: Asset) {
+    const clip = t.clips.find((c) => c.assetId === a.id)
+    if (!clip) {
+      if (a.kind === 'audio') return add(a)
+      if (!p.sequence.includes(a.id) && t.duration && !original) {
+        const from = range?.[0] ?? (clock.time >= t.duration ? 0 : clock.time)
+        const until = Math.min(t.duration, from + a.duration, range?.[1] ?? from + 3)
+        pause()
+        clock.pause()
+        return show({
+          kind: 'overlay',
+          assetId: a.id,
+          status: 'applied',
+          id: crypto.randomUUID(),
+          start: toSource(t, from),
+          end: toSource(t, until, 'left'),
+        })
+      }
+      return notify('片段已被移除，点击素材上的 + 重新追加')
+    }
+    clock.pause()
+    pause()
+    clock.seek(clip.start)
+    clear()
+    select(clip)
+  }
+  function toggle() {
+    if (candidate) return previewVersion()
+    pause()
+    clear()
+    const next = original ? toOutput(edited, clock.time) : toSource(t, clock.time)
+    clock.tick(next)
+    compare(!original)
+  }
+  function viewStep(o: Operation) {
+    clock.pause()
+    clock.seek(toOutput(t, o.start))
+    highlight(o)
+  }
+  function focus(target: Operation, edit = false) {
+    pause()
+    clear()
+    highlight(target)
+    clock.pause()
+    const time = toOutput(edited, target.start)
+    if (original) {
+      clock.tick(time)
+      compare(false)
+    } else clock.seek(time)
+    if (edit) show(target)
+  }
+  function apply(o: Operation) {
+    try {
+      validate(o, p)
+      const exists = p.operations.some((v) => v.id === o.id)
+      const operations = exists ? p.operations.map((v) => (v.id === o.id ? o : v)) : [...p.operations, o]
+      const transcript =
+        o.kind === 'caption' && o.cueId
+          ? p.transcript
+              ?.map((c) => (c.id === o.cueId ? { ...c, text: o.text!, start: o.start, end: o.end } : c))
+              .sort((a, b) => a.start - b.start)
+          : p.transcript
+      commit({ operations, transcript }, (o.status === 'disabled' ? '停用 · ' : '') + describe(o))
+      highlight(o)
+      show(undefined)
+    } catch (e) {
+      report(e)
+    }
+  }
+  function modify(kind: Operation['kind']) {
+    if (original || !t.duration) return
+    const current = selected ?? t.clips[clipAt(t, clock.time)]
+    const [a, b] =
+      range ??
+      (kind === 'caption' ? [clock.time, Math.min(t.duration, clock.time + 3)] : [current.start, current.end])
+    // A selected shot still owns its overlap with a neighbouring shot.
+    const wholeClip = !range && kind !== 'caption' && kind !== 'split'
+    const start = wholeClip ? current.sourceStart : toSource(t, kind === 'split' ? clock.time : a)
+    const end = wholeClip ? current.sourceEnd : kind === 'split' ? start : toSource(t, b, 'left')
+    clock.pause()
+    pause()
+    if (kind === 'split' && !t.clips.some((c) => clock.time > c.start + 0.001 && clock.time < c.end - 0.001))
+      return notify('请将播放头移到片段内部')
+    if (kind !== 'split' && end <= start) return notify('请在视频结束前选择范围')
+    if (kind === 'effect') {
+      const transition = effectDraft('transition', p, range ? start : 0, range ? end : t.sourceDuration)
+      const test = compile({ ...p, operations: [...p.operations, transition] })
+      if (test.transitions?.some((x) => x.id === transition.id)) return show(transition)
+      return show(
+        effectDraft('color', p, range || selected ? start : 0, range || selected ? end : t.sourceDuration),
+      )
+    }
+    const draft: Operation = { id: crypto.randomUUID(), kind, start, end, status: 'applied' }
+    if (kind === 'cut') {
+      if (!range && !selected) return notify('先点击片段，或拖动选出要删除的范围')
+      if (b - a >= t.duration - 0.001) return notify('请保留至少一段画面，可拖动选择部分片段')
+      return apply(draft)
+    }
+    if (kind === 'split') return apply(draft)
+    if (kind === 'speed' || kind === 'volume' || kind === 'zoom') draft.value = current[kind]
+    show(draft)
+  }
+  const pending = p.operations.find((o) => o.status === 'pending')
+  useEffect(() => {
+    if (!running) return
+    if (!pending || pending.id === stopBefore.current) {
+      run(false)
+      return
+    }
+    const id = epoch.current
+    const timer = setTimeout(
+      () => {
+        if (id !== epoch.current) return
+        const batch = p.operations.filter((o) => o.status === 'pending')
+        let count = batch.length > 30 && pending.kind === 'cut' ? 10 : 1
+        const operations = p.operations.map((o) => {
+          if (o.id === stopBefore.current) count = 0
+          if (o.status !== 'pending' || count <= 0 || o.prompt !== pending.prompt) return o
+          count--
+          return { ...o, status: 'applied' as const }
+        })
+        const first = operations[p.operations.indexOf(pending)]
+        commit({ operations }, describe(first), true)
+        highlight(first)
+      },
+      p.operations.length > 20 ? 160 : 560,
+    )
+    return () => clearTimeout(timer)
+  }, [running, p, pending])
+  function resume() {
+    pause()
+    stopBefore.current = undefined
+    if (original) toggle()
+    run(true)
+  }
+  async function loadScript(source: Language | 'file') {
+    if (!edited.sourceDuration || busy) return
+    if (
+      p.transcript?.length &&
+      !window.confirm('重新生成逐字稿会替换之前由逐字稿生成的字幕，手工字幕和剪辑会保留。继续吗？')
+    )
+      return
+    pause()
+    clock.pause()
+    tab('script')
+    const id = epoch.current
+    work(source === 'file' ? '正在导入字幕' : '正在准备转录')
+    const off = api.onTranscript((value) => {
+      if (id === epoch.current) work(value)
+    })
+    try {
+      const cues = await (source === 'file' ? api.importSrt() : api.transcript(p, source))
+      if (id !== epoch.current || !cues) return
+      commit(withTranscript(p, cues), source === 'file' ? '导入字幕' : '语音转录与字幕')
+      share(false)
+      notify('已生成 ' + cues.length + ' 条字幕，点击语句定位，勾选后可剪辑')
+    } catch (e) {
+      if (id === epoch.current) report(e)
+    } finally {
+      off()
+      if (id === epoch.current) work('')
+    }
+  }
+  function seekCue(c: Cue) {
+    pause()
+    clear()
+    clock.pause()
+    const { start: a, end: b } = outputSpan(edited, c.start, c.end)
+    const raw = b - a < 0.001
+    if (original !== raw) {
+      compare(raw)
+      clock.tick(raw ? c.start : a)
+    } else clock.seek(raw ? c.start : a)
+    if (!raw) highlight(p.operations.find((o) => o.cueId === c.id && o.kind === 'caption'))
+  }
+  async function prepareBrief(brief: Brief, id: number) {
+    clock.pause()
+    tab('script')
+    let draft = p
+    if (!draft.transcript?.length) {
+      if (!caps.asr) throw Error('这条指令需要逐字稿，请导入 SRT 或配置语音识别')
+      work('正在准备转录')
+      const off = api.onTranscript((value) => {
+        if (id === epoch.current) work(value)
+      })
+      try {
+        const cues = await api.transcript(p, brief.language)
+        if (id !== epoch.current) return
+        draft = brief.captions ? { ...p, ...withTranscript(p, cues) } : { ...p, transcript: cues }
+      } finally {
+        off()
+      }
+    } else if (brief.captions) {
+      // A previous rough cut can have a transcript but no captions. Keep user edits intact.
+      const linked = new Set(draft.operations.filter((o) => o.kind === 'caption').map((o) => o.cueId))
+      const missing = draft.transcript.filter((cue) => !linked.has(cue.id))
+      if (missing.length) draft = { ...draft, operations: [...draft.operations, ...captionOps(missing)] }
+    }
+    let gaps: Operation[] = []
+    if (brief.silence) {
+      work('正在分析静音')
+      gaps = await api.silence(draft)
+      if (id !== epoch.current) return
+    }
+    const { operations: steps, warnings } = roughCut(draft, brief, gaps)
+    const operations = draft.operations.slice()
+    const queue = operations.findIndex((o) => o.status === 'pending')
+    operations.splice(queue < 0 ? operations.length : queue, 0, ...steps)
+    stopBefore.current = pending?.id
+    const ratio = brief.ratio ?? p.ratio
+    if (draft !== p || steps.length || ratio !== p.ratio) {
+      const next = { ...draft, ratio, operations }
+      checkProject(next)
+      commit(next, '粗剪计划 · ' + brief.seconds + ' 秒', true)
+      type('')
+      if (steps.length) run(true)
+    }
+    const planned = compile({
+      ...draft,
+      operations: [...draft.operations, ...steps.map((op) => ({ ...op, status: 'applied' as const }))],
+    })
+    notify(['按完整语句粗剪 · 预计 ' + planned.duration.toFixed(1) + ' 秒', ...warnings].join('。'))
+  }
+  async function submit(raw = prompt, quick = false) {
+    const text = raw.trim()
+    if (!text) return
+    if (/^(不对[，, ]*)?撤销(上一步)?[。！!]*$/.test(text)) {
+      type('')
+      return undo?.()
+    }
+    if (/^(暂停|停一下|停止)(剪辑)?[。！!]*$/.test(text)) {
+      type('')
+      return pause()
+    }
+    if (/^继续(剪辑|执行)?[。！!]*$/.test(text)) {
+      type('')
+      return resume()
+    }
+    if (!t.duration || original) return notify('请先在成片模式添加视频')
+    pause()
+    const id = epoch.current
+    const selection = range ? { ...(selected ?? t.clips[0]), start: range[0], end: range[1] } : selected
+    try {
+      let ops: Operation[]
+      const simple = text.replace(/[。！!，, ]/g, '')
+      if (
+        /^(?:请|帮我|请帮我)?(?:把|将)?(?:当前|这句|这条|这个)(?:话|字幕|文字)?(?:放大|设为重点字幕|居中弹入|加上动画)(?:显示)?(?:在画面中间|在中间|居中)?$/.test(
+          simple,
+        )
+      ) {
+        const cue = t.captions.findLast((c) => clock.time >= c.start && clock.time < c.end)
+        const target = p.operations.find((o) => o.id === cue?.id)
+        if (!target) return notify('请先将播放头移到需要强调的字幕上')
+        type('')
+        return apply({ ...target, emphasis: true })
+      }
+      const brief = model ? null : parseBrief(text)
+      if (brief) return await prepareBrief(brief, id)
+      const correction = correctPlan(text, p)
+      if (correction) {
+        if (correction.changed) {
+          commit({ operations: correction.operations }, '调整剪辑计划')
+          type('')
+        }
+        return notify(correction.message)
+      }
+      if (/^(?:帮我|请)?(?:生成|添加|自动生成|识别)?(?:中文|英文|自动)?(?:字幕|逐字稿|转录)$/.test(simple)) {
+        type('')
+        if (!caps.asr) {
+          tab('script')
+          return notify('请先配置语音识别，或导入字幕文件')
+        }
+        return await loadScript(simple.includes('中文') ? 'zh' : simple.includes('英文') ? 'en' : 'auto')
+      }
+      const isHighlight = /^(?:提取重点|提取精华|保留重点|精简到)(?:[0-9]+秒)?$/.test(simple)
+      if (isHighlight || /^(?:查找|检查|删除|去掉|查)(?:口误|口头禅|重复句)$/.test(simple)) {
+        type('')
+        tab('script')
+        if (!p.transcript?.length) return notify('请先识别字幕或导入逐字稿')
+        suggest({
+          type: isHighlight ? 'highlights' : 'fillers',
+          seconds: Number(simple.match(/[0-9]+/)?.[0]) || 60,
+        })
+        return
+      }
+      const kind = /^(?:添加|自动|智能|加入)?(?:过黑)?转场$/.test(simple)
+        ? 'fade'
+        : /^(?:添加|自动|智能|渐进|缓慢)?推镜$/.test(simple)
+          ? 'motion'
+          : /^(?:自动)?(?:匹配|添加|插入)(?:画面|补充画面|b-roll|broll)$/i.test(simple)
+            ? 'overlay'
+            : /^(自动配乐|智能配乐|匹配.{0,10}(配乐|音乐)|添加(轻快|舒缓|安静|动感)的?(背景音乐|配乐))$/.test(
+                  simple,
+                )
+              ? 'music'
+              : null
+      if (kind) ops = finishingOps(p, t, kind, text)
+      else if (
+        /^(?:请|帮我)?(?:删除|去掉|移除|剪掉)(?:所有|无效)?(?:静音|停顿|静默)(?:片段|部分)?[。！!]*$/.test(
+          text,
+        )
+      ) {
+        work('正在分析静音')
+        ops = (await api.silence(p)).filter((o) => outputSpan(t, o.start, o.end).duration > 0.04)
+      } else if (model) {
+        work('正在规划剪辑')
+        ops = await api.plan(text, p, clock.time, selection, includeText)
+      } else ops = parseCommands(text, p, clock.time, selection)
+      if (id !== epoch.current) return
+      if (!ops.length) return notify('没有找到需要移除的静音段')
+      ops.forEach((o) => validate(o, p))
+      const queue = p.operations.findIndex((o) => o.status === 'pending')
+      stopBefore.current = pending?.id
+      const operations = p.operations.slice()
+      operations.splice(queue < 0 ? operations.length : queue, 0, ...ops)
+      commit({ operations }, '生成 ' + ops.length + ' 条指令', true)
+      if (!quick) type('')
+      run(true)
+    } catch (e) {
+      if (id === epoch.current) report(e)
+    } finally {
+      if (id === epoch.current) work('')
+    }
+  }
+  async function start() {
+    if (voice.current || candidate) return
+    pause()
+    clock.pause()
+    if (!caps.asr) return show('help')
+    const id = epoch.current
+    voice.current = true
+    setRecording(true)
+    try {
+      const mic = await record()
+      if (id !== epoch.current || !voice.current) mic.cancel()
+      else recorder.current = mic
+    } catch (e) {
+      if (id === epoch.current) {
+        pause()
+        report(e)
+      }
+    }
+  }
+  async function finish() {
+    if (!voice.current) return
+    voice.current = false
+    setRecording(false)
+    const mic = recorder.current
+    recorder.current = null
+    if (!mic) return notify('请等待麦克风就绪后再松开')
+    const id = epoch.current
+    work('正在识别语音')
+    try {
+      const data = await mic.stop()
+      if (id !== epoch.current) return
+      const text = await api.transcribe(data)
+      if (id === epoch.current) {
+        work('')
+        type(text)
+        await submit(text)
+      }
+    } catch (e) {
+      if (id === epoch.current) {
+        work('')
+        report(e)
+      }
+    }
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (dialog || loading || e.isComposing) return
+      if (e.key === 'Escape') {
+        pause()
+        clear()
+        return
+      }
+      if (e.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key.toLowerCase() === 'z') {
+          e.preventDefault()
+          e.shiftKey ? redo?.() : undo?.()
+        }
+        if (e.key === 'y') {
+          e.preventDefault()
+          redo?.()
+        }
+        if (e.key === 's') {
+          e.preventDefault()
+          void save()
+        }
+        if (e.key === 'o') {
+          e.preventDefault()
+          void importMedia('open')
+        }
+        return
+      }
+      if (e.code === 'Space') {
+        e.preventDefault()
+        if (!e.repeat) e.altKey ? void start() : clock.play()
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        clock.pause()
+        clock.seek(clock.time + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 30))
+      }
+      if (e.repeat) return
+      if (e.key.toLowerCase() === 's') modify('split')
+      if (e.key.toLowerCase() === 't') modify('caption')
+      if (e.key === 'Backspace' || e.key === 'Delete') modify('cut')
+    }
+    const keyup = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && voice.current) void finish()
+    }
+    const blur = () => {
+      if (voice.current) pause()
+    }
+    window.addEventListener('keydown', key)
+    window.addEventListener('keyup', keyup)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('keyup', keyup)
+      window.removeEventListener('blur', blur)
+    }
+  })
+  const close = () => show(undefined)
+  function help() {
+    pause()
+    show('help')
+  }
+  return (
+    <main
+      onDragOver={(e) => {
+        e.preventDefault()
+        if (e.dataTransfer.types.includes('Files')) setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragging(false)
+        if (!dialog) void importMedia([...e.dataTransfer.files])
+      }}
+    >
+      <div className="top">
+        <div className="brand">
+          <svg viewBox="0 0 32 32" fill="currentColor">
+            <path d="M2 7a4 4 0 0 1 4-4h21L14 16h-5l7-7H8v14h9l8-8h5v5L21 29H6a4 4 0 0 1-4-4Z" />
+          </svg>
+          Cutflow
+        </div>
+        <i />
+        <Icon
+          title="新建工程"
+          onClick={() => {
+            if (canReplace()) reset(blank(), '新建工程')
+          }}
+        >
+          <FilePlus2 />
+        </Icon>
+        <Icon title="打开工程 ⌘/Ctrl O" onClick={() => importMedia('open')}>
+          <FolderOpen />
+        </Icon>
+        <Icon title="保存工程 ⌘/Ctrl S" onClick={save}>
+          <Save />
+        </Icon>
+        <div className="project-name">
+          {renaming ? (
+            <input
+              autoFocus
+              defaultValue={p.name}
+              onFocus={(e) => e.target.select()}
+              maxLength={70}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+                if (e.key === 'Escape') {
+                  e.currentTarget.value = p.name
+                  rename(false)
+                }
+              }}
+              onBlur={(e) => {
+                const name = e.target.value.trim()
+                if (name && name !== p.name) commit({ name }, '重命名工程')
+                rename(false)
+              }}
+            />
+          ) : (
+            <button title="重命名工程" onClick={() => rename(true)}>
+              {unsaved && <b />}
+              <span>{p.name}</span>
+              <Pencil />
+            </button>
+          )}
+        </div>
+        <div className="spacer" />
+        <Icon title="快捷键与帮助" onClick={help}>
+          <HelpCircle />
+        </Icon>
+        <button
+          className="primary export"
+          disabled={!!candidate || !p.sequence.length || !edited.duration}
+          onClick={() => {
+            pause()
+            clock.pause()
+            show('export')
+          }}
+        >
+          <ArrowUpFromLine />
+          导出
+        </button>
+      </div>
+      <div className="workspace">
+        <Library
+          project={p}
+          pick={() => importMedia('pick')}
+          demo={() => importMedia('demo')}
+          add={add}
+          locate={locate}
+          tab={tab}
+          page={page}
+          speech={() => importMedia('speech')}
+          extra={() => importMedia('extra')}
+          currentId={selected?.assetId}
+        >
+          {page === 'script' ? (
+            <Transcript
+              project={p}
+              timeline={edited}
+              original={original}
+              clock={clock}
+              caps={caps}
+              busy={busy}
+              load={loadScript}
+              commit={commit}
+              notify={notify}
+              seek={seekCue}
+              edit={(o) => focus(o, true)}
+              help={help}
+              initial={suggestion}
+            />
+          ) : (
+            <Variants
+              project={p}
+              compared={candidate}
+              compare={previewVersion}
+              commit={commit}
+              history={history}
+              restore={restore}
+            />
+          )}
+        </Library>
+        <Preview
+          proof={() => {
+            clock.pause()
+            pause()
+            show('proof')
+          }}
+          compared={candidate?.name}
+          project={displayed}
+          timeline={t}
+          clock={clock}
+          original={original}
+          toggle={toggle}
+          setRatio={(ratio) => commit({ ratio }, '更改画面比例')}
+          pick={() => importMedia('pick')}
+          demo={() => importMedia('demo')}
+          error={report}
+        />
+        <Assistant
+          operations={displayed.operations}
+          readOnly={!!candidate}
+          focused={op}
+          focus={candidate ? viewStep : focus}
+          toggle={(o) => apply({ ...o, status: o.status === 'applied' ? 'disabled' : 'applied' })}
+          remove={(o) => commit({ operations: p.operations.filter((v) => v !== o) }, '移除指令')}
+          running={running}
+          busy={busy}
+          resume={resume}
+          pause={pause}
+          prompt={prompt}
+          type={type}
+          submit={() => submit()}
+          start={start}
+          finish={finish}
+          recording={recording}
+          caps={caps}
+          model={model}
+          setModel={(value) => {
+            share(false)
+            setModel(value)
+          }}
+          share={share}
+          includeText={includeText}
+          hasTranscript={!!p.transcript?.length}
+          submitQuick={(text) => submit(text, true)}
+          help={help}
+        />
+      </div>
+      <Tracks
+        project={displayed}
+        timeline={t}
+        clock={clock}
+        original={original}
+        op={op}
+        selected={selected}
+        range={range}
+        mark={mark}
+        select={(c) => {
+          select(c)
+          highlight(c?.opIds.length ? p.operations.find((v) => c.opIds.includes(v.id)) : undefined)
+        }}
+        compared={!!candidate}
+        focus={candidate ? viewStep : focus}
+        modify={modify}
+        undo={undo}
+        redo={redo}
+        peaks={peaks}
+        strips={strips}
+        pause={pause}
+      />
+      {dialog === 'help' && <Help caps={caps} close={close} />}
+      {dialog === 'proof' && (
+        <Proof project={displayed} timeline={t} close={close} busy={setExporting} time={clock.time} />
+      )}
+      {dialog === 'export' && (
+        <Delivery
+          project={p}
+          timeline={edited}
+          close={close}
+          busy={setExporting}
+          done={(path) => {
+            close()
+            notify('已导出至 ' + path)
+          }}
+        />
+      )}
+      {typeof dialog === 'object' && dialog.kind === 'effect' && (
+        <EffectPanel
+          project={p}
+          op={dialog}
+          close={close}
+          apply={apply}
+          selection={
+            range
+              ? [toSource(t, range[0]), toSource(t, range[1], 'left')]
+              : selected
+                ? [selected.sourceStart, selected.sourceEnd]
+                : undefined
+          }
+          time={toSource(t, clock.time)}
+        />
+      )}
+      {typeof dialog === 'object' && dialog.kind !== 'effect' && (
+        <Edit
+          project={p}
+          op={dialog}
+          exists={p.operations.some((o) => o.id === dialog.id)}
+          close={close}
+          apply={apply}
+        />
+      )}
+      {loading && (
+        <div className="overlay">
+          <Loader className="spin" />
+          {loading}
+          <button className="secondary" onClick={cancelImport}>
+            取消
+          </button>
+        </div>
+      )}
+      {dragging && <div className="overlay dropping">松开以导入素材</div>}
+      {toast && (
+        <div role="status" className="toast">
+          {toast}
+          <Icon title="关闭提示" onClick={() => notify('')}>
+            <X />
+          </Icon>
+        </div>
+      )}
+    </main>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

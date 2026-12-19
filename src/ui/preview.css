@@ -1,0 +1,19 @@
+.screen > .preview-overlay {
+  z-index: 1;
+  visibility: hidden;
+  background: black;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.screen > .preview-fade {
+  z-index: 2;
+  background: black;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.screen > canvas {
+  z-index: 3;
+  pointer-events: none;
+}

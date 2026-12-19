@@ -1,0 +1,132 @@
+.effects-lane .effect-effect {
+  --fill: #214843;
+  --label: #aff3da;
+}
+.toolbar .fx-open,
+.fx-preview {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 550;
+}
+dialog:has(.fx-studio) {
+  width: 705px;
+  max-height: 95vh;
+}
+.fx-studio {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  grid-template-rows: minmax(0, min(495px, 65vh)) auto;
+  column-gap: 24px;
+}
+.fx-studio nav,
+.fx-settings {
+  overflow: auto;
+  padding: 2px 14px 4px 2px;
+}
+.fx-studio nav {
+  border-right: 1px solid var(--line);
+}
+.fx-studio nav > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.fx-studio nav h3 {
+  margin: 4px 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  grid-column: 1/-1;
+  font-weight: 500;
+}
+.fx-studio nav svg {
+  width: 14px;
+  height: 14px;
+}
+.fx-studio nav button {
+  font-size: 12px;
+  background: var(--raised);
+  padding: 8px 3px;
+}
+.fx-studio nav button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px #b1f77588;
+}
+.fx-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+}
+.fx-grid .fx-choice {
+  grid-column: 1/-1;
+}
+.fx-settings p {
+  color: var(--muted);
+  margin: 4px 0 10px;
+}
+.fx-settings .error {
+  margin: 8px 0;
+  color: var(--danger);
+}
+.fx-range {
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding-top: 8px;
+  gap: 4px;
+}
+.fx-range small {
+  flex: 1;
+}
+.fx-range button {
+  color: var(--accent);
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.fx-settings .cube {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 16px;
+  border: 1px dashed var(--edge);
+  border-radius: 8px;
+}
+.cube input {
+  display: none;
+}
+.fx-studio footer {
+  grid-column: 1/-1;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.fx-studio footer small {
+  color: var(--muted);
+}
+dialog:has(.proof) {
+  width: min(860px, 88vw);
+}
+.proof video {
+  display: block;
+  width: 100%;
+  max-height: 67vh;
+  background: #000;
+}
+.fx-preview {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+@media (max-width: 1150px) {
+  .fx-preview {
+    font-size: 11px;
+    padding: 4px;
+  }
+  .preview-title {
+    gap: 4px;
+  }
+}

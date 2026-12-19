@@ -1,0 +1,145 @@
+.variant-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0 10px 8px;
+  font-size: 12px;
+}
+
+.variant-heading,
+.variant-panel form,
+.variant-row {
+  display: flex;
+  align-items: center;
+}
+
+.variant-heading {
+  justify-content: space-between;
+  flex: none;
+  padding: 13px 4px 9px;
+}
+
+.variant-heading h2 {
+  font-size: 13px;
+  gap: 6px;
+}
+
+.variant-panel svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.variant-panel form {
+  flex: none;
+  gap: 6px;
+  margin: 0 4px 9px;
+}
+
+.variant-panel input {
+  flex: 1;
+  padding: 0 9px;
+  height: 32px;
+  background: var(--stage);
+  color: var(--ink);
+  border-radius: 6px;
+}
+
+.variant-panel .secondary {
+  padding: 6px 9px;
+  gap: 4px;
+}
+
+.variant-hint {
+  padding: 0 4px 9px;
+}
+
+.variant-list,
+.variant-history {
+  min-height: 0;
+  overflow: auto;
+  padding: 2px;
+}
+
+.variant-list {
+  max-height: 42%;
+  flex-shrink: 1;
+}
+
+.variant-row {
+  gap: 1px;
+  border-radius: 6px;
+  padding: 6px 3px 6px 6px;
+}
+
+.variant-row > div {
+  flex: 1;
+}
+
+.variant-panel span,
+.variant-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variant-row small {
+  font-size: 11px;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.variant-row button {
+  flex: none;
+  padding: 5px;
+}
+
+.variant-row .icon {
+  color: var(--muted);
+  width: 24px;
+  height: 26px;
+}
+
+.variant-row .icon:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.variant-row.chosen {
+  background: var(--tint);
+}
+
+.variant-row [aria-pressed='true'],
+.variant-row.chosen span,
+.variant-history button:disabled {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.variant-history-heading {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 11px;
+  padding-bottom: 6px;
+}
+
+.variant-history {
+  flex: 1;
+  min-height: min(64px, 20%);
+}
+
+.variant-history button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 6px;
+  gap: 8px;
+}
+
+.variant-history small {
+  font: 11px var(--time);
+  min-width: 30px;
+}
+
+.variant-history svg {
+  margin-left: auto;
+}

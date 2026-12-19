@@ -1,0 +1,314 @@
+import type { Asset, Operation, Project, Timeline } from './types'
+import { definition, validateEffect } from './effects'
+import { applyTransitions } from './transitions'
+
+const EPS = 1e-8
+
+// The sequence may contain the same asset multiple times. Its position on the
+// unedited sequence, not its asset id, identifies an occurrence.
+function sources(project: Project) {
+  const assets = new Map(project.assets.map((a) => [a.id, a]))
+  let duration = 0
+  const spans = project.sequence.map((id) => {
+    const asset = assets.get(id)
+    if (!asset || asset.kind !== 'video' || !Number.isFinite(asset.duration) || asset.duration <= 0) {
+      throw new Error('时间线中的视频不存在或时长无效，请重新导入素材')
+    }
+    const start = duration
+    duration += asset.duration
+    return { start, end: duration, asset }
+  })
+  return { spans, assets, duration }
+}
+
+function check(op: Operation, duration: number, assets: Map<string, Asset>) {
+  if (
+    !op ||
+    (op.emphasis !== undefined && (op.kind !== 'caption' || typeof op.emphasis !== 'boolean')) ||
+    typeof op.id !== 'string' ||
+    !op.id.trim() ||
+    (op.prompt !== undefined && typeof op.prompt !== 'string') ||
+    (op.cueId !== undefined && (typeof op.cueId !== 'string' || !op.cueId.trim())) ||
+    !['pending', 'disabled', 'applied'].includes(op.status)
+  ) {
+    throw new Error('指令编号或状态无效')
+  }
+  const { start, end, value } = op
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > duration + EPS) {
+    throw new Error('指令时间超出素材范围')
+  }
+  if (op.kind === 'split') {
+    if (start !== end || start <= 0 || start >= duration) throw new Error('请在视频内部选择一个分割点')
+    return
+  }
+  if (end - start <= EPS) throw new Error('指令结束时间必须晚于开始时间')
+  function range(min: number, max: number, name: string) {
+    if (value === undefined || !Number.isFinite(value) || value < min || value > max) {
+      throw new Error(`${name}应在 ${min} 到 ${max} 之间`)
+    }
+  }
+  switch (op.kind) {
+    case 'cut':
+    case 'fade':
+      break
+    case 'effect':
+      validateEffect(op, assets)
+      break
+    case 'motion':
+      range(1, 1.5, '动态推近倍数')
+      break
+    case 'overlay': {
+      const asset = op.assetId ? assets.get(op.assetId) : undefined
+      if (!asset || asset.kind !== 'video' || !Number.isFinite(asset.duration) || asset.duration <= 0) {
+        throw new Error('请选择有效的补充视频素材')
+      }
+      break
+    }
+    case 'speed':
+      range(0.25, 4, '倍速')
+      break
+    case 'volume':
+      range(0, 1, '音量')
+      break
+    case 'zoom':
+      range(1, 3, '画面放大倍数')
+      break
+    case 'caption':
+      if (/@[0-8]$/.test(op.id) || op.id.startsWith('@cutflow:graphics/')) throw Error('字幕编号与动画帧冲突')
+      if (typeof op.text !== 'string' || !op.text.trim()) throw new Error('请填写字幕内容')
+      break
+    case 'music':
+      if (!op.assetId || assets.get(op.assetId)?.kind !== 'audio') throw new Error('请先导入背景音乐')
+      if (value !== undefined) range(0, 1, '音乐音量')
+      break
+    default:
+      throw new Error('无法识别这条剪辑指令')
+  }
+}
+
+export function validate(op: Operation, project: Project): void {
+  const { duration, assets } = sources(project)
+  check(op, duration, assets)
+}
+
+// Binary searches keep scrubbing independent of the number of earlier edits.
+function firstIndex<T>(items: T[], accept: (item: T) => boolean, lo = 0, hi = items.length) {
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (accept(items[mid])) hi = mid
+    else lo = mid + 1
+  }
+  return lo
+}
+
+type Side = 'left' | 'right'
+const covers = (end: number, time: number, side: Side) =>
+  side === 'left' ? end >= time - EPS : end > time + EPS
+
+// Within an overlap both shots are running. Use the dominant one for seeking
+// and switch at the midpoint. Clip ends are sorted within each shot only.
+export function clipAt(t: Timeline, time: number, side: Side = 'right'): number {
+  const tr = t.transitions ?? []
+  const next = firstIndex(tr, (x) => covers((x.start + x.end) / 2, time, side))
+  const from = tr[next - 1]?.index ?? 0
+  const until = tr[next]?.index ?? t.clips.length
+  return Math.min(
+    until - 1,
+    firstIndex(t.clips, (c) => covers(c.end, time, side), from, until),
+  )
+}
+
+export function toSource(t: Timeline, time: number, side: 'left' | 'right' = 'right'): number {
+  const clip = t.clips[clipAt(t, time, side)]
+  if (!clip) return 0
+  if (time <= clip.start + EPS) return clip.sourceStart
+  if (time >= clip.end - EPS) return clip.sourceEnd
+  return clip.sourceStart + (time - clip.start) * clip.speed
+}
+
+// Source times retain the actual playback clock of their shot. A range
+// ending on a cut uses the outgoing edge, which can overlap the next shot.
+export function toOutput(t: Timeline, source: number, side: Side = 'right'): number {
+  const i = firstIndex(t.clips, (c) => covers(c.sourceEnd, source, side))
+  const clip = t.clips[i]
+  if (!clip) return t.duration
+  if (source <= clip.sourceStart + EPS && side === 'left' && i > 0) return t.clips[i - 1].end
+  if (source <= clip.sourceStart) return clip.start
+  if (source >= clip.sourceEnd) return clip.end
+  return clip.start + (source - clip.sourceStart) / clip.speed
+}
+
+// Map an entire source interval, including the outgoing picture at a cut.
+// Subtracting two point lookups can give a negative length in a crossfade.
+export function outputSpan(t: Timeline, sourceStart: number, sourceEnd: number) {
+  let start = toOutput(t, sourceStart)
+  if (sourceEnd <= sourceStart + EPS) return { start, end: start, duration: 0 }
+  let end = toOutput(t, sourceEnd, 'left')
+  const tr = t.transitions
+  if (tr?.length) {
+    // A deleted source interval must stay invisible even if the retained
+    // pictures on either side now play simultaneously. If the layer spans
+    // both shots, cover the union of their visible parts.
+    const first = firstIndex(t.clips, (c) => c.sourceEnd > sourceStart + EPS)
+    const after = firstIndex(t.clips, (c) => c.sourceStart >= sourceEnd - EPS)
+    if (first >= after) return { start, end: start, duration: 0 }
+    const a = firstIndex(tr, (x) => x.index > first)
+    const b = firstIndex(tr, (x) => x.index >= after)
+    if (a < b) {
+      start = Math.min(start, tr[a].start)
+      end = Math.max(end, tr[b - 1].end)
+    }
+  }
+  end = Math.max(start, end)
+  return { start, end, duration: end - start }
+}
+
+export function compile(project: Project): Timeline {
+  const { spans, assets, duration } = sources(project)
+  const t: Timeline = { clips: [], captions: [], music: [], duration: 0, sourceDuration: duration }
+  if (!spans.length) return t
+
+  // Map independent layers after the sweep so each cue, overlay or transition
+  // doesn't split the main clip and restart the decoder or animation clock.
+  const boundaries = new Set([0, ...spans.map((s) => s.end)])
+  const events = new Map<number, number[]>()
+  const splits = new Map<number, string[]>()
+  const layers: Operation[] = []
+  const transitions: Operation[] = []
+  project.operations.forEach((op, index) => {
+    if (op.status !== 'applied') return
+    check(op, duration, assets)
+    if (op.kind === 'effect' && op.effect === 'transition') {
+      transitions.push(op)
+    } else if (
+      op.kind === 'effect' ||
+      op.kind === 'caption' ||
+      op.kind === 'music' ||
+      op.kind === 'overlay' ||
+      op.kind === 'fade'
+    ) {
+      layers.push(op)
+    } else if (op.kind === 'split') {
+      boundaries.add(op.start)
+      const ids = splits.get(op.start) ?? []
+      ids.push(op.id)
+      splits.set(op.start, ids)
+    } else {
+      for (const point of [op.start, Math.min(op.end, duration)]) {
+        boundaries.add(point)
+        const list = events.get(point) ?? []
+        list.push(index)
+        events.set(point, list)
+      }
+    }
+  })
+
+  const points = [...boundaries].sort((a, b) => a - b)
+  const active = new Set<number>()
+  let sourceIndex = 0
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i]
+    const b = points[i + 1]
+    for (const index of events.get(a) ?? []) {
+      if (project.operations[index].start === a) active.add(index)
+      else active.delete(index)
+    }
+    if (b - a <= EPS) continue
+    while (spans[sourceIndex].end <= a) sourceIndex++
+    const { asset, start } = spans[sourceIndex]
+
+    // Later instructions override earlier settings only where they overlap.
+    // Cuts form a union, so undoing one cannot revive another cut's material.
+    let cut = false
+    const winners = { speed: -1, zoom: -1, volume: -1, motion: -1 }
+    for (const index of active) {
+      const kind = project.operations[index].kind
+      if (kind === 'cut') {
+        cut = true
+        break
+      }
+      if (kind === 'speed' || kind === 'zoom' || kind === 'volume' || kind === 'motion') {
+        winners[kind] = Math.max(index, winners[kind])
+      }
+    }
+    if (cut) continue
+    const speed = project.operations[winners.speed]?.value ?? 1
+    const opIds = [
+      ...(splits.get(a) ?? []),
+      ...Object.values(winners)
+        .filter((n) => n >= 0)
+        .map((n) => project.operations[n].id),
+      ...(splits.get(b) ?? []),
+    ]
+    const end = t.duration + (b - a) / speed
+    t.clips.push({
+      assetId: asset.id,
+      in: a - start,
+      out: b - start,
+      sourceStart: a,
+      sourceEnd: b,
+      start: t.duration,
+      end,
+      speed,
+      volume: project.operations[winners.volume]?.value ?? 1,
+      zoom: project.operations[winners.zoom]?.value ?? 1,
+      ...(winners.motion >= 0 ? { motion: project.operations[winners.motion].value } : {}),
+      opIds,
+    })
+    t.duration = end
+  }
+
+  applyTransitions(t, transitions, splits)
+  // Volume, speed and zoom changes split the decoder graph, but must not
+  // restart a single push-in. Share the presentation clock across those pieces.
+  const motions = new Set(project.operations.filter((o) => o.kind === 'motion').map((o) => o.id))
+  for (let i = 0; i < t.clips.length;) {
+    const first = t.clips[i]
+    const id = first.motion && first.opIds.find((k) => motions.has(k))
+    if (!id) {
+      i++
+      continue
+    }
+    let j = i + 1
+    while (
+      j < t.clips.length &&
+      t.clips[j].opIds.includes(id) &&
+      Math.abs(t.clips[j].start - t.clips[j - 1].end) < EPS &&
+      t.clips[j].assetId === first.assetId
+    )
+      j++
+    if (j - i > 1) {
+      const range = { start: first.start, end: t.clips[j - 1].end }
+      for (let k = i; k < j; k++) t.clips[k].motionRange = range
+    }
+    i = j
+  }
+  for (const op of layers) {
+    const { start, end } =
+      op.kind === 'effect' && definition(op.effect).whole
+        ? { start: 0, end: t.duration }
+        : outputSpan(t, op.start, op.end)
+    if (end - start <= EPS) continue
+    if (op.kind === 'caption')
+      t.captions.push({ id: op.id, start, end, text: op.text!, ...(op.emphasis ? { emphasis: true } : {}) })
+    else if (op.kind === 'music')
+      t.music.push({ id: op.id, start, end, assetId: op.assetId!, volume: op.value ?? 0.25 })
+    else if (op.kind === 'fade') {
+      t.fades ??= []
+      t.fades.push({ id: op.id, start, end })
+    } else if (op.kind === 'overlay') {
+      // B-roll plays at its own rate. A later slow-down or restored cut may
+      // lengthen its anchor range beyond the available supplemental video.
+      const asset = assets.get(op.assetId!)!
+      t.overlays ??= []
+      t.overlays.push({ id: op.id, assetId: asset.id, start, end: Math.min(end, start + asset.duration) })
+    } else if (op.kind === 'effect') {
+      const asset = op.assetId ? assets.get(op.assetId) : undefined
+      const until = asset ? Math.min(end, start + (asset.duration - Number(op.params?.offset ?? 0))) : end
+      if (until - start <= EPS) continue
+      t.effects ??= []
+      t.effects.push({ ...op, start, end: until })
+    }
+  }
+  return t
+}

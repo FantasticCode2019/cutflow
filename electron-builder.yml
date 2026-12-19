@@ -1,0 +1,38 @@
+appId: studio.cutflow.editor
+productName: Cutflow
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+extraResources:
+  - from: .env.example
+    to: settings.example
+  - from: samples
+    to: samples
+  - from: bin
+    to: bin
+    filter:
+      - models/**/*
+      - ffmpeg*
+      - ffprobe*
+mac:
+  extraResources:
+    - from: bin
+      to: bin
+      filter: ['darwin-${arch}/**/*']
+  minimumSystemVersion: '14.0'
+  category: public.app-category.video
+  target: dmg
+  extendInfo:
+    NSMicrophoneUsageDescription: 按住说话时录制语音剪辑指令
+win:
+  extraResources:
+    - from: bin
+      to: bin
+      filter: ['win32-${arch}/**/*']
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+icon: build/icon.png

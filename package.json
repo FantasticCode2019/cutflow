@@ -1,0 +1,52 @@
+{
+  "name": "cutflow",
+  "productName": "Cutflow",
+  "version": "0.3.0",
+  "description": "本地优先的非破坏性视频剪辑工作台",
+  "author": "Cutflow",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "build": "npm run check && vite build && node scripts/desktop.mjs",
+    "start": "npm run build && electron .",
+    "dev": "node scripts/dev.mjs",
+    "pack": "npm run build && electron-builder --dir -c.electronDist=node_modules/electron/dist && node scripts/verify-app.mjs",
+    "dist": "npm run build && electron-builder",
+    "smoke": "node scripts/smoke.mjs",
+    "setup:ffmpeg": "node scripts/setup-ffmpeg.mjs",
+    "test:studio": "node scripts/studio.mjs",
+    "setup:whisper": "node scripts/setup-whisper.mjs",
+    "test:asr": "node --import tsx scripts/check-asr.mjs",
+    "test:workflow": "node scripts/workflow.mjs",
+    "format": "prettier --write src tests scripts vite.config.ts"
+  },
+  "dependencies": {
+    "lucide-react": "^0.577.0",
+    "opencc-js": "^1.0.5",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "electron": "39.8.10",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.27.0",
+    "playwright-core": "^1.56.0",
+    "prettier": "^3.9.6",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  },
+  "allowScripts": {
+    "electron": true,
+    "esbuild": true,
+    "electron-winstaller": true,
+    "fsevents": false
+  }
+}
