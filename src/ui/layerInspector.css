@@ -59,13 +59,19 @@
 .layer-line {
   margin: 10px 0 7px;
 }
+.layer-line strong small {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .layer-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+  align-items: center;
 }
 .layer-value,
-.layer-center,
 .layer-end {
   height: 29px;
   border-radius: 5px;
@@ -78,7 +84,9 @@
   white-space: nowrap;
 }
 .layer-center {
-  color: var(--text);
+  color: var(--muted);
+  font-size: 11px;
+  padding: 3px 6px;
 }
 .layer-end {
   background: none;
@@ -101,25 +109,42 @@
 .layer-value input:focus-visible {
   outline: none;
 }
+.layer-value:has(input:disabled) {
+  opacity: 0.55;
+}
+.layer-value:has(input:invalid) {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
 .layer-value small {
   font-size: 11px;
 }
+.layer-inspector input.opacity-slider {
+  width: calc(100% - 12px);
+  margin: 0 6px;
+  height: 20px;
+  touch-action: none;
+}
 .key-strip {
   position: relative;
-  margin: 0 7px 5px;
-  height: 22px;
+  margin: 0 9px 5px;
+  height: 24px;
+  display: flex;
+  align-items: center;
 }
 .key-strip input[type='range'] {
   width: 100%;
-  margin: 7px 0;
+  height: 20px;
+  margin: 0;
   accent-color: var(--accent);
 }
 .key-strip button {
   position: absolute;
-  top: 11px;
+  top: 50%;
   transform: translate(-50%, -50%);
   padding: 0;
   color: var(--text);
+  width: 20px;
+  height: 22px;
 }
 .key-strip svg.lucide {
   width: 13px;
@@ -128,6 +153,39 @@
 }
 .key-strip .key-on svg.lucide {
   fill: var(--accent);
+}
+.key-strip button:hover,
+.key-strip button:focus-visible {
+  z-index: 1;
+}
+.key-curves {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+.key-curves button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 0;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--text);
+  background: var(--raised);
+}
+.key-curves button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px #b1f77566;
+}
+.key-curves svg {
+  width: 28px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
 }
 .layer-note {
   display: block;
@@ -162,7 +220,6 @@
     gap: 4px;
   }
   .layer-value,
-  .layer-center,
   .layer-end {
     height: 25px;
   }
@@ -171,5 +228,12 @@
   }
   .key-strip {
     margin-bottom: 0;
+  }
+  .key-curves button {
+    padding: 3px 0;
+    gap: 1px;
+  }
+  .key-curves svg {
+    height: 13px;
   }
 }

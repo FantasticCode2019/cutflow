@@ -21,6 +21,9 @@
   pointer-events: auto;
   cursor: move;
 }
+.screen > .preview-layer[data-playing] {
+  will-change: transform, opacity;
+}
 .screen > .preview-layer:not([data-playing]):focus-visible {
   outline: 1px solid var(--accent);
 }
@@ -50,14 +53,6 @@
   border: 1px solid var(--accentText);
   background: var(--accent);
   box-shadow: 0 1px 3px #0005;
-}
-.layer-handles [data-handle='nw'],
-.layer-handles [data-handle='se'] {
-  cursor: nwse-resize;
-}
-.layer-handles [data-handle='ne'],
-.layer-handles [data-handle='sw'] {
-  cursor: nesw-resize;
 }
 .layer-handles [data-handle='se'],
 .layer-handles [data-handle='ne'] {
@@ -90,4 +85,21 @@
 }
 .layer-handles [data-handle]:hover {
   filter: brightness(1.2);
+}
+
+.tracks .layer-block:has(.block-key) {
+  padding-bottom: 4px;
+}
+.layer-block .block-key {
+  pointer-events: none;
+  position: absolute;
+  bottom: 2px;
+  width: 5px;
+  height: 5px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--label);
+  box-shadow: 0 0 0 1px #132537;
+}
+.layer-block.active .block-key {
+  background: var(--accent);
 }

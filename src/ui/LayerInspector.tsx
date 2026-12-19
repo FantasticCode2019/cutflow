@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,8 +12,18 @@ import {
   X,
 } from 'lucide-react'
 import { layerSpan, placeLayer, type LayerOp } from '../core/layerEditing'
-import { keyAt, layerPose, layerPosition, layerTracks, setLayerKey } from '../core/layers'
-import type { Asset, Timeline, VideoLayer } from '../core/types'
+import {
+  keyAt,
+  layerPose,
+  layerTracks,
+  layerValues,
+  maxLayerKeys,
+  removeLayerKey,
+  setLayerEasing,
+  setLayerKey,
+} from '../core/layers'
+import type { Asset, LayerEasing, Timeline, VideoLayer } from '../core/types'
+import { listenLayerDraft, previewLayer } from './LayerCanvas'
 import { Icon, stamp, type Transport } from './common'
 import './layerInspector.css'
 
@@ -29,6 +39,22 @@ interface Props {
   error: (e: unknown) => void
 }
 
+type Property = keyof ReturnType<typeof layerValues>
+const limits: Record<Property, [number, number]> = {
+  x: [0, 100],
+  y: [0, 100],
+  scale: [5, 200],
+  rotation: [-180, 180],
+  opacity: [0, 100],
+}
+const curves: [LayerEasing, string, string, string][] = [
+  ['linear', '线性', '匀速变化', 'M2 14L26 2'],
+  ['ease-in', '缓入', '先慢后快', 'M2 14Q14 14 26 2'],
+  ['ease-out', '缓出', '先快后慢', 'M2 14Q14 2 26 2'],
+  ['ease-in-out', '缓入缓出', '先慢后快，再减速', 'M2 14Q8 14 14 8T26 2'],
+  ['hold', '保持', '到下一点才切换', 'M2 14H26V2'],
+]
+
 // Local text while typing, then a single history entry on Enter or focus loss.
 function Field({
   name,
@@ -36,35 +62,55 @@ function Field({
   unit = '%',
   set,
   pause,
+  range,
+  preview,
+  disabled,
 }: {
   name: string
   value: number
   unit?: string
   set: (value: number) => void
   pause: () => void
+  range?: [number, number]
+  preview?: (n?: number) => void
+  disabled?: boolean
 }) {
   const [draft, edit] = useState<string>()
   const shown = String(+value.toFixed(3))
+  const initial = useRef(shown)
   return (
     <label className="layer-value">
       <span>{name}</span>
       <input
         type="number"
         aria-label={name}
+        disabled={disabled}
         value={draft ?? shown}
+        min={range?.[0]}
+        max={range?.[1]}
+        title={range && range[0] + ' 至 ' + range[1] + unit}
         step="any"
-        onFocus={pause}
-        onChange={(e) => edit(e.target.value)}
+        onFocus={() => {
+          pause()
+          initial.current = shown
+        }}
+        onChange={(e) => {
+          edit(e.target.value)
+          preview?.(e.target.validity.valid && e.target.value ? e.target.valueAsNumber : undefined)
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur()
           if (e.key === 'Escape') {
             e.stopPropagation()
+            preview?.()
             edit(undefined)
           }
         }}
         onBlur={() => {
+          preview?.()
           edit(undefined)
-          if (draft && draft !== shown && Number.isFinite(Number(draft))) set(Number(draft))
+          if (draft && Number(draft) !== Number(initial.current) && Number.isFinite(Number(draft)))
+            set(Number(draft))
         }}
       />
       <small>{unit}</small>
@@ -84,17 +130,34 @@ export function LayerInspector({
   error,
 }: Props) {
   const [now, display] = useState(clock.time)
-  useEffect(() => clock.subscribe(display), [clock])
+  const [draft, renderDraft] = useState<VideoLayer>()
+  const slider = useRef<
+    { pointer: number; initial: number; value?: number; cancelled?: boolean } | undefined
+  >(undefined)
   const { layer } = op
   const hidden = op.status === 'disabled'
   const { start, end, offset, length } = layerSpan(t, op, asset)
+  useLayoutEffect(() => {
+    renderDraft(undefined)
+    slider.current = undefined
+    const unsubscribe = listenLayerDraft(clock, op.id, renderDraft)
+    const stop = clock.subscribe((at) => display(at < start - 1e-8 ? -1 : Math.min(at, end)))
+    return () => {
+      unsubscribe()
+      stop()
+      previewLayer(clock, op.id)
+    }
+  }, [op, clock, start, end])
   const inside = now >= start - 1e-8 && now < end
   const time = offset + Math.max(0, Math.min(length, now - start))
-  const point = layerPosition(layer, time)
+  const pose = layerValues(draft ?? layer, time)
   const keys = (layer.keys ?? []).filter((k) => k.time >= offset - 1e-8 && k.time < offset + length - 1e-8)
-  const current = inside && keyAt(layer, time)
-  const previous = keys.findLast((k) => k.time < offset + now - start - 1 / 60)
-  const next = keys.find((k) => k.time > offset + now - start + 1 / 60)
+  const current = inside ? keyAt(layer, time) : undefined
+  const animated = !!layer.keys?.length
+  const locked = animated && (!inside || hidden)
+  const cursor = current?.time ?? (inside ? time : now < start ? -Infinity : Infinity)
+  const previous = keys.findLast((k) => k.time < cursor)
+  const next = keys.find((k) => k.time > cursor)
   const seek = (seconds: number) => {
     clock.pause()
     clock.seek(seconds)
@@ -107,29 +170,35 @@ export function LayerInspector({
       error(e)
     }
   }
-  function key() {
-    update(() => {
-      if (!current) return setLayerKey(layer, time)
-      const rest = layer.keys!.filter((k) => k !== current)
-      return { ...layer, ...point, keys: rest.length ? rest : undefined }
-    })
+  function preview(prop: Property, n?: number) {
+    try {
+      previewLayer(clock, op.id, n === undefined ? undefined : layerPose(layer, time, { [prop]: n }))
+    } catch {
+      // No partial pose when the key limit is reached. Commit reports the
+      // validation error once, not on every drag or keystroke.
+      previewLayer(clock, op.id)
+    }
   }
-  function field(name: string, prop: 'x' | 'y' | 'scale' | 'rotation' | 'opacity') {
-    const position = prop === 'x' || prop === 'y'
-    const value = position ? point[prop] : layer[prop]
+  function finishSlider(commit: boolean) {
+    const gesture = slider.current
+    if (!gesture) return
+    slider.current = undefined
+    previewLayer(clock, op.id)
+    const opacity = gesture.value
+    if (commit && !gesture.cancelled && opacity !== undefined && opacity !== gesture.initial)
+      update(() => layerPose(layer, time, { opacity }))
+  }
+  function field(name: string, prop: Property) {
     return (
       <Field
         name={name}
-        value={value}
+        value={pose[prop]}
+        range={limits[prop]}
+        disabled={locked}
         pause={clock.pause}
         unit={prop === 'rotation' ? '°' : '%'}
-        set={(n) => {
-          if (position && !inside && layer.keys?.length)
-            return error('请将播放头移到叠加画面内，再调整关键帧位置')
-          update(() =>
-            prop === 'opacity' ? { ...layer, opacity: n } : layerPose(layer, time, { [prop]: n }),
-          )
-        }}
+        preview={(n) => preview(prop, n)}
+        set={(n) => update(() => layerPose(layer, time, { [prop]: n }))}
       />
     )
   }
@@ -153,7 +222,13 @@ export function LayerInspector({
     )
   }
   return (
-    <section className="layer-inspector pane" aria-label="叠加画面属性">
+    <section
+      className="layer-inspector pane"
+      aria-label="叠加画面属性"
+      onKeyDown={(e) => {
+        if (e.code === 'Space' && e.target instanceof HTMLButtonElement) e.stopPropagation()
+      }}
+    >
       <header>
         <h2>
           <Layers />
@@ -192,8 +267,15 @@ export function LayerInspector({
         </div>
         <div className="layer-line">
           <strong>位置与变换</strong>
+          <button
+            className="layer-center"
+            onClick={() => update(() => layerPose(layer, time, { x: 50, y: 50 }))}
+            disabled={locked}
+          >
+            画面居中
+          </button>
           <Icon
-            title="重置变换并清除位置关键帧"
+            title="重置变换并清除关键帧"
             onClick={() =>
               update(() => ({ track: layer.track, x: 50, y: 50, scale: 100, rotation: 0, opacity: 100 }))
             }
@@ -207,38 +289,75 @@ export function LayerInspector({
           {field('缩放', 'scale')}
           {field('旋转', 'rotation')}
           {field('不透明度', 'opacity')}
-          <button
-            className="layer-center"
-            onClick={() => update(() => layerPose(layer, time, { x: 50, y: 50 }))}
-            disabled={!!layer.keys?.length && !inside}
-          >
-            画面居中
-          </button>
+          <input
+            className="opacity-slider"
+            type="range"
+            aria-label="不透明度滑块"
+            aria-valuetext={Math.round(pose.opacity) + '%'}
+            min={0}
+            max={100}
+            step={1}
+            disabled={locked}
+            value={pose.opacity}
+            onFocus={clock.pause}
+            onPointerDown={(e) => {
+              if (e.button || !e.isPrimary) return
+              clock.pause()
+              slider.current = { pointer: e.pointerId, initial: pose.opacity }
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onChange={(e) => {
+              const opacity = e.currentTarget.valueAsNumber
+              if (!slider.current) return update(() => layerPose(layer, time, { opacity }))
+              if (slider.current.cancelled) return
+              slider.current.value = opacity
+              preview('opacity', opacity)
+            }}
+            onPointerUp={(e) => {
+              if (slider.current?.pointer === e.pointerId) finishSlider(true)
+            }}
+            onPointerCancel={() => finishSlider(false)}
+            onLostPointerCapture={() => finishSlider(false)}
+            onBlur={() => finishSlider(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && slider.current) {
+                e.stopPropagation()
+                slider.current.cancelled = true
+                previewLayer(clock, op.id)
+              }
+            }}
+          />
         </div>
         <div className="layer-line">
-          <strong>位置关键帧</strong>
+          <strong>
+            关键帧{' '}
+            <small title={'当前范围内有 ' + keys.length + ' 个关键帧'}>
+              {layer.keys?.length ?? 0} / {maxLayerKeys}
+            </small>
+          </strong>
           <Icon
-            title="上一个位置关键帧"
+            title="上一个关键帧"
             disabled={!previous}
             onClick={() => seek(start + previous!.time - offset)}
           >
             <ChevronLeft />
           </Icon>
           <Icon
-            title={current ? '移除位置关键帧' : '添加位置关键帧'}
+            title={current ? '移除关键帧' : '添加关键帧'}
             disabled={!inside || hidden}
             className={current ? 'key-on' : ''}
-            onClick={key}
+            onClick={() => update(() => (current ? removeLayerKey(layer, time) : setLayerKey(layer, time)))}
           >
             <Diamond />
           </Icon>
-          <Icon title="下一个位置关键帧" disabled={!next} onClick={() => seek(start + next!.time - offset)}>
+          <Icon title="下一个关键帧" disabled={!next} onClick={() => seek(start + next!.time - offset)}>
             <ChevronRight />
           </Icon>
         </div>
         <div className="key-strip">
           <input
             aria-label="叠加画面播放位置"
+            aria-valuetext={stamp(time - offset)}
             type="range"
             min="0"
             max="1"
@@ -253,6 +372,8 @@ export function LayerInspector({
             <button
               key={k.time}
               title={'定位到 ' + stamp(k.time - offset)}
+              aria-label={'定位到关键帧 ' + stamp(k.time - offset)}
+              aria-current={k === current || undefined}
               style={{ left: ((k.time - offset) / length) * 100 + '%' }}
               onClick={() => seek(start + k.time - offset)}
               className={k === current ? 'key-on' : ''}
@@ -261,14 +382,35 @@ export function LayerInspector({
             </button>
           ))}
         </div>
+        <div className="key-curves" role="group" aria-label="关键帧缓动">
+          {curves.map(([easing, name, tip, path]) => (
+            <button
+              key={easing}
+              title={name + ' · ' + tip}
+              disabled={!current || hidden}
+              aria-pressed={!!current && (current.easing ?? 'linear') === easing}
+              onClick={() => {
+                if (current && (current.easing ?? 'linear') !== easing)
+                  update(() => setLayerEasing(layer, time, easing))
+              }}
+            >
+              <svg aria-hidden="true" viewBox="0 0 28 16">
+                <path d={path} />
+              </svg>
+              {name}
+            </button>
+          ))}
+        </div>
         <small className="layer-note">
           {hidden
             ? '画面已隐藏，点击眼睛图标重新显示'
             : !inside
               ? '播放头在画面外，点击素材名称定位'
-              : keys.length
-                ? '移动画面可自动添加关键帧，两点间匀速移动'
-                : '点菱形记录位置，移动播放头后拖动画面'}
+              : current
+                ? '缓动从当前关键帧持续到下一个关键帧'
+                : animated
+                  ? '调整画面会自动添加关键帧，点菱形设置缓动'
+                  : '先点菱形，再移动播放头并调整画面'}
         </small>
         <div className="layer-line">
           <strong>时间</strong>

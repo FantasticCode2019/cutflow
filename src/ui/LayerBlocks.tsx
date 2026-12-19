@@ -251,6 +251,11 @@ export function LayerBlocks({
         const name = assets.get(op.assetId!)?.name
         const label = '叠加 ' + track + ' · ' + name + ' · ' + stamp(start) + ' – ' + stamp(end)
         const width = (end - start) * pps
+        const offset = op.mediaOffset ?? 0
+        const keys = op.layer?.keys?.filter(
+          (k) => k.time >= offset - 1e-8 && k.time < offset + end - start - 1e-8,
+        )
+        const summary = keys?.length ? label + ' · ' + keys.length + ' 个关键帧' : label
         return (
           <button
             key={op.id}
@@ -266,9 +271,11 @@ export function LayerBlocks({
               top: 'calc(var(--effect-height) * ' + tracks.indexOf(track) + ')',
             }}
             title={
-              label + (moveLayer ? ' · 拖动调整时间或换轨 · Esc 取消' : '') + (readOnly ? '' : ' · 双击编辑')
+              summary +
+              (moveLayer ? ' · 拖动调整时间或换轨 · Esc 取消' : '') +
+              (readOnly ? '' : ' · 双击编辑')
             }
-            aria-label={label}
+            aria-label={summary}
             aria-pressed={active === op.id}
             onPointerDown={(e) => down(e, cue)}
             onPointerMove={move}
@@ -291,6 +298,17 @@ export function LayerBlocks({
           >
             {width >= 18 && moveLayer && <GripVertical />}
             {width >= 48 && <span>{name}</span>}
+            {width >= 12 &&
+              keys?.map((key) => (
+                <i
+                  key={key.time}
+                  className="block-key"
+                  aria-hidden="true"
+                  style={{
+                    left: 'clamp(4px, ' + ((key.time - offset) / (end - start)) * 100 + '%, 100% - 4px)',
+                  }}
+                />
+              ))}
           </button>
         )
       })}
