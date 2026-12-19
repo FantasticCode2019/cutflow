@@ -1,5 +1,5 @@
 import { restoreSteps, remapAssetIds, type SavedStep } from '../core/history'
-import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } from 'electron'
 import { extname, join, resolve, isAbsolute, basename, dirname } from 'node:path'
 import { lstat, readFile, rename, writeFile, stat, unlink } from 'node:fs/promises'
 import { mediaFingerprint, locateMedia, verifyLoaded, checkSources, type Relink } from './projectMedia'
@@ -25,6 +25,7 @@ import { parseSrt, serializeSrt } from '../core/transcript'
 import { readSettings, showSettings } from './settings'
 import { mediaResponse } from './streams'
 import type { Asset, Clip, Project } from '../core/types'
+import { checkUpdate, releasePage } from './updates'
 import { validateEncoding, type Encoding } from '../core/encoding'
 import { checkQuality, frameSize, type Quality } from '../core/bridge'
 import { packageProject } from './portable'
@@ -567,6 +568,9 @@ async function chooseBatch() {
   })
   return filePaths[0]
 }
+handle('app-version', () => app.getVersion())
+handle('check-update', () => checkUpdate(app.getVersion()))
+handle('open-releases', () => shell.openExternal(releasePage))
 handle('export-queue', () => queue.list())
 handle('queue-action', (action: QueueAction, id?: string) => {
   if (action === 'retry') {

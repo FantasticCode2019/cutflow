@@ -1,0 +1,25 @@
+.updates {
+  display: grid;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.updates > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.updates b {
+  margin-right: auto;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.updates button {
+  font-size: 12px;
+  padding: 5px 8px;
+  flex-shrink: 0;
+}
+.updates svg.lucide {
+  width: 14px;
+  height: 14px;
+}

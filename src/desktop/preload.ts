@@ -8,6 +8,9 @@ function listen<T>(channel: string, cb: (v: T) => void) {
   }
 }
 const api: Bridge = {
+  appVersion: () => ipcRenderer.invoke('app-version'),
+  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  openReleases: () => ipcRenderer.invoke('open-releases'),
   retain: (ids) => ipcRenderer.send('retain', ids),
   settings: () => ipcRenderer.invoke('settings'),
   capabilities: () => ipcRenderer.invoke('capabilities'),

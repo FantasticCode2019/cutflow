@@ -10,6 +10,9 @@ export function checkQuality(value: Quality) {
 }
 export type RecentFile = { key: string; name: string; draft: boolean; modified?: number }
 export interface Bridge {
+  appVersion(): Promise<string>
+  checkUpdate(): Promise<import('./updates').UpdateResult>
+  openReleases(): Promise<void>
   retain(ids: string[]): void
   settings(): Promise<void>
   capabilities(): Promise<Capability>

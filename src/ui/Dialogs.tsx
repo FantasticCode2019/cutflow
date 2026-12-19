@@ -1,3 +1,4 @@
+import { Updates } from './Updates'
 import { templates, delivery, sharedProcessing } from '../core/delivery'
 import { useEffect, useRef, useState } from 'react'
 import type { Operation, Project, Timeline } from '../core/types'
@@ -473,6 +474,7 @@ export function Help({ caps, close, cleared }: { caps: Capability; close: () => 
   }
   return (
     <Modal title="剪辑快捷键与指令" close={close}>
+      <Updates />
       <p>
         空格播放或暂停，左右方向键步进。拖动轨道选取范围，按 S 分割，T 加字幕，Delete 删除。按 Esc 暂停助手。
       </p>
