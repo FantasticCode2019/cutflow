@@ -126,7 +126,8 @@ function App() {
   const [caps, setCaps] = useState<Capability>({ llm: null, asr: null })
   const [model, setModel] = useState(false)
   const [prompt, type] = useState('')
-  const [recording, setRecording] = useState(false)
+  const [listening, setListening] = useState<number>()
+  const [speech, setSpeech] = useState<string>()
   const [dragging, setDragging] = useState(false)
   const [toast, notify] = useState('')
   const [renaming, rename] = useState(false)
@@ -135,7 +136,7 @@ function App() {
   const recorder = useRef<Awaited<ReturnType<typeof record>> | null>(null)
   const epoch = useRef(0),
     importId = useRef(0),
-    voice = useRef(false),
+    voice = useRef<'pointer' | 'key' | null>(null),
     revision = useRef(0)
   const unsaved = clean !== p || savedSession !== sessionKey
   const [recents, setRecents] = useState<RecentFile[]>([])
@@ -225,10 +226,11 @@ function App() {
   function pause() {
     epoch.current++
     if (busy) api.cancel('assistant')
-    voice.current = false
+    voice.current = null
     recorder.current?.cancel()
     recorder.current = null
-    setRecording(false)
+    setListening(undefined)
+    setSpeech(undefined)
     run(false)
     work('')
   }
@@ -1004,32 +1006,52 @@ function App() {
       if (id === epoch.current) work('')
     }
   }
-  async function start() {
+  async function start(source: 'pointer' | 'key') {
     if (voice.current || candidate) return
     pause()
     clock.pause()
     if (!caps.asr) return show('help')
     const id = epoch.current
-    voice.current = true
-    setRecording(true)
+    voice.current = source
+    setListening(0)
+    setSpeech('')
+    const fail = (e: unknown) => {
+      if (id !== epoch.current) return
+      pause()
+      report(e)
+    }
     try {
-      const mic = await record()
+      const mic = await record(
+        caps.asr === 'local'
+          ? {
+              recognize: api.previewSpeech,
+              update: (text) => {
+                if (id === epoch.current && voice.current) setSpeech(text)
+              },
+              cancel: () => api.cancel('voice-preview'),
+            }
+          : undefined,
+        fail,
+      )
       if (id !== epoch.current || !voice.current) mic.cancel()
-      else recorder.current = mic
-    } catch (e) {
-      if (id === epoch.current) {
-        pause()
-        report(e)
+      else {
+        recorder.current = mic
+        setListening(performance.now())
       }
+    } catch (e) {
+      fail(e)
     }
   }
-  async function finish() {
-    if (!voice.current) return
-    voice.current = false
-    setRecording(false)
+  async function finish(source: 'pointer' | 'key') {
+    if (voice.current !== source) return
+    voice.current = null
+    setListening(undefined)
     const mic = recorder.current
     recorder.current = null
-    if (!mic) return notify('请等待麦克风就绪后再松开')
+    if (!mic) {
+      pause()
+      return notify('请等待麦克风就绪后再松开')
+    }
     const id = epoch.current
     work('正在识别语音')
     try {
@@ -1038,19 +1060,21 @@ function App() {
       const text = await api.transcribe(data)
       if (id === epoch.current) {
         work('')
+        setSpeech(undefined)
         type(text)
         await submit(text)
       }
     } catch (e) {
       if (id === epoch.current) {
         work('')
+        setSpeech(undefined)
         report(e)
       }
     }
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (dialog || loading || e.isComposing) return
+      if (dialog || loading || e.isComposing || e.defaultPrevented) return
       if (e.key === 'Escape') {
         pause()
         clear()
@@ -1078,7 +1102,7 @@ function App() {
       }
       if (e.code === 'Space') {
         e.preventDefault()
-        if (!e.repeat) e.altKey ? void start() : clock.play()
+        if (!e.repeat && !voice.current) e.altKey ? void start('key') : clock.play()
       }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault()
@@ -1091,7 +1115,7 @@ function App() {
       if (e.key === 'Backspace' || e.key === 'Delete') modify('cut')
     }
     const keyup = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && voice.current) void finish()
+      if (e.code === 'Space') void finish('key')
     }
     const blur = () => {
       if (voice.current) pause()
@@ -1109,7 +1133,7 @@ function App() {
   function revokePendingRequest() {
     // A microphone callback captures sharing choices at release. Reject
     // late results when a user changes the model or its allowed context.
-    if (busy || recording) pause()
+    if (busy || speech !== undefined) pause()
   }
   function help() {
     pause()
@@ -1383,7 +1407,8 @@ function App() {
           submit={() => submit()}
           start={start}
           finish={finish}
-          recording={recording}
+          listening={listening}
+          speech={speech}
           caps={caps}
           model={model}
           setModel={(value) => {

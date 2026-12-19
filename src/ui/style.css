@@ -771,6 +771,16 @@ input::placeholder {
   background: var(--danger);
   color: var(--bg);
 }
+.voice-status {
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+}
+.composer:has(.recording) {
+  border-color: color-mix(in srgb, var(--danger) 65%, transparent);
+}
+.composer textarea[readonly] {
+  color: var(--accent);
+}
 .submit {
   border-radius: 50%;
 }

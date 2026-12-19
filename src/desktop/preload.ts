@@ -45,6 +45,7 @@ const api: Bridge = {
   exportSrt: (p) => ipcRenderer.invoke('export-srt', p),
   onTranscript: (cb) => listen('transcript-progress', cb),
   silence: (p) => ipcRenderer.invoke('silence', p),
+  previewSpeech: (data) => ipcRenderer.invoke('voice-preview', data),
   transcribe: (data) => ipcRenderer.invoke('transcribe', data),
   plan: (prompt, p, t, s, include, previous) =>
     ipcRenderer.invoke('plan', prompt, p, t, s, include, previous),

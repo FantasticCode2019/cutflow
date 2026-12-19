@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { analyzeSilence } from './silence'
 import { probe, prepare, render, filmstrip } from './media'
-import { capabilities, plan, transcribe } from './intelligence'
+import { capabilities, plan, previewSpeech, transcribe } from './intelligence'
 import { transcribeTimeline, clearTranscriptCache } from './transcription'
 import { pruneAnalysisCache } from './transcriptCache'
 import { parseSrt, serializeSrt } from '../core/transcript'
@@ -358,7 +358,11 @@ handle('save', async (p: Project, steps: SavedStep[]) => {
   await store.remember(filePath).catch(() => {})
   return true
 })
-handle('transcribe', (data: Uint8Array) => job('assistant', (s) => transcribe(data, s)))
+handle('voice-preview', (data: Uint8Array) => job('voice-preview', (s) => previewSpeech(data, s)))
+handle('transcribe', (data: Uint8Array) => {
+  jobs.get('voice-preview')?.abort()
+  return job('assistant', (s) => transcribe(data, s))
+})
 const analysisDir = () => join(app.getPath('userData'), 'transcripts-v1')
 handle('clear-analysis-cache', async () => {
   if (jobs.has('assistant')) throw Error('请先暂停剪辑助手，再清理缓存')

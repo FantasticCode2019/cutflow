@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import { compile } from '../src/core/timeline'
 import type { Asset, Project } from '../src/core/types'
-import { capabilities, plan, transcribe } from '../src/desktop/intelligence'
+import { capabilities, plan, previewSpeech, transcribe } from '../src/desktop/intelligence'
 import { binary } from '../src/desktop/media'
 import { record } from '../src/ui/recorder'
 
@@ -154,6 +154,33 @@ test(
     await assert.rejects(stat(transcript), { code: 'ENOENT' })
   },
 )
+
+test('drafts cannot contact a remote ASR, even with stale client capabilities', async (t) => {
+  configure()
+  const network = t.mock.method(globalThis, 'fetch', () => assert.fail('Draft reached network'))
+  await assert.rejects(previewSpeech(bytes, controller.signal), /仅支持本地/)
+  await assert.rejects(previewSpeech(bytes, AbortSignal.abort()), { name: 'AbortError' })
+  await assert.rejects(previewSpeech(new Uint8Array(), controller.signal), /未录到/)
+  await assert.rejects(previewSpeech(new Uint8Array(8 * 1024 * 1024 + 1), controller.signal), /过长/)
+  process.env.CUTFLOW_WHISPER_MODEL = 'missing-file.bin'
+  await assert.rejects(previewSpeech(bytes, controller.signal), /本地语音识别失败/)
+  const silence = execFileSync(binary('ffmpeg'), [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc=d=1',
+    '-c:a',
+    'libopus',
+    '-f',
+    'webm',
+    '-',
+  ])
+  assert.equal(await previewSpeech(silence, controller.signal), '')
+  await assert.rejects(transcribe(silence, controller.signal), /未识别到语音/)
+  assert.equal(network.mock.callCount(), 0)
+})
 
 test('remote ASR posts only command audio to the configured endpoint', async (t) => {
   configure()
@@ -410,6 +437,78 @@ test('microphone is released on setup failure, normal stop and cancellation', as
   recording.cancel()
   await assert.rejects(recording.stop(), { name: 'AbortError' })
   assert.ok(released)
+})
+
+test('speech previews coalesce slow work, retain the WebM header and drop late results', async (t) => {
+  let elapsed = 0
+  t.mock.method(performance, 'now', () => elapsed)
+  const stopped = t.mock.fn()
+  const cancel = t.mock.fn()
+  let emit: (n: number) => void
+  class Recorder {
+    state = 'recording'
+    ondataavailable!: (event: { data: Blob }) => void
+    onstop!: () => void
+    start(slice: number) {
+      assert.ok(slice > 0)
+      emit = (n) => this.ondataavailable({ data: new Blob([Uint8Array.of(n)]) })
+    }
+    stop() {
+      this.state = 'inactive'
+      queueMicrotask(() => {
+        emit(6)
+        this.onstop()
+      })
+    }
+  }
+  for (const [key, value] of Object.entries({
+    navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop: stopped }] }) } },
+    MediaRecorder: Recorder,
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original)
+      else Reflect.deleteProperty(globalThis, key)
+    })
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+  }
+  const drafts: string[] = []
+  const requests: number[][] = []
+  let resolve: (text: string) => void
+  const mic = await record({
+    recognize: async (data) => {
+      requests.push([...data])
+      if (requests.length === 1) throw Error('incomplete packet')
+      return new Promise<string>((done) => {
+        resolve = done
+      })
+    },
+    update: (text) => drafts.push(text),
+    cancel,
+  })
+  const tick = async (n: number, time: number) => {
+    elapsed = time
+    emit(n)
+    await new Promise((done) => setImmediate(done))
+  }
+  await tick(1, 300)
+  await tick(2, 1300)
+  await tick(3, 2800)
+  await tick(4, 5000)
+  assert.deepEqual(requests, [
+    [1, 2],
+    [1, 2, 3],
+  ])
+  resolve!('请帮我')
+  await new Promise((done) => setImmediate(done))
+  await tick(5, 6000)
+  assert.deepEqual(requests.at(-1), [1, 2, 3, 4, 5])
+  const final = mic.stop()
+  resolve!('迟到的草稿')
+  assert.deepEqual([...(await final)], [1, 2, 3, 4, 5, 6])
+  assert.deepEqual(drafts, ['请帮我'])
+  assert.equal(cancel.mock.callCount(), 1)
+  assert.equal(stopped.mock.callCount(), 1)
 })
 
 test('model effects are resolved against the local registry and reject unsafe or ineffective plans', async (t) => {

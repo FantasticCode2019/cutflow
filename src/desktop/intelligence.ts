@@ -83,12 +83,14 @@ async function whisper(data: Uint8Array, model: string, signal: AbortSignal) {
   const options = { signal, windowsHide: true, timeout: 120_000 }
   try {
     await writeFile(webm, data, { signal })
-    await run(
+    const { stderr } = await run(
       binary('ffmpeg'),
       [
         '-nostdin',
+        '-hide_banner',
+        '-nostats',
         '-v',
-        'error',
+        'info',
         '-f',
         'webm',
         '-i',
@@ -96,6 +98,8 @@ async function whisper(data: Uint8Array, model: string, signal: AbortSignal) {
         '-t',
         '120',
         '-vn',
+        '-af',
+        'volumedetect',
         '-ac',
         '1',
         '-ar',
@@ -106,6 +110,9 @@ async function whisper(data: Uint8Array, model: string, signal: AbortSignal) {
       ],
       options,
     )
+    // Do not ask Whisper to invent a command from a silent microphone.
+    const peak = stderr.match(/max_volume:\s*(-?[\d.]+) dB/)
+    if (!peak || Number(peak[1]) < -70) return ''
     await run(
       env('WHISPER_BIN') || 'whisper-cli',
       ['-m', model, '-l', 'zh', '-f', wav, '-otxt', '-of', output],
@@ -120,10 +127,25 @@ async function whisper(data: Uint8Array, model: string, signal: AbortSignal) {
   }
 }
 
-export async function transcribe(data: Uint8Array, signal: AbortSignal): Promise<string> {
+function checkRecording(data: Uint8Array, signal: AbortSignal) {
   signal.throwIfAborted()
   if (!(data instanceof Uint8Array) || !data.length) throw new Error('未录到声音，请重试')
   if (data.length > 8 * 1024 * 1024) throw new Error('录音过长，请缩短语音指令')
+}
+
+// The IPC boundary must enforce local-only drafts even if settings change
+// while the renderer holds stale capabilities. No preview enters the planner.
+export async function previewSpeech(data: Uint8Array, signal: AbortSignal): Promise<string> {
+  checkRecording(data, signal)
+  const model = env('WHISPER_MODEL')
+  if (!model) throw new Error('语音预览仅支持本地识别')
+  const text = await whisper(data, model, signal)
+  signal.throwIfAborted()
+  return simplified(text.trim()).slice(0, 2000)
+}
+
+export async function transcribe(data: Uint8Array, signal: AbortSignal): Promise<string> {
+  checkRecording(data, signal)
   const model = env('WHISPER_MODEL')
   let text: unknown
   if (model) {

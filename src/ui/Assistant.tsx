@@ -48,9 +48,10 @@ type Props = {
   prompt: string
   type: (s: string) => void
   submit: () => void
-  start: () => void
-  finish: () => void
-  recording: boolean
+  start: (source: 'pointer' | 'key') => void
+  finish: (source: 'pointer' | 'key') => void
+  listening?: number
+  speech?: string
   caps: Capability
   submitQuick: (s: string) => void
   includeText: boolean
@@ -59,6 +60,19 @@ type Props = {
   model: boolean
   setModel: (v: boolean) => void
   help: () => void
+}
+function Listening({ started }: { started: number }) {
+  const [elapsed, tick] = useState(0)
+  useEffect(() => {
+    if (!started) return
+    const timer = setInterval(() => tick(Math.floor((performance.now() - started) / 1000)), 500)
+    return () => clearInterval(timer)
+  }, [started])
+  return (
+    <span className="voice-status">
+      {started ? stamp(elapsed, false) + ' · 松开执行' : '正在打开麦克风'} · Esc 取消
+    </span>
+  )
 }
 export function Assistant({
   turns,
@@ -86,7 +100,8 @@ export function Assistant({
   submit,
   start,
   finish,
-  recording,
+  listening,
+  speech,
   caps,
   model,
   includeText,
@@ -112,6 +127,10 @@ export function Assistant({
     active = running ? pending[0] : undefined
   const working = busy || active
   const input = useRef<HTMLTextAreaElement>(null)
+  const recording = listening !== undefined
+  useEffect(() => {
+    if (speech && input.current) input.current.scrollTop = input.current.scrollHeight
+  }, [speech])
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const target = active || focused
@@ -164,19 +183,23 @@ export function Assistant({
         )}
       </header>
       <div className="counter">
-        <span>
-          {busy ||
-            (active
-              ? '正在执行'
-              : pausedTask
-                ? '已暂停 · ' + pausedTask
-                : pending.length
-                  ? '已暂停'
-                  : chat && !readOnly
-                    ? '对话记录'
-                    : '剪辑指令')}
-        </span>
-        {!!operations.length && (
+        {recording ? (
+          <Listening started={listening} />
+        ) : (
+          <span>
+            {busy ||
+              (active
+                ? '正在执行'
+                : pausedTask
+                  ? '已暂停 · ' + pausedTask
+                  : pending.length
+                    ? '已暂停'
+                    : chat && !readOnly
+                      ? '对话记录'
+                      : '剪辑指令')}
+          </span>
+        )}
+        {!recording && !!operations.length && (
           <small>
             {operations.filter((o) => o.status === 'applied').length} / {operations.length} 已应用
           </small>
@@ -206,6 +229,7 @@ export function Assistant({
             (text) => (
               <button
                 key={text}
+                disabled={speech !== undefined}
                 onClick={() => {
                   type(text)
                   input.current?.focus()
@@ -293,22 +317,30 @@ export function Assistant({
             )}
             <textarea
               ref={input}
+              aria-label={speech !== undefined ? '语音识别预览' : '剪辑指令'}
+              readOnly={speech !== undefined}
               maxLength={2000}
               placeholder={
-                recording
-                  ? '正在听，松开后执行…'
+                speech !== undefined
+                  ? !recording
+                    ? '正在识别完整指令…'
+                    : !listening
+                      ? '正在准备录音…'
+                      : caps.asr === 'local'
+                        ? '正在听，识别文字会显示在这里…'
+                        : '正在听，松开后发送录音…'
                   : reference
                     ? '输入新的参数，例如「改成 50%」'
                     : caps.asr
                       ? '输入剪辑指令，或按住麦克风说话'
                       : '输入剪辑指令，Enter 执行'
               }
-              value={prompt}
+              value={speech ?? prompt}
               onChange={(e) => type(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
-                  submit()
+                  if (speech === undefined) submit()
                 }
               }}
             />
@@ -341,15 +373,15 @@ export function Assistant({
                 onPointerDown={(e) => {
                   if (e.button !== 0) return
                   e.currentTarget.setPointerCapture(e.pointerId)
-                  start()
+                  start('pointer')
                 }}
-                onPointerUp={finish}
+                onPointerUp={() => finish('pointer')}
                 onPointerCancel={pause}
                 onKeyDown={(e) => {
-                  if (e.key === ' ' && !e.repeat) start()
-                }}
-                onKeyUp={(e) => {
-                  if (e.key === ' ') finish()
+                  if (e.key === ' ') {
+                    e.preventDefault()
+                    if (!e.repeat) start('key')
+                  }
                 }}
               >
                 {recording ? <AudioLines /> : <Mic />}
