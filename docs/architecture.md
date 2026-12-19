@@ -106,6 +106,11 @@ Apple Silicon Mac 上，[layerSources](../src/core/layerPlayback.ts) 按素材�
 | 草稿、接管和重开 | `npm run test:recovery`、`npm run test:resume`、`npm run test:conversation` |
 | 导出中关闭窗口与退出应用 | `npm run test:shutdown`，检查旧成片和临时目录 |
 | 多轨画面与播放时钟 | `node --import tsx --test tests/layerPlayback.test.ts`、`npm run test:layer-playback`（Apple Silicon Mac） |
+| 后台导出恢复 | `desktop/exportRecovery.ts`、`queuedBatch.ts` 管理快照和已完成文件，`npm run test:queue-recovery` |
+| 时间线 | `core/groupEditing.ts`、`trackLocks.ts`、`extendTrim.ts` 校验变更，`npm run test:timeline-tools` |
+| 选区 | `core/exportRange.ts` 计算输出帧边界，`tests/exportRange.test.ts` 对照全片 |
+| 模型、缓存和诊断 | `desktop/ipc/preferences.ts` 调用主进程配置和检查服务，`npm run test:settings-center` |
+| 独立媒体播放 | `desktop/streams.ts` 限制预读，`ui/TrackMedia.tsx` 按可见范围绘制，`npm run test:mac-performance -- --independent` |
 | 预览、排队与成片 | `npm run test:proof`、`npm run test:queue`、`npm run test:encoding` |
 
 [架构测试](../tests/architecture.test.ts) 检查 esbuild 从编辑器、主进程、预加载和媒体入口解析到的运行时依赖。它检查分层和静态导入环，不检查纯类型依赖、未被入口引用的文件或运行时 IPC 数据。桌面回归与真实产物校验仍需单独执行。

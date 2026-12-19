@@ -1,0 +1,658 @@
+[
+  {
+    "version": "before",
+    "run": "r1",
+    "quick": true,
+    "macOS": "14.5",
+    "cpu": "Apple M3 Pro",
+    "cores": 11,
+    "ramGiB": 18,
+    "cold": {
+      "firstFrameMs": 1749,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 129,
+      "canvasPixels": 8359200,
+      "workingSetMiB": 1196,
+      "seekMs": [
+        146, 74, 84, 92, 83, 73, 113, 73, 93, 77, 106, 116, 66, 97, 99, 71, 77, 129, 80, 85, 75, 100, 108, 77,
+        99, 100, 69, 82, 83, 49
+      ]
+    },
+    "warm": {
+      "firstFrameMs": 1442,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 117,
+      "playback": {
+        "seconds": 5.114601999999991,
+        "wallSeconds": 5.221,
+        "peakWorkingSetMiB": 1191,
+        "sharedDraws": [],
+        "tracks": [
+          {
+            "frames": 113,
+            "drops": 0
+          },
+          {
+            "frames": 145,
+            "drops": 0
+          },
+          {
+            "frames": 134,
+            "drops": 0
+          },
+          {
+            "frames": 134,
+            "drops": 0
+          },
+          {
+            "frames": 134,
+            "drops": 0
+          }
+        ]
+      },
+      "canvasPixels": 8359200,
+      "workingSetMiB": 966,
+      "seekMs": [
+        130, 58, 59, 91, 73, 50, 108, 68, 117, 69, 105, 109, 58, 108, 84, 68, 65, 76, 83, 85, 65, 76, 73, 75,
+        91, 100, 68, 90, 84, 53
+      ]
+    },
+    "sync": [
+      {
+        "start": 0,
+        "exportMs": 507,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 1800,
+        "exportMs": 496,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 3598,
+        "exportMs": 428,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      }
+    ]
+  },
+  {
+    "version": "before",
+    "run": "long",
+    "quick": false,
+    "macOS": "14.5",
+    "cpu": "Apple M3 Pro",
+    "cores": 11,
+    "ramGiB": 18,
+    "cold": {
+      "firstFrameMs": 1818,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 112,
+      "canvasPixels": 8359200,
+      "workingSetMiB": 1185,
+      "seekMs": [
+        100, 76, 64, 93, 77, 62, 112, 76, 96, 72, 105, 105, 70, 97, 83, 68, 67, 81, 112, 115, 67, 74, 75, 76,
+        90, 100, 68, 83, 91, 50
+      ]
+    },
+    "warm": {
+      "firstFrameMs": 1518,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 180,
+      "playback": {
+        "seconds": 60.193824000000006,
+        "wallSeconds": 60.308,
+        "peakWorkingSetMiB": 922,
+        "sharedDraws": [],
+        "tracks": [
+          {
+            "frames": 1386,
+            "drops": 6
+          },
+          {
+            "frames": 1417,
+            "drops": 0
+          },
+          {
+            "frames": 1395,
+            "drops": 4
+          },
+          {
+            "frames": 1395,
+            "drops": 2
+          },
+          {
+            "frames": 1395,
+            "drops": 9
+          }
+        ]
+      },
+      "canvasPixels": 8359200,
+      "workingSetMiB": 662,
+      "seekMs": [
+        120, 74, 65, 95, 75, 65, 110, 75, 92, 74, 108, 117, 92, 106, 166, 89, 84, 93, 90, 106, 69, 75, 91, 83,
+        183, 126, 88, 180, 89, 58
+      ]
+    },
+    "sync": [
+      {
+        "start": 0,
+        "exportMs": 588,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 1800,
+        "exportMs": 530,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 3598,
+        "exportMs": 501,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      }
+    ]
+  },
+  {
+    "version": "before",
+    "run": "r3",
+    "quick": true,
+    "macOS": "14.5",
+    "cpu": "Apple M3 Pro",
+    "cores": 11,
+    "ramGiB": 18,
+    "cold": {
+      "firstFrameMs": 1815,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 128,
+      "canvasPixels": 8359200,
+      "workingSetMiB": 1195,
+      "seekMs": [
+        119, 71, 70, 87, 83, 65, 110, 70, 90, 72, 110, 107, 68, 98, 108, 71, 62, 76, 83, 130, 128, 75, 74, 76,
+        100, 100, 75, 83, 92, 50
+      ]
+    },
+    "warm": {
+      "firstFrameMs": 1401,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 109,
+      "playback": {
+        "seconds": 5.1057839999999715,
+        "wallSeconds": 5.212,
+        "peakWorkingSetMiB": 1197,
+        "sharedDraws": [],
+        "tracks": [
+          {
+            "frames": 113,
+            "drops": 0
+          },
+          {
+            "frames": 120,
+            "drops": 2
+          },
+          {
+            "frames": 208,
+            "drops": 1
+          },
+          {
+            "frames": 208,
+            "drops": 1
+          },
+          {
+            "frames": 208,
+            "drops": 1
+          }
+        ]
+      },
+      "canvasPixels": 8359200,
+      "workingSetMiB": 1203,
+      "seekMs": [
+        95, 67, 67, 90, 76, 49, 109, 72, 91, 76, 107, 116, 67, 109, 84, 58, 59, 74, 90, 84, 67, 75, 75, 83,
+        92, 100, 76, 83, 91, 51
+      ]
+    },
+    "sync": [
+      {
+        "start": 0,
+        "exportMs": 479,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 1800,
+        "exportMs": 481,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 3598,
+        "exportMs": 428,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "run": "r1",
+    "quick": true,
+    "macOS": "14.5",
+    "cpu": "Apple M3 Pro",
+    "cores": 11,
+    "ramGiB": 18,
+    "cold": {
+      "firstFrameMs": 1420,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 107,
+      "canvasPixels": 0,
+      "workingSetMiB": 879,
+      "seekMs": [
+        114, 51, 45, 70, 66, 50, 92, 57, 71, 60, 91, 92, 76, 107, 75, 58, 51, 62, 70, 72, 58, 58, 67, 75, 83,
+        84, 59, 75, 74, 50
+      ]
+    },
+    "warm": {
+      "firstFrameMs": 670,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 93,
+      "playback": {
+        "seconds": 5.006637000000012,
+        "wallSeconds": 5.108,
+        "peakWorkingSetMiB": 899,
+        "sharedDraws": [],
+        "tracks": [
+          {
+            "frames": 110,
+            "drops": 0
+          },
+          {
+            "frames": 142,
+            "drops": 0
+          },
+          {
+            "frames": 132,
+            "drops": 0
+          },
+          {
+            "frames": 132,
+            "drops": 0
+          },
+          {
+            "frames": 132,
+            "drops": 0
+          }
+        ]
+      },
+      "canvasPixels": 0,
+      "workingSetMiB": 636,
+      "seekMs": [
+        93, 70, 56, 74, 92, 55, 94, 58, 75, 59, 91, 92, 54, 84, 67, 49, 49, 67, 76, 66, 59, 62, 67, 67, 79,
+        82, 58, 75, 75, 42
+      ]
+    },
+    "sync": [
+      {
+        "start": 0,
+        "exportMs": 464,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 1800,
+        "exportMs": 650,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 3598,
+        "exportMs": 439,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "run": "long",
+    "quick": false,
+    "macOS": "14.5",
+    "cpu": "Apple M3 Pro",
+    "cores": 11,
+    "ramGiB": 18,
+    "cold": {
+      "firstFrameMs": 1053,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 246,
+      "canvasPixels": 0,
+      "workingSetMiB": 805,
+      "seekMs": [
+        93, 51, 49, 74, 60, 45, 96, 85, 279, 118, 98, 100, 58, 91, 76, 124, 241, 246, 103, 91, 69, 74, 74, 84,
+        116, 92, 80, 95, 87, 54
+      ]
+    },
+    "warm": {
+      "firstFrameMs": 640,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 105,
+      "playback": {
+        "seconds": 60.093778999999984,
+        "wallSeconds": 60.183,
+        "peakWorkingSetMiB": 826,
+        "sharedDraws": [],
+        "tracks": [
+          {
+            "frames": 1384,
+            "drops": 0
+          },
+          {
+            "frames": 1392,
+            "drops": 2
+          },
+          {
+            "frames": 1465,
+            "drops": 1
+          },
+          {
+            "frames": 1465,
+            "drops": 1
+          },
+          {
+            "frames": 1465,
+            "drops": 1
+          }
+        ]
+      },
+      "canvasPixels": 0,
+      "workingSetMiB": 531,
+      "zoomed": [60, 60],
+      "seekMs": [
+        101, 44, 79, 103, 91, 74, 91, 65, 75, 60, 89, 92, 72, 86, 76, 70, 66, 71, 66, 105, 103, 84, 80, 70,
+        93, 83, 170, 93, 78, 41
+      ]
+    },
+    "sync": [
+      {
+        "start": 0,
+        "exportMs": 510,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 1800,
+        "exportMs": 457,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 3598,
+        "exportMs": 451,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "run": "r3",
+    "quick": true,
+    "macOS": "14.5",
+    "cpu": "Apple M3 Pro",
+    "cores": 11,
+    "ramGiB": 18,
+    "cold": {
+      "firstFrameMs": 1709,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 125,
+      "canvasPixels": 0,
+      "workingSetMiB": 890,
+      "seekMs": [
+        164, 53, 57, 73, 62, 53, 89, 59, 75, 59, 125, 92, 56, 87, 67, 60, 61, 71, 65, 77, 54, 60, 66, 67, 83,
+        84, 58, 76, 99, 45
+      ]
+    },
+    "warm": {
+      "firstFrameMs": 590,
+      "width": 1280,
+      "decoders": 5,
+      "sharedLayers": 0,
+      "clips": 900,
+      "p95Ms": 101,
+      "playback": {
+        "seconds": 5.977305999999999,
+        "wallSeconds": 6.075,
+        "peakWorkingSetMiB": 902,
+        "sharedDraws": [],
+        "tracks": [
+          {
+            "frames": 139,
+            "drops": 0
+          },
+          {
+            "frames": 170,
+            "drops": 0
+          },
+          {
+            "frames": 150,
+            "drops": 0
+          },
+          {
+            "frames": 150,
+            "drops": 0
+          },
+          {
+            "frames": 150,
+            "drops": 0
+          }
+        ]
+      },
+      "canvasPixels": 0,
+      "workingSetMiB": 900,
+      "zoomed": [60, 60],
+      "seekMs": [
+        89, 49, 54, 73, 64, 48, 101, 58, 75, 145, 96, 100, 51, 83, 75, 50, 48, 69, 66, 72, 57, 59, 66, 67, 82,
+        83, 60, 74, 75, 47
+      ]
+    },
+    "sync": [
+      {
+        "start": 0,
+        "exportMs": 433,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 1800,
+        "exportMs": 507,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      },
+      {
+        "start": 3598,
+        "exportMs": 429,
+        "input": {
+          "videoMs": 500,
+          "audioMs": 500.0416666666667,
+          "offsetMs": -0.041666666666685614
+        },
+        "output": {
+          "videoMs": 500,
+          "audioMs": 500.0625,
+          "offsetMs": -0.0625
+        }
+      }
+    ]
+  }
+]
