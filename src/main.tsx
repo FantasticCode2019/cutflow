@@ -4,7 +4,7 @@ import { ArrowUpFromLine, FilePlus2, FolderOpen, HelpCircle, Loader, Pencil, Sav
 import type { Asset, Clip, Operation, Project, Cue, Variant } from './core/types'
 import type { Capability } from './core/bridge'
 import { captionOps } from './core/transcript'
-import { blank, sample, checkProject } from './core/document'
+import { blank, sample, checkProject, checkAssetCount } from './core/document'
 import { outputSpan, clipAt, compile, toOutput, toSource, validate } from './core/timeline'
 import { parseCommands, correctPlan } from './core/commands'
 import { record } from './ui/recorder'
@@ -221,8 +221,8 @@ function App() {
         : kind === 'speech'
           ? api.speechSample()
           : kind === 'pick' || kind === 'extra'
-            ? api.pick()
-            : api.drop(kind))
+            ? api.pick(p.assets.length)
+            : api.drop(kind, p.assets.length))
       if (id !== importId.current || !files.length) return
       if (kind === 'demo') {
         reset(sample(files), '示例工程')
@@ -237,6 +237,7 @@ function App() {
         setPage('script')
         return
       }
+      checkAssetCount(p.assets.length + files.length)
       if (kind === 'extra') {
         commit({ assets: [...p.assets, ...files] }, '导入补充素材')
         notify('素材已加入素材库，可点击「匹配画面」或「自动配乐」')

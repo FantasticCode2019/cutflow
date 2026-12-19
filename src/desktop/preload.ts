@@ -11,11 +11,12 @@ const api: Bridge = {
   retain: (ids) => ipcRenderer.send('retain', ids),
   settings: () => ipcRenderer.invoke('settings'),
   capabilities: () => ipcRenderer.invoke('capabilities'),
-  pick: () => ipcRenderer.invoke('pick'),
-  drop: (files) =>
+  pick: (n) => ipcRenderer.invoke('pick', n),
+  drop: (files, n) =>
     ipcRenderer.invoke(
       'drop',
       files.map((f) => webUtils.getPathForFile(f)),
+      n,
     ),
   speechSample: () => ipcRenderer.invoke('speech-sample'),
   demo: () => ipcRenderer.invoke('demo'),

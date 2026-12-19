@@ -48,3 +48,24 @@ test('documents retain original references only and reject invalid edits even wh
   p.operations = [{ id: 'bad', kind: 'cut', start: 3, end: 9, status: 'disabled' }]
   assert.throws(() => checkProject(p))
 })
+
+test('the project asset cap is enforced on both validation and save', () => {
+  const p = blank()
+  p.assets = Array.from({ length: 1000 }, (_, i) => ({
+    id: String(i),
+    path: String(i) + '.mp4',
+    kind: 'video',
+    duration: 1,
+    name: String(i),
+    url: '',
+    width: 640,
+    height: 360,
+    hasAudio: false,
+    fps: 30,
+  }))
+  assert.doesNotThrow(() => checkProject(p))
+  assert.equal(JSON.parse(serialize(p)).assets.length, 1000)
+  p.assets.push({ ...p.assets[0], id: 'overflow' })
+  assert.throws(() => checkProject(p), /1000/)
+  assert.throws(() => serialize(p), /1000/)
+})

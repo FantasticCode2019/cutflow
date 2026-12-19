@@ -5,8 +5,8 @@ export interface Bridge {
   retain(ids: string[]): void
   settings(): Promise<void>
   capabilities(): Promise<Capability>
-  pick(): Promise<Asset[]>
-  drop(files: File[]): Promise<Asset[]>
+  pick(currentCount: number): Promise<Asset[]>
+  drop(files: File[], currentCount: number): Promise<Asset[]>
   speechSample(): Promise<Asset[]>
   demo(): Promise<Asset[]>
   open(): Promise<Project | null>

@@ -2,6 +2,11 @@ import type { Asset, Operation, Project } from './types'
 import { validateTranscript } from './transcript'
 import { compile, validate } from './timeline'
 
+export const maxAssets = 1000
+export function checkAssetCount(count: number) {
+  if (count > maxAssets) throw Error(`每个工程最多可包含 ${maxAssets} 个素材，当前共 ${count} 个`)
+}
+
 export const blank = (): Project => ({
   version: 1,
   revision: 0,
@@ -33,6 +38,7 @@ export function sample(assets: Asset[]): Project {
 }
 
 export function serialize(project: Project) {
+  checkAssetCount(project.assets.length)
   return JSON.stringify({ ...project, assets: project.assets.map(({ id, path }) => ({ id, path })) }, null, 2)
 }
 export function checkProject(p: Project) {
@@ -47,6 +53,7 @@ export function checkProject(p: Project) {
     !['original', '16:9', '9:16', '1:1'].includes(p.ratio)
   )
     throw Error('不支持的 Cutflow 工程格式')
+  checkAssetCount(p.assets.length)
   if (
     new Set(p.assets.map((a) => a?.id)).size !== p.assets.length ||
     new Set(p.operations.map((o) => o?.id)).size !== p.operations.length

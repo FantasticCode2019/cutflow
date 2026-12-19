@@ -16,7 +16,7 @@ import { readSettings, showSettings } from './settings'
 import { mediaResponse } from './streams'
 import type { Asset, Clip, Project, Operation } from '../core/types'
 import { frameSize, type Quality } from '../core/bridge'
-import { checkProject, serialize } from '../core/document'
+import { checkProject, serialize, checkAssetCount } from '../core/document'
 
 const dev = !app.isPackaged && process.env.CUTFLOW_DEV === '1'
 const page = dev ? 'http://127.0.0.1:5179/' : pathToFileURL(join(__dirname, 'ui/index.html')).href
@@ -64,6 +64,7 @@ async function job<T>(key: string, work: (signal: AbortSignal) => Promise<T>) {
 // A single background queue keeps batch imports from saturating the video decoder.
 let thumbnails = Promise.resolve()
 async function ingest(files: string[], signal: AbortSignal) {
+  checkAssetCount(files.length)
   const results: Asset[] = []
   if (files.length)
     await trimProxyCache(join(app.getPath('userData'), 'proxies'), new Set([...paths.values(), ...files]))
@@ -154,14 +155,18 @@ function handle<T extends unknown[]>(key: string, fn: (...args: T) => unknown) {
 }
 handle('settings', showSettings)
 handle('capabilities', capabilities)
-handle('pick', async () => {
+handle('pick', async (currentCount: number) => {
   const { filePaths } = await dialog.showOpenDialog(win, {
     properties: ['openFile', 'multiSelections'],
     filters: [{ name: '视频和音频', extensions }],
   })
+  checkAssetCount(currentCount + filePaths.length)
   return job('import', (s) => ingest(filePaths, s))
 })
-handle('drop', (files: string[]) => job('import', (s) => ingest(files, s)))
+handle('drop', (files: string[], currentCount: number) => {
+  checkAssetCount(currentCount + files.length)
+  return job('import', (s) => ingest(files, s))
+})
 handle('demo', () =>
   job('import', (s) =>
     ingest(
@@ -197,7 +202,7 @@ handle('open', async () => {
   if (extname(file).toLowerCase() === '.json') {
     const dir = dirname(file)
     const sources = recipeSources(p)
-    if (sources.length > 1000) throw Error('工程引用的文件超过 1000 个')
+    checkAssetCount(sources.length)
     const files = sources.map((f) => {
       if (/^[\\/]{2}/.test(f)) throw Error('不支持网络路径')
       return resolve(dir, f)
@@ -224,8 +229,8 @@ handle('open', async () => {
     checkProject(doc)
     return doc
   }
-  if (p?.version !== 1 || !Array.isArray(p.assets) || p.assets.length > 1000)
-    throw Error('无效的 Cutflow 工程')
+  if (p?.version !== 1 || !Array.isArray(p.assets)) throw Error('无效的 Cutflow 工程')
+  checkAssetCount(p.assets.length)
   if (
     p.assets.some((a) => !a || typeof a.id !== 'string' || !a.id.trim()) ||
     new Set(p.assets.map((a) => a.id)).size !== p.assets.length ||
