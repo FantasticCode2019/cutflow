@@ -1019,6 +1019,7 @@ function App() {
         compared={!!candidate}
         focus={candidate ? viewStep : focus}
         modify={modify}
+        trimRange={trimRange}
         undo={undo}
         redo={redo}
         peaks={peaks}
