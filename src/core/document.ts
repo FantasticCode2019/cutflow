@@ -29,10 +29,23 @@ export function editSnapshot({ sequence, ranges, operations, ratio, transcript }
 export function editVersion(project: Pick<Project, 'ranges' | 'operations' | 'versions'>) {
   let version = 1
   for (const edit of [project, ...(project.versions ?? [])]) {
-    if (edit.ranges !== undefined) version = 2
+    if (edit.ranges !== undefined) version = Math.max(2, version)
     for (const op of edit.operations) {
-      if (op.layer) return 3
-      if (op.mediaOffset || op.detached) version = 2
+      if (op.layer) {
+        // Older readers would silently export a fixed pose and linear motion.
+        if (
+          op.layer.keys?.some(
+            (k) =>
+              k.scale !== undefined ||
+              k.rotation !== undefined ||
+              k.opacity !== undefined ||
+              k.easing !== undefined,
+          )
+        )
+          return 4
+        version = 3
+      }
+      if (op.mediaOffset || op.detached) version = Math.max(2, version)
     }
   }
   return version

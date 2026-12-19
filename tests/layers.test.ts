@@ -2,7 +2,17 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkProject, blank, editSnapshot, serialize } from '../src/core/document'
 import { compile } from '../src/core/timeline'
-import { layerPosition, layerPose, layerSize, setLayerKey, validateLayer } from '../src/core/layers'
+import {
+  keyAt,
+  layerPosition,
+  layerPose,
+  layerSize,
+  layerValues,
+  removeLayerKey,
+  setLayerEasing,
+  setLayerKey,
+  validateLayer,
+} from '../src/core/layers'
 import { newLayer, layerSpan, placeLayer, splitLayer } from '../src/core/layerEditing'
 import { insertClip } from '../src/core/rearrange'
 import { priorSteps, restoreSteps } from '../src/core/history'
@@ -101,7 +111,7 @@ test('keyframes interpolate on the media clock, survive a split and resume after
     [0, 4],
   )
   assert.equal(layer.keys?.[0].x, 20)
-  assert.equal(layerPose(layer, 1, { rotation: 20 }).keys?.length, 2)
+  assert.equal(layerPose(layer, 1, { rotation: 20 }).keys?.length, 3)
   const pieces = splitLayer(t, op, media, 3)
   assert.deepEqual(
     checkProject(doc(...pieces)).overlays?.map((o) => [o.start, o.end, o.mediaOffset ?? 0]),
@@ -155,4 +165,136 @@ test('v3 is sticky for saved variants and undo only, without changing a plain v1
   assert.equal(JSON.parse(serialize(p)).version, 3)
   assert.equal(JSON.parse(serialize(base)).version, 1)
   assert.equal(JSON.parse(serialize({ ...base, ranges: [{ in: 1, out: 2 }] })).version, 2)
+})
+
+test('a shared pose key captures all interpolated fields and a near-frame edit never drifts untouched values', () => {
+  const still = layerPose(first.layer, 1, { rotation: -90, opacity: 0, scale: 50 })
+  assert.equal(still.keys, undefined)
+  let animated = setLayerKey(still, 0, { x: 10, y: 90 })
+  animated = layerPose(animated, 4, { x: 90, y: 10, rotation: 90, opacity: 100, scale: 150 })
+  const middle = { x: 50, y: 50, scale: 100, rotation: 0, opacity: 50 }
+  assert.deepEqual(layerValues(animated, 2), middle)
+  assert.deepEqual(layerValues(animated, -1), { x: 10, y: 90, scale: 50, rotation: -90, opacity: 0 })
+  assert.deepEqual(layerValues(animated, 6), { x: 90, y: 10, scale: 150, rotation: 90, opacity: 100 })
+  const inserted = layerPose(animated, 2, { opacity: 60 })
+  const adjusted = layerPose(inserted, 2.015, { rotation: 30 })
+  assert.equal(adjusted.keys!.length, 3)
+  assert.deepEqual(layerValues(adjusted, 2), { ...middle, opacity: 60, rotation: 30 })
+  assert.deepEqual(layerValues(animated, 2), middle)
+  assert.equal(keyAt(adjusted, 2.02), undefined)
+  const single = removeLayerKey(removeLayerKey(adjusted, 0), 4)
+  const frozen = removeLayerKey(single, 2)
+  assert.equal(frozen.keys, undefined)
+  assert.deepEqual(layerValues(frozen, 0), { ...middle, opacity: 60, rotation: 30 })
+  assert.equal(removeLayerKey(animated, 1), animated)
+})
+
+test('each outgoing curve uses the media clock through a split, slip and trim and holds the exact end key', () => {
+  const curveSamples = [
+    ['linear', 0.25, 0.75],
+    ['ease-in', 0.0625, 0.5625],
+    ['ease-out', 0.4375, 0.9375],
+    ['ease-in-out', 0.125, 0.875],
+    ['hold', 0, 0],
+  ] as const
+  const v3 = {
+    ...first.layer,
+    keys: [
+      { time: 1, x: 0, y: 0 },
+      { time: 5, x: 100, y: 100 },
+    ],
+  }
+  const end = layerPose(v3, 5, { scale: 142, rotation: 180, opacity: 0 })
+  for (const [curve, a, b] of curveSamples) {
+    const layer = setLayerEasing(end, 1, curve)
+    const op = placeLayer(t, { ...first, layer }, media, 0, 4, 1)
+    const [before, after] = splitLayer(t, op, media, 2)
+    for (const [piece, progress] of [
+      [before, a],
+      [after, b],
+    ] as const) {
+      const time = piece.mediaOffset! + 1
+      assert.deepEqual(layerValues(piece.layer, time), {
+        x: progress * 100,
+        y: progress * 100,
+        scale: 42 + 100 * progress,
+        rotation: 180 * progress,
+        opacity: 100 - 100 * progress,
+      })
+    }
+    const revised = layerPose(layer, 1, { x: 12 })
+    assert.equal(revised.keys![0].easing ?? 'linear', curve)
+    assert.deepEqual(layerValues(layer, 5), { x: 100, y: 100, scale: 142, rotation: 180, opacity: 0 })
+    assert.deepEqual(layerValues(layer, 5 - 1e-12), layerValues(layer, 5))
+    assert.equal(layerValues(layer, 1).scale, first.layer.scale)
+    assert.equal(setLayerEasing(layer, 1, 'linear').keys![0].easing, undefined)
+  }
+  assert.throws(() => setLayerEasing(end, 2, 'hold'), /关键帧/)
+  assert.deepEqual(layerValues(v3, 2), { x: 25, y: 25, scale: 42, rotation: 0, opacity: 100 })
+})
+
+test('malformed transform keys fail validation even on hidden layers, and the nearest key wins', () => {
+  for (const bad of [
+    { opacity: 101 },
+    { scale: 0 },
+    { rotation: 181 },
+    { opacity: null },
+    { scale: '50' },
+    { rotation: NaN },
+    { easing: 'toString' },
+    { easing: '__proto__' },
+    { easing: ['linear'] },
+  ]) {
+    const layer = { ...first.layer, keys: [{ time: 0, x: 10, y: 20, ...bad }] } as typeof first.layer
+    assert.throws(() => checkProject(doc({ ...first, layer, status: 'disabled' })), /关键帧/)
+  }
+  const crowded = {
+    ...first.layer,
+    keys: Array.from({ length: 16 }, (_, i) => ({ time: i * 0.02, x: i, y: 5 })),
+  }
+  assert.equal(keyAt(crowded, 0.015)?.x, 1)
+  assert.equal(layerPose(crowded, 0.015, { scale: 90 }).keys![1].scale, 90)
+  assert.throws(() => setLayerKey(crowded, 2), /16/)
+})
+
+test('animated transforms and curves require v4 even in variants or the saved undo suffix', () => {
+  const key = setLayerKey(first.layer, 0)
+  const legacy = doc({ ...first, layer: key })
+  for (const layer of [
+    layerPose(key, 1, { opacity: 0 }),
+    layerPose(key, 1, { rotation: -45 }),
+    layerPose(key, 1, { scale: 50 }),
+    setLayerEasing(key, 0, 'ease-out'),
+  ]) {
+    const project = doc(first, { ...first, id: 'edited', status: 'disabled', layer })
+    checkProject(project)
+    const text = JSON.parse(serialize(project))
+    assert.equal(text.version, 4)
+    assert.deepEqual(text.operations[1].layer, layer)
+    const history = priorSteps([
+      { project, action: '动画' },
+      { project: base, action: '移除' },
+    ])
+    const saved = JSON.parse(projectText(base, history))
+    assert.equal(saved.version, 4)
+    const restored = restoreSteps(
+      saved.undo,
+      { ...base, revision: 1 },
+      new Map([
+        ['v', 'v'],
+        ['a', 'a'],
+      ]),
+    )
+    assert.deepEqual(restored[0].project.operations, project.operations)
+    assert.equal(
+      JSON.parse(serialize({ ...legacy, versions: [{ id: 'v4', name: 'motion', ...editSnapshot(project) }] }))
+        .version,
+      4,
+    )
+  }
+  const trimmed = { ...editSnapshot(base), ranges: [{ in: 1, out: 4 }] }
+  assert.equal(
+    JSON.parse(serialize({ ...legacy, versions: [{ id: 'simple', name: 'cut', ...trimmed }] })).version,
+    3,
+  )
 })

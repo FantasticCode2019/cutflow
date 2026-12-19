@@ -29,11 +29,18 @@ export type OpKind =
   | 'fade'
   | 'overlay'
   | 'effect'
+export type LayerEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'hold'
 export interface LayerKey {
   /** Seconds from the beginning of the original overlay file, before its in-point is subtracted. */
   time: number
   x: number
   y: number
+  /** Omitted properties inherit the layer's static values (including v3 position keys). */
+  scale?: number
+  rotation?: number
+  opacity?: number
+  /** Curve from this key to the next, linear when absent. */
+  easing?: LayerEasing
 }
 export interface VideoLayer {
   track: number

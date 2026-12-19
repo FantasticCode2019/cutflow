@@ -310,7 +310,7 @@ async function openProject(file: string) {
     return { project: doc, history: [], relinked: false }
   }
   const version = (p as { version?: unknown } | null)?.version
-  if (version === 2 || version === 3) p.version = 1
+  if (version === 2 || version === 3 || version === 4) p.version = 1
   if (p?.version !== 1 || !Array.isArray(p.assets)) throw Error('无效的 Cutflow 工程')
   checkAssetCount(p.assets.length)
   if (

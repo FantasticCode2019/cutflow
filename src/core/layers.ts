@@ -1,4 +1,4 @@
-import type { LayerKey, Overlay, VideoLayer } from './types'
+import type { LayerEasing, LayerKey, Overlay, VideoLayer } from './types'
 
 export const layerTracks = [1, 2, 3, 4] as const
 export const maxLayerKeys = 16
@@ -6,7 +6,15 @@ const epsilon = 1e-8
 
 type Size = { width: number; height: number }
 type Point = Pick<VideoLayer, 'x' | 'y'>
-type Pose = Pick<VideoLayer, 'x' | 'y' | 'scale' | 'rotation'>
+type Pose = Omit<VideoLayer, 'track' | 'keys'>
+
+const curves: Record<LayerEasing, (t: number) => number> = {
+  linear: (t) => t,
+  'ease-in': (t) => t * t,
+  'ease-out': (t) => 1 - (1 - t) ** 2,
+  'ease-in-out': (t) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2),
+  hold: (t) => (t < 1 ? 0 : 1),
+}
 
 export function layerSize(asset: Size, frame: Size, scale: number): Size {
   const factor = (Math.min(frame.width / asset.width, frame.height / asset.height) * scale) / 100
@@ -34,51 +42,97 @@ export function validateLayer(layer: VideoLayer, duration: number) {
     keys.length > maxLayerKeys ||
     keys.some(
       (k, i) =>
-        !point(k) || !range(k.time, 0, duration + epsilon) || (i && k.time <= keys[i - 1].time + epsilon),
+        !point(k) ||
+        !range(k.time, 0, duration + epsilon) ||
+        (i && k.time <= keys[i - 1].time + epsilon) ||
+        (k.scale !== undefined && !range(k.scale, 5, 200)) ||
+        (k.rotation !== undefined && !range(k.rotation, -180, 180)) ||
+        (k.opacity !== undefined && !range(k.opacity, 0, 100)) ||
+        (k.easing !== undefined && (typeof k.easing !== 'string' || !Object.hasOwn(curves, k.easing))),
     )
   )
-    throw Error('位置关键帧应在素材时长内，按时间先后排列，最多 ' + maxLayerKeys + ' 个')
+    throw Error('请检查关键帧的时间顺序、变换范围与缓动类型，每段最多 ' + maxLayerKeys + ' 个')
+}
+
+// All five properties share the original media clock, even across a split.
+// Read missing values from the base pose so old position-only edits stay intact.
+export function layerValues(layer: VideoLayer, time: number): Pose {
+  const keys = layer.keys
+  if (!keys?.length) {
+    const { x, y, scale, rotation, opacity } = layer
+    return { x, y, scale, rotation, opacity }
+  }
+  const i = keys.findIndex((k) => k.time > time + epsilon)
+  const a = keys[i < 0 ? keys.length - 1 : Math.max(0, i - 1)]
+  const b = i > 0 ? keys[i] : a
+  const t = b === a ? 0 : curves[a.easing ?? 'linear'](Math.max(0, time - a.time) / (b.time - a.time))
+  const value = (prop: keyof Pose) => {
+    const from = a[prop] ?? layer[prop]
+    return from + ((b[prop] ?? layer[prop]) - from) * t
+  }
+  return {
+    x: value('x'),
+    y: value('y'),
+    scale: value('scale'),
+    rotation: value('rotation'),
+    opacity: value('opacity'),
+  }
 }
 
 export function layerPosition(layer: VideoLayer, time: number): Point {
-  const keys = layer.keys
-  if (!keys?.length) return { x: layer.x, y: layer.y }
-  const i = keys.findIndex((k) => k.time >= time)
-  if (i <= 0) {
-    const { x, y } = keys[i === 0 ? 0 : keys.length - 1]
-    return { x, y }
-  }
-  const a = keys[i - 1],
-    b = keys[i]
-  const t = (time - a.time) / (b.time - a.time)
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+  const { x, y } = layerValues(layer, time)
+  return { x, y }
 }
 
 // Treat adjustments within half a 30 fps frame as edits of the same point.
 export function keyAt(layer: VideoLayer, time: number) {
-  return layer.keys?.find((k) => Math.abs(k.time - time) <= 1 / 60 + epsilon)
+  let closest: LayerKey | undefined
+  let distance = 1 / 60 + epsilon
+  for (const key of layer.keys ?? []) {
+    const delta = Math.abs(key.time - time)
+    if (delta <= distance) {
+      closest = key
+      distance = delta
+    }
+  }
+  return closest
 }
 
-export function setLayerKey(
-  layer: VideoLayer,
-  time: number,
-  point: Point = layerPosition(layer, time),
-): VideoLayer {
+export function setLayerKey(layer: VideoLayer, time: number, patch: Partial<Pose> = {}): VideoLayer {
   const existing = keyAt(layer, time)
   const keys: LayerKey[] = (layer.keys ?? []).filter((k) => k !== existing)
-  if (keys.length >= maxLayerKeys) throw Error('每个画面最多添加 ' + maxLayerKeys + ' 个位置关键帧')
-  keys.push({ time: existing?.time ?? time, x: point.x, y: point.y })
+  if (keys.length >= maxLayerKeys) throw Error('每个画面最多添加 ' + maxLayerKeys + ' 个关键帧')
+  const at = existing?.time ?? time
+  const pose = { ...layerValues(layer, at), ...patch }
+  const key: LayerKey = { time: at, x: pose.x, y: pose.y }
+  // Store sparse keys so a position-only edit remains readable by v3.
+  for (const prop of ['scale', 'rotation', 'opacity'] as const) {
+    if (pose[prop] !== layer[prop]) key[prop] = pose[prop]
+  }
+  if (existing?.easing) key.easing = existing.easing
+  keys.push(key)
   return { ...layer, keys: keys.sort((a, b) => a.time - b.time) }
 }
 
 export function layerPose(layer: VideoLayer, time: number, patch: Partial<Pose>): VideoLayer {
-  const { x, y, ...other } = patch
-  const next = { ...layer, ...other }
-  if (x === undefined && y === undefined) return next
-  const point = layerPosition(layer, time)
-  point.x = x ?? point.x
-  point.y = y ?? point.y
-  return layer.keys?.length ? setLayerKey(next, time, point) : { ...next, ...point }
+  return layer.keys?.length ? setLayerKey(layer, time, patch) : { ...layer, ...patch }
+}
+
+export function setLayerEasing(layer: VideoLayer, time: number, easing: LayerEasing): VideoLayer {
+  const current = keyAt(layer, time)
+  if (!current) throw Error('请先定位到要设置缓动的关键帧')
+  if ((current.easing ?? 'linear') === easing) return layer
+  const { easing: _, ...key } = current
+  const next = easing === 'linear' ? key : { ...key, easing }
+  return { ...layer, keys: layer.keys!.map((k) => (k === current ? next : k)) }
+}
+
+export function removeLayerKey(layer: VideoLayer, time: number): VideoLayer {
+  const current = keyAt(layer, time)
+  if (!current) return layer
+  const keys = layer.keys!.filter((k) => k !== current)
+  if (keys.length) return { ...layer, keys }
+  return { ...layer, ...layerValues(layer, current.time), keys: undefined }
 }
 
 // Keep legacy full-frame inserts in their original order, below the video tracks.
