@@ -22,7 +22,8 @@
     "test:asr": "node --import tsx scripts/check-asr.mjs",
     "test:workflow": "node scripts/workflow.mjs",
     "format": "prettier --write src tests scripts vite.config.ts",
-    "test:recovery": "node scripts/recovery.mjs"
+    "test:recovery": "node scripts/recovery.mjs",
+    "test:arrange": "node scripts/arrange.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",

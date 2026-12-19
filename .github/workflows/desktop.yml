@@ -42,7 +42,7 @@ jobs:
       - run: npm run setup:whisper
       - run: npm run test:asr
       - run: npm run pack
-      - name: Verify packaged app recovery, trimming and project migration
+      - name: Verify packaged app recovery, migration, editing and final media
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then
@@ -54,6 +54,7 @@ jobs:
           CUTFLOW_APP=$(node -e 'console.log(require("path").resolve(process.argv[1]))' "${app[0]}")
           export CUTFLOW_APP
           npm run test:recovery
+          npm run test:arrange
 
       - name: Archive the macOS app with framework symlinks
         if: runner.os == 'macOS'
