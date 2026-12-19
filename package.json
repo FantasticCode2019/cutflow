@@ -1,7 +1,7 @@
 {
   "name": "cutflow",
   "productName": "Cutflow",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "本地优先的非破坏性视频剪辑工作台",
   "author": "Cutflow",
   "private": true,
