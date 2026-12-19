@@ -35,7 +35,7 @@ import {
 import { describe, Icon } from './ui/common'
 import { Assistant } from './ui/Assistant'
 import { syncCaption } from './core/bilingual'
-import Variants from './ui/Variants'
+const Variants = lazy(() => import('./ui/Variants'))
 const Recent = lazy(() => import('./ui/Recent').then((m) => ({ default: m.Recent })))
 import { useEditorProject } from './ui/useEditorProject'
 import { useProjectFiles } from './ui/useProjectFiles'
@@ -748,14 +748,16 @@ function App() {
               />
             </Suspense>
           ) : (
-            <Variants
-              project={p}
-              compared={candidate}
-              compare={previewVersion}
-              commit={commit}
-              history={history}
-              restore={restore}
-            />
+            <Suspense fallback={<span role="status">打开方案…</span>}>
+              <Variants
+                project={p}
+                compared={candidate}
+                compare={previewVersion}
+                commit={commit}
+                history={history}
+                restore={restore}
+              />
+            </Suspense>
           )}
         </Library>
         <Preview

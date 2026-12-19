@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+self=$(realpath "$0")
+resources=$(dirname "$self")
+export ELECTRON_RUN_AS_NODE=1
+exec "$resources/../MacOS/Cutflow" "$resources/cli/cli.cjs" "$@"

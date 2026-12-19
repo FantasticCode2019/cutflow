@@ -3,16 +3,16 @@ import { dirname, extname, basename, join, resolve } from 'node:path'
 import { remapAssetIds, restoreSteps, type SavedStep } from '../core/history'
 import { checkProject, checkAssetCount } from '../core/document'
 import { fromRecipe, recipeSources, recipeCaptionPath } from '../core/interchange'
-import type { Project } from '../core/types'
+import type { Asset, Project } from '../core/types'
 import { locateMedia, verifyLoaded, type Relink } from './projectMedia'
 import { maxFileBytes } from './projectStore'
-import { validMedia, type AssetRegistry } from './assetRegistry'
+import { validMedia } from './assetRegistry'
 
 // One import lifetime covers file reads, relinking, all media and final
 // validation. If any stage fails DesktopJobs releases this batch only.
 export async function openProject(
   file: string,
-  registry: AssetRegistry,
+  registry: { ingest(files: string[], signal: AbortSignal, saved?: Asset[]): Promise<Asset[]> },
   chooseOriginal: Relink,
   signal: AbortSignal,
 ) {
@@ -74,7 +74,7 @@ export async function openProject(
   }
   const found = await locateMedia(p, validMedia, chooseOriginal, signal)
   if (!found) return null
-  const loaded = await registry.ingest(found.files, signal)
+  const loaded = await registry.ingest(found.files, signal, found.kept)
   verifyLoaded(found.kept, loaded)
   loaded.forEach((a, i) => {
     if (a.kind === 'audio' && found.kept[i].recording === true) a.recording = true

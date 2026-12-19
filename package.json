@@ -7,7 +7,14 @@
   "private": true,
   "type": "module",
   "main": "dist/main.cjs",
+  "bin": {
+    "cutflow": "dist/cli.cjs"
+  },
   "scripts": {
+    "cli": "node --import tsx src/cli/main.ts",
+    "build:cli": "node scripts/build-cli.mjs",
+    "test:cli": "node scripts/cli.mjs",
+    "test:cli-interop": "node scripts/cli-interop.mjs",
     "check": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "build": "npm run check && vite build && node scripts/desktop.mjs",
@@ -59,6 +66,7 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^24.10.0",
     "@types/react": "^19.2.0",

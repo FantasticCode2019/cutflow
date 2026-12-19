@@ -239,14 +239,18 @@ export async function graphicFrames(
   encodePng: (canvas: HTMLCanvasElement) => Promise<string>,
   signal?: AbortSignal,
   range?: [number, number],
+  surface?: HTMLCanvasElement,
 ): Promise<Record<string, string>> {
   signal?.throwIfAborted()
   const cues = graphicCues(t)
   if (!cues.length) return {}
-  const canvas = document.createElement('canvas')
+  // The CLI lends its caption canvas. Only resize and release owned surfaces.
+  const canvas = surface ?? document.createElement('canvas')
   const images: Record<string, string> = Object.create(null)
-  canvas.width = size.width
-  canvas.height = size.height
+  if (!surface) {
+    canvas.width = size.width
+    canvas.height = size.height
+  }
   let bytes = 0
   try {
     const ctx = canvas.getContext('2d')!
@@ -263,6 +267,6 @@ export async function graphicFrames(
     }
     return images
   } finally {
-    canvas.width = canvas.height = 0
+    if (!surface) canvas.width = canvas.height = 0
   }
 }

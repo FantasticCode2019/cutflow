@@ -1,0 +1,167 @@
+import { parseArgs } from 'node:util'
+import { invalid, text } from './io'
+
+const change = 'out dry-run if-revision'
+const encode = 'out height fps codec quality hardware bitrate template'
+const commands: Record<string, [string, string, string?]> = {
+  schema: ['', '查看命令、参数、返回协议与任务样例'],
+  review: ['<工程>', '审阅助手暂停的后续剪辑，--apply 才执行', 'out if-revision apply'],
+  doctor: ['', '检查 FFmpeg、FFprobe、本地识别和已配置服务'],
+  probe: ['<素材...>', '探测本地音视频和图片'],
+  create: ['<新工程.cutflow> [素材...]', '创建工程，视频按顺序加入主轨', 'name ratio fps library dry-run'],
+  import: ['<工程> <素材...>', '追加素材，--library 只放入素材库', change + ' library'],
+  info: ['<工程>', '查看工程，--full 返回时间线、步骤和逐字稿', 'full'],
+  edit: ['<工程>', '--command 中文指令 或 --steps JSON数组 / @文件 / -', change + ' steps command at'],
+  undo: ['<工程>', '撤销上一次工程变更', change],
+  settings: ['<工程>', '修改工程名称、比例、帧率或指定锁轨列表', change + ' name ratio fps locks'],
+  'import-srt': ['<工程> <字幕.srt|vtt|->', '导入对应拼接原片的字幕', change],
+  srt: ['<工程>', '导出成片字幕，--target 只导出对应译文', 'out target'],
+  transcribe: ['<工程>', '识别原声并生成字幕', change + ' language allow-remote'],
+  silence: ['<工程>', '本地检测和删除静音段', change],
+  plan: [
+    '<工程>',
+    '--prompt 让配置的 LLM 生成并应用剪辑操作',
+    change + ' prompt at include-text allow-remote',
+  ],
+  rough: ['<工程>', '--prompt 目标时长粗剪，--local 限本机', change + ' prompt local allow-remote'],
+  translate: ['<工程>', '--target 目标语言，翻译缺失字幕并保存', change + ' target layout allow-remote'],
+  creative: [
+    '<工程> <任务>',
+    'scenes、search、montage、beats、animation、speakers，默认只审阅',
+    'out if-revision params apply allow-remote',
+  ],
+  export: ['<工程>', '-o 新文件.mp4，可设 --start / --end 成片秒数', encode + ' start end'],
+  batch: ['<工程>', '-o 已有目录，逐素材导出可共享处理效果', encode],
+  package: ['<工程>', '-o 已有目录，复制原片与可迁移工程', 'out scope'],
+  recipe: ['<工程>', '-o 新文件.json，转换为 ffmpeg-skill 工程', 'out'],
+  run: ['<任务.json|->', '按文件或标准输入执行一套剪辑任务', 'dry-run allow-remote'],
+  tools: ['[工具ID]', '查看独立 FFmpeg 工具和参数定义'],
+  effects: ['[效果ID]', '查看时间线效果参数'],
+  templates: ['', '列出导出模板'],
+  tool: ['<工具ID> [素材...]', '--params JSON，产生文件时 -o 指定已有目录', 'params out'],
+  tts: ['', '--text 文案 -o 新文件.mp3，使用配置的语音合成服务', 'text voice out allow-remote'],
+  post: ['', '--params JSON，向已配置的 JSON 服务发送请求', 'params allow-remote'],
+  mcp: ['<list|call> [工具名]', '发现或调用 MCP 工具，使用 --params 指定参数', 'params allow-remote'],
+}
+export const example = {
+  inputs: [{ path: 'a.mp4', in: 0, out: 5 }],
+  steps: [
+    { kind: 'cut', start: 1, end: 2 },
+    { kind: 'caption', start: 2, end: 4, text: '你好' },
+  ],
+  project: 'demo.cutflow',
+  output: 'demo.mp4',
+  export: { height: 720 },
+}
+export function usage(cmd?: string) {
+  if (cmd && !Object.hasOwn(commands, cmd)) invalid('未知命令 ' + cmd)
+  const rows = Object.entries(commands)
+    .filter(([id]) => !cmd || cmd === id)
+    .map(
+      ([id, [args, label, options]]) =>
+        '  cutflow ' +
+        id +
+        (args ? ' ' + args : ' ') +
+        '\n    ' +
+        label +
+        (cmd && options
+          ? '\n    ' +
+            options
+              .split(' ')
+              .map((s) => '--' + s)
+              .join(' ')
+          : ''),
+    )
+  return [
+    'Cutflow  ·  命令行剪辑',
+    '',
+    ...rows,
+    '',
+    '通用选项  --json  --progress  --config <env 文件>  -h / --help  -v / --version',
+    '剪辑修改默认写回 .cutflow。用 -o 另存，--dry-run 只预演。所有新文件均拒绝覆盖。',
+    '结构化剪辑默认使用拼接原片秒数，clock="output" 使用当前成片秒数。',
+    '访问网络服务需 --allow-remote，可能发送文本、图像或音频。预演期间的远程调用也可能计费。',
+    '示例  cutflow edit demo.cutflow --command "剪掉开头 2 秒" --dry-run --json',
+    '任务  cutflow run job.json  ·  ' + JSON.stringify(example),
+    '详细说明  https://github.com/FantasticCode2019/cutflow/blob/main/docs/cli.md',
+  ].join('\n')
+}
+const booleans = new Set(
+  'help version json progress dry-run full library hardware apply local include-text allow-remote'.split(' '),
+)
+const common = 'json progress config help version'.split(' ')
+const fields = [...new Set([...common, ...Object.values(commands).flatMap((v) => v[2]?.split(' ') ?? [])])]
+const short: Record<string, string> = { out: 'o', help: 'h', version: 'v' }
+export function schema() {
+  return {
+    protocol: 1,
+    common,
+    commands: Object.entries(commands).map(([id, [args, description, spec]]) => ({
+      id,
+      args,
+      description,
+      options: (spec?.split(' ') ?? []).map((name) => ({
+        name,
+        type: booleans.has(name) ? 'boolean' : 'value',
+      })),
+    })),
+    exitCodes: {
+      0: 'OK',
+      1: 'FAILED',
+      2: 'USAGE',
+      3: 'CONFLICT',
+      4: 'REMOTE_DENIED',
+      130: 'SIGINT',
+      143: 'SIGTERM',
+    },
+    example,
+  }
+}
+export function parse(argv: string[]) {
+  const options = Object.fromEntries(
+    fields.map((name) => [
+      name,
+      {
+        type: booleans.has(name) ? ('boolean' as const) : ('string' as const),
+        ...(short[name] ? { short: short[name] } : {}),
+      },
+    ]),
+  )
+  const parsed = (() => {
+    try {
+      return parseArgs({ args: argv, options, allowPositionals: true, tokens: true })
+    } catch (e) {
+      invalid((e as Error).message)
+    }
+  })()
+  const used = new Set<string>()
+  for (const t of parsed.tokens)
+    if (t.kind === 'option') {
+      if (used.has(t.name)) invalid('请勿重复 --' + t.name)
+      used.add(t.name)
+    }
+  const flags = parsed.values as Record<string, string | boolean | undefined>
+  const args = parsed.positionals
+  let cmd = args.shift()
+  if (flags.version) cmd = 'version'
+  if (cmd === 'help' || flags.help || (!cmd && !argv.length))
+    return { command: 'help', help: usage(cmd === 'help' ? args[0] : cmd) }
+  if (!cmd || (!Object.hasOwn(commands, cmd) && cmd !== 'version'))
+    invalid('未知命令，运行 cutflow --help 查看用法')
+  const supported = new Set([...common, ...(commands[cmd]?.[2]?.split(' ') ?? [])])
+  for (const key of used) if (!supported.has(key)) invalid(cmd + ' 不支持 --' + key)
+  const flag = (k: string) => flags[k] === true
+  const optional = (k: string) => (flags[k] === undefined ? undefined : text(flags[k], '--' + k))
+  const required = (k: string) => text(flags[k], '--' + k)
+  const number = (k: string) => {
+    const raw = optional(k)
+    if (raw === undefined) return
+    if (!Number.isFinite(Number(raw))) invalid('--' + k + ' 需要数字')
+    return Number(raw)
+  }
+  const count = (min: number, max = min) => {
+    if (args.length < min || args.length > max) invalid('请检查位置参数，运行 cutflow ' + cmd + ' --help')
+  }
+  return { command: cmd, args, flag, optional, required, number, count }
+}
+export type Args = Extract<ReturnType<typeof parse>, { args: string[] }>

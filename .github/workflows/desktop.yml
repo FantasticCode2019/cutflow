@@ -61,6 +61,9 @@ jobs:
           CUTFLOW_APP=$(node -e 'console.log(require("path").resolve(process.argv[1]))' "${app[0]}")
           export CUTFLOW_APP
           if [[ "$RUNNER_OS" == "macOS" ]]; then
+            export CUTFLOW_CLI="$(dirname "$CUTFLOW_APP")/../Resources/cutflow"
+            npm run test:cli
+            npm run test:cli-interop
             npm run test:mac-offline
             npm run test:layer-playback
             npm run test:desktop-skills

@@ -1,3 +1,4 @@
+import './build-cli.mjs'
 import { build } from 'esbuild'
 await build({
   entryPoints: ['src/desktop/main.ts', 'src/desktop/preload.ts'],
