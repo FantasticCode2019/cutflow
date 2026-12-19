@@ -9,6 +9,18 @@ import type { Quality } from './frameSize'
 export { checkQuality, frameSize, type Quality } from './frameSize'
 export type Capability = { asr: 'local' | 'remote' | null; llm: string | null }
 export type RecentFile = { key: string; name: string; draft: boolean; modified?: number }
+export const jobChannels = [
+  'assistant',
+  'export',
+  'import',
+  'sync',
+  'proof',
+  'voice-preview',
+  'scenes',
+  'installer',
+] as const
+export type JobChannel = (typeof jobChannels)[number]
+
 export interface Bridge {
   readonly appleSilicon: boolean
   appVersion(): Promise<string>
@@ -53,9 +65,7 @@ export interface Bridge {
   exportQueue(): Promise<QueueItem[]>
   queueAction(action: QueueAction, id?: string): Promise<void>
   onQueue(callback: (items: QueueItem[]) => void): () => void
-  cancel(
-    channel: 'assistant' | 'export' | 'import' | 'sync' | 'proof' | 'voice-preview' | 'scenes' | 'installer',
-  ): void
+  cancel(channel: JobChannel): void
   analyzeScenes(id: string, part?: number): Promise<import('./scenes').SceneAnalysis>
   transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
   identifySpeakers(project: Project, mode?: 'stereo' | 'mixed'): Promise<Cue[]>

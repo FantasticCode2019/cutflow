@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { constants, setPriority } from 'node:os'
 import { resolve } from 'node:path'
 import { resolveMediaBinary } from '../binaries'
+import { waitForClose } from '../childProcesses'
 import { stillOptions } from '../stills'
 
 export const appleSilicon = process.platform === 'darwin' && process.arch === 'arm64'
@@ -38,44 +39,45 @@ export async function run(tool: Tool, args: string[], io: IO = {}): Promise<Buff
   signal?.throwIfAborted()
   const common = ['-hide_banner', '-loglevel', log ? 'info' : 'error']
   if (tool === 'ffmpeg') common.push('-nostdin', '-nostats')
-  return new Promise((accept, reject) => {
-    const child = spawn(binary(tool), [...common, ...args], { windowsHide: true, cwd: io.cwd })
-    if (io.background && child.pid) {
-      // Give interactive playback priority over the queue on busy machines.
-      try {
-        setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL)
-      } catch {
-        // Some managed hosts disallow priority changes. Encoding can continue.
-      }
+  const child = spawn(binary(tool), [...common, ...args], { windowsHide: true, cwd: io.cwd })
+  const closed = waitForClose(child, signal)
+  if (io.background && child.pid) {
+    // Give interactive playback priority over the queue on busy machines.
+    try {
+      setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL)
+    } catch {
+      // Some managed hosts disallow priority changes. Encoding can continue.
     }
-    child.stdin.on('error', () => {
-      /* FFmpeg can close its input early on failure or cancellation. */
-    })
-    child.stdin.end(io.stdin)
-    const stop = () => child.kill('SIGKILL')
-    signal?.addEventListener('abort', stop, { once: true })
-    let err = ''
-    const out: Buffer[] = []
-    child.stdout.on('data', data ?? ((chunk: Buffer) => out.push(chunk)))
-    child.stderr.on('data', (chunk: Buffer) => {
-      err = (err + chunk.toString('utf8')).slice(-2048)
-    })
-    if (log) child.stderr.on('data', lines(log))
-    child.once('error', (error: NodeJS.ErrnoException) => {
-      signal?.removeEventListener('abort', stop)
-      reject(
-        error.code === 'ENOENT'
-          ? new Error(`找不到 ${tool}，请安装 FFmpeg 或指定 CUTFLOW_${tool.toUpperCase()}`)
-          : error,
-      )
-    })
-    child.once('close', (code) => {
-      signal?.removeEventListener('abort', stop)
-      if (signal?.aborted) reject(signal.reason)
-      else if (code !== 0) reject(new Error(`${tool} 处理失败（${code}）\n${err.trim()}`))
-      else accept(Buffer.concat(out))
-    })
+  }
+  child.stdin.on('error', () => {
+    /* FFmpeg can close its input early on failure or cancellation. */
   })
+  child.stdin.end(io.stdin)
+  let err = ''
+  const out: Buffer[] = []
+  child.stdout.on('data', (chunk: Buffer) => {
+    if (signal?.aborted) return
+    if (data) data(chunk)
+    else out.push(chunk)
+  })
+  child.stderr.on('data', (chunk: Buffer) => {
+    err = (err + chunk.toString('utf8')).slice(-2048)
+  })
+  if (log)
+    child.stderr.on(
+      'data',
+      lines((line) => {
+        if (!signal?.aborted) log(line)
+      }),
+    )
+  const code = await closed.catch((error: NodeJS.ErrnoException) => {
+    signal?.throwIfAborted()
+    if (error.code === 'ENOENT')
+      throw new Error(`找不到 ${tool}，请安装 FFmpeg 或指定 CUTFLOW_${tool.toUpperCase()}`)
+    throw error
+  })
+  if (code !== 0) throw new Error(`${tool} 处理失败（${code}）\n${err.trim()}`)
+  return Buffer.concat(out)
 }
 
 export const input = (path: string, rate?: string) => [

@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process'
 import { resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
-import { promisify } from 'node:util'
 import type { Asset } from '../core/types'
 import { binary } from './media/runtime'
+import { capture } from './childProcesses'
 
-const exec = promisify(execFile)
 const rate = 8000
 const block = rate / 100
 const windowSeconds = 45
@@ -16,7 +14,7 @@ const uncertain = '未找到可靠的共同原声，请手动设置机位入点'
 async function readAudio(asset: Asset, signal: AbortSignal) {
   signal.throwIfAborted()
   try {
-    const { stdout } = await exec(
+    const { stdout } = await capture(
       binary('ffmpeg'),
       [
         '-nostdin',
@@ -40,9 +38,7 @@ async function readAudio(asset: Asset, signal: AbortSignal) {
         'pipe:1',
       ],
       {
-        encoding: 'buffer',
         signal,
-        windowsHide: true,
         timeout: 30_000,
         maxBuffer: rate * (windowSeconds + 1) * 2,
       },

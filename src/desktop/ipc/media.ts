@@ -1,0 +1,85 @@
+import { app, dialog } from 'electron'
+import { join } from 'node:path'
+import { checkAssetCount } from '../../core/document'
+import { extensions } from '../assetRegistry'
+import { mediaFingerprint } from '../projectMedia'
+import { alignCamera } from '../sync'
+import { extractAudio } from '../detach'
+import { analyzeScenes } from '../scenes'
+import type { DesktopContext } from './context'
+
+export function registerMedia({ router, jobs, win, registry }: DesktopContext) {
+  const { handle } = router
+  const { run: job } = jobs
+  const { assets, paths } = registry
+  router.on('retain', (ids) => registry.retain(ids))
+  handle('pick', (currentCount) =>
+    job('import', async (signal) => {
+      const { filePaths } = await dialog.showOpenDialog(win, {
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: '视频、图片和音频', extensions }],
+      })
+      checkAssetCount(currentCount + filePaths.length)
+      return registry.ingest(filePaths, signal)
+    }),
+  )
+  handle('drop', (files: string[], currentCount: number) => {
+    checkAssetCount(currentCount + files.length)
+    return job('import', (s) => registry.ingest(files, s))
+  })
+  handle('extractAudio', (id: string, currentCount: number) =>
+    job('import', async (signal) => {
+      checkAssetCount(currentCount + 1)
+      const video = assets.get(id)
+      if (!video || video.kind !== 'video' || !video.hasAudio) throw Error('请选择含原声的视频片段')
+      const { filePaths } = await dialog.showOpenDialog(win, {
+        title: '保存整条原始音频为 FLAC（包含已剪掉的部分）',
+        buttonLabel: '保存原始音频',
+        properties: ['openDirectory', 'createDirectory'],
+      })
+      if (!filePaths[0]) return null
+      signal.throwIfAborted()
+      if ((await mediaFingerprint(video.path)) !== video.fingerprint)
+        throw Error('原片内容已变更，请重新关联素材')
+      const file = await extractAudio(video, filePaths[0], signal)
+      const [audio] = await registry.ingest([file], signal)
+      audio.recording = true
+      return audio
+    }),
+  )
+  handle('demo', () =>
+    job('import', (s) =>
+      registry.ingest(
+        ['veo_sea', 'veo_rain', 'real_city', 'real_fireworks'].map((n) =>
+          join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'samples', n + '.mp4'),
+        ),
+        s,
+      ),
+    ),
+  )
+  handle('speechSample', () =>
+    job('import', (signal) =>
+      registry.ingest(
+        [join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'samples', 'ai_talk_en.mp4')],
+        signal,
+      ),
+    ),
+  )
+  handle('analyzeScenes', (id: string, part: number = 0) =>
+    job('scenes', (signal) => {
+      const asset = assets.get(id),
+        path = paths.get(id)
+      if (!asset || !path) throw Error('请重新导入视频')
+      return analyzeScenes(asset, path, signal, part)
+    }),
+  )
+  handle('align', (primary: string, other: string) =>
+    job('sync', async (signal) => {
+      const a = assets.get(primary),
+        b = assets.get(other)
+      if (!a || !b || a.id === b.id || a.kind !== 'video' || b.kind !== 'video')
+        throw Error('请选择不同的机位视频')
+      return alignCamera(a, b, signal)
+    }),
+  )
+}

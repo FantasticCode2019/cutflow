@@ -24,6 +24,8 @@ type Name = MessageName | RequestName
 export class IpcRouter {
   private handlers = new Map<Name, Handler>()
   private connected = false
+  private closing = false
+  private readonly pending = new Set<Promise<unknown>>()
 
   private add(name: Name, handler: Handler) {
     if (this.connected || this.handlers.has(name)) throw Error('重复注册 IPC · ' + name)
@@ -45,15 +47,21 @@ export class IpcRouter {
     for (const name of [...keys(requests), ...keys(messages)])
       if (!this.handlers.has(name)) throw Error('缺少 IPC 处理器 · ' + name)
     const trusted = ({ senderFrame }: Source) =>
-      senderFrame !== null && senderFrame === currentFrame() && senderFrame.url === page
+      !this.closing && senderFrame != null && senderFrame === currentFrame() && senderFrame.url === page
     for (const name of keys(requests)) {
       const handler = this.handlers.get(name)!
       main.handle(requests[name], async (event, ...args) => {
         if (!trusted(event)) throw Error('无效的请求来源')
         checkRequest(name, args)
-        const result = await handler(...args)
-        checkReply(name, result)
-        return result
+        const request = Promise.resolve(handler(...args))
+        this.pending.add(request)
+        try {
+          const result = await request
+          checkReply(name, result)
+          return result
+        } finally {
+          this.pending.delete(request)
+        }
       })
     }
     for (const name of keys(messages)) {
@@ -64,6 +72,11 @@ export class IpcRouter {
       })
     }
     this.connected = true
+  }
+
+  async shutdown() {
+    this.closing = true
+    await Promise.allSettled(this.pending)
   }
 }
 

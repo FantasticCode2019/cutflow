@@ -26,6 +26,7 @@
     "test:arrange": "node scripts/arrange.mjs",
     "test:proof": "node scripts/proof.mjs",
     "test:queue": "node scripts/queue.mjs",
+    "test:shutdown": "node scripts/shutdown.mjs",
     "test:resume": "node scripts/resume.mjs",
     "test:conversation": "node scripts/conversation.mjs",
     "test:voice": "node scripts/voice.mjs",

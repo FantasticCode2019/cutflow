@@ -1,3 +1,4 @@
+import { jobChannels } from '../../core/bridge'
 import { templates } from '../../core/delivery'
 import { maxAssets } from '../../core/document'
 import { validateEncoding, type Encoding } from '../../core/encoding'
@@ -173,7 +174,7 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
 
 export const messageChecks: { [K in MessageName]: Checks<WireArgs<K>> } = {
   retain: [list(id, maxAssets)],
-  cancel: [oneOf('assistant', 'export', 'import', 'sync', 'proof', 'voice-preview', 'scenes', 'installer')],
+  cancel: [oneOf(...jobChannels)],
 }
 export const eventChecks: Record<keyof Payloads, Check> = {
   status: text,

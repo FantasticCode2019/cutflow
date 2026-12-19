@@ -58,6 +58,7 @@ jobs:
           npm run test:arrange
           npm run test:proof
           npm run test:queue
+          npm run test:shutdown
           npm run test:conversation
           npm run test:resume
           npm run test:voice

@@ -1,0 +1,184 @@
+import { dialog } from 'electron'
+import { basename, resolve } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import type { Project } from '../../core/types'
+import type { ProofStats } from '../../core/proof'
+import type { QueueAction, QueueRequest } from '../../core/exportQueue'
+import { delivery } from '../../core/delivery'
+import { validateEncoding, type Encoding } from '../../core/encoding'
+import { checkQuality, frameSize, type Quality } from '../../core/frameSize'
+import { render } from '../media/render'
+import { packageProject } from '../portable'
+import { batchExport, proof } from '../delivery'
+import { checkSources } from '../projectMedia'
+import { safeName, checkDestination } from './context'
+import type { DesktopContext } from './context'
+
+export function registerDelivery({ router, jobs, win, registry, proofDir, store, queue }: DesktopContext) {
+  const { handle } = router
+  const { run: job } = jobs
+  const { paths } = registry
+  let proofId: string | undefined
+  handle(
+    'proof',
+    (
+      p: Project,
+      frames: Record<string, string>,
+      platform: string = 'current',
+      quality: Quality = 720,
+      selection?: [number, number],
+    ) =>
+      job('proof', async (signal, send) => {
+        registry.hydrate(p)
+        let stats: ProofStats | undefined
+        const path = await proof(
+          p,
+          proofDir,
+          frames,
+          (v) => {
+            send('proof-progress', v)
+          },
+          signal,
+          platform,
+          quality,
+          selection,
+          (value) => {
+            stats = value
+          },
+        )
+        signal.throwIfAborted()
+        if (!stats) throw Error('预览未完成')
+        if (proofId) paths.delete(proofId)
+        proofId = randomUUID()
+        paths.set(proofId, path)
+        return { ...stats, url: 'cutmedia://local/' + proofId }
+      }),
+  )
+  handle('packageProject', (p: Project) =>
+    job('export', async (signal, send) => {
+      registry.hydrate(p)
+      const { filePaths } = await dialog.showOpenDialog(win, {
+        title: '选择工程打包目录',
+        properties: ['openDirectory', 'createDirectory'],
+      })
+      if (!filePaths.length) return null
+      const file = await packageProject(p, filePaths[0], (fraction) => send('progress', fraction), signal)
+      await store.remember(file).catch(() => {})
+      return file
+    }),
+  )
+  // Reserve a destination across async source checks and the queue's initial file stat.
+  const writing = new Set<string>()
+  async function withDestination<T>(path: string, work: () => Promise<T>) {
+    const key = resolve(path).toLowerCase()
+    if (writing.has(key) || queue.isReserved(path)) throw Error('此文件已有导出任务，请使用其他文件名')
+    writing.add(key)
+    try {
+      return await work()
+    } finally {
+      writing.delete(key)
+    }
+  }
+  async function chooseVideo(p: Project, platform: string) {
+    const { filePath } = await dialog.showSaveDialog(win, {
+      defaultPath: safeName(p.name) + (platform === 'current' ? '' : '-' + platform) + '.mp4',
+      filters: [{ name: 'MP4', extensions: ['mp4'] }],
+    })
+    if (filePath) checkDestination(registry, filePath, '.mp4')
+    return filePath
+  }
+  async function chooseBatch() {
+    const { filePaths } = await dialog.showOpenDialog(win, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: '选择批量导出目录',
+    })
+    return filePaths[0]
+  }
+  handle('exportQueue', () => queue.list())
+  handle('queueAction', (action: QueueAction, id?: string) => {
+    if (action === 'retry') {
+      const item = queue.list().find((item) => item.id === id)
+      if (item && item.mode !== 'batch') {
+        checkDestination(registry, item.path, '.mp4')
+        if (writing.has(resolve(item.path).toLowerCase())) throw Error('此文件正在导出中')
+      }
+    }
+    return queue.action(action, id)
+  })
+  handle('enqueueExport', (request: QueueRequest) =>
+    job('export', async (signal) => {
+      const { project, mode, quality, platform } = request
+      const timeline = registry.hydrate(project)
+      checkQuality(quality)
+      validateEncoding(request.encoding)
+      if (!timeline.duration || !['movie', 'batch', 'flat'].includes(mode)) throw Error('无效的导出设置')
+      delivery(project, platform)
+      const path = mode === 'batch' ? await chooseBatch() : await chooseVideo(project, platform)
+      signal.throwIfAborted()
+      if (!path) return null
+      return mode === 'batch'
+        ? queue.enqueue(request, path)
+        : withDestination(path, () => queue.enqueue(request, path))
+    }),
+  )
+  handle('batch', (p: Project, q: Quality, id: string, encoding?: Encoding) =>
+    job('export', async (signal, send) => {
+      registry.hydrate(p)
+      checkQuality(q)
+      validateEncoding(encoding)
+      const dir = await chooseBatch()
+      if (!dir) return null
+      await checkSources(p, true, signal)
+      return batchExport(p, dir, q, id, (v) => send('progress', v), signal, false, encoding)
+    }),
+  )
+  handle(
+    'exportVideo',
+    (
+      p: Project,
+      quality: Quality,
+      captions: Record<string, string>,
+      platform: string = 'current',
+      flatten: boolean = false,
+      encoding?: Encoding,
+    ) =>
+      job('export', async (signal, send) => {
+        const timeline = registry.hydrate(p)
+        const { template, project } = delivery(p, platform)
+        checkQuality(quality)
+        validateEncoding(encoding)
+        if (!timeline.duration) throw Error('无效的导出设置')
+        const filePath = await chooseVideo(p, platform)
+        if (!filePath) return null
+        signal.throwIfAborted()
+        return withDestination(filePath, async () => {
+          await checkSources(project, false, signal)
+          await render(
+            project,
+            timeline,
+            filePath,
+            frameSize(project, quality),
+            captions,
+            (v) => send('progress', v),
+            signal,
+            { ...template, encoding },
+          )
+          if (flatten) {
+            const path = filePath + '.' + randomUUID().slice(0, 8) + '.json'
+            await writeFile(
+              path,
+              JSON.stringify(
+                { clips: [{ src: basename(filePath) }], output: 'rendered-' + basename(filePath) },
+                null,
+                2,
+              ),
+              { flag: 'wx' },
+            )
+            return path
+          }
+          return filePath
+        })
+      }),
+  )
+}

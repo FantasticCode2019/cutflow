@@ -8,6 +8,7 @@ import type { Asset, Cue, Project, SourceRange } from '../core/types'
 import { audioSpans, projectAudio } from './audioSpans'
 import { env, post, simplified } from './intelligence'
 import { binary } from './media/runtime'
+import { waitForClose } from './childProcesses'
 import { AnalysisCache, clearAnalysisCache, executableSignature, fileSignature } from './transcriptCache'
 
 type Language = 'auto' | 'zh' | 'en' | 'translate-en'
@@ -97,40 +98,37 @@ async function run(
 ): Promise<string> {
   signal.throwIfAborted()
   const timeout = AbortSignal.timeout(15 * 60_000)
-  const stop = AbortSignal.any([signal, timeout])
-  return new Promise((accept, reject) => {
-    const child = spawn(command, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
-    const kill = () => child.kill('SIGKILL')
-    stop.addEventListener('abort', kill, { once: true })
-    let log = ''
-    let percent = 0
-    let unsupported = false
-    child.stderr.on('data', (data: Buffer) => {
-      log = (log + data.toString()).slice(-4096)
-      // whisper-cli otherwise continues in English transcription mode.
-      if (args.includes('-tr') && /model is not multilingual/i.test(log)) {
-        unsupported = true
-        kill()
-        return
-      }
-      if (!onPercent || stop.aborted) return
-      for (const match of log.matchAll(/progress\s*=\s*(\d+)%/gi)) {
-        const next = Number(match[1])
-        if (next <= percent || next > 100) continue
-        percent = next
-        onPercent(percent)
-      }
-    })
-    child.once('error', () => reject(new Error(message)))
-    child.once('close', (code) => {
-      stop.removeEventListener('abort', kill)
-      if (signal.aborted) reject(signal.reason)
-      else if (unsupported) reject(new Error('原声译英需要本地 Whisper 多语言模型'))
-      else if (timeout.aborted) reject(new Error('转录超时，请检查语音模型或设备性能'))
-      else if (code !== 0) reject(new Error(message))
-      else accept(log)
-    })
+  const unsupported = new AbortController()
+  const stop = AbortSignal.any([signal, timeout, unsupported.signal])
+  const child = spawn(command, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
+  const closed = waitForClose(child, stop)
+  let log = ''
+  let percent = 0
+  child.stderr.on('data', (data: Buffer) => {
+    if (stop.aborted) return
+    log = (log + data.toString()).slice(-4096)
+    // whisper-cli otherwise continues in English transcription mode.
+    if (args.includes('-tr') && /model is not multilingual/i.test(log)) {
+      unsupported.abort(new Error('原声译英需要本地 Whisper 多语言模型'))
+      return
+    }
+    if (!onPercent) return
+    for (const match of log.matchAll(/progress\s*=\s*(\d+)%/gi)) {
+      if (stop.aborted) return
+      const next = Number(match[1])
+      if (next <= percent || next > 100) continue
+      percent = next
+      onPercent(percent)
+    }
   })
+  const code = await closed.catch(() => {
+    signal.throwIfAborted()
+    unsupported.signal.throwIfAborted()
+    if (timeout.aborted) throw new Error('转录超时，请检查语音模型或设备性能')
+    throw new Error(message)
+  })
+  if (code !== 0) throw new Error(message)
+  return log
 }
 
 async function extract(asset: Asset, offset: number, duration: number, wav: string, signal: AbortSignal) {

@@ -10,21 +10,26 @@ import { even, opaqueStill, ratio, seconds, type Stream } from './format'
 
 const compatible = new WeakMap<Asset, boolean>()
 
-export async function probe(path: string): Promise<Asset> {
+export async function probe(path: string, signal?: AbortSignal): Promise<Asset> {
+  signal?.throwIfAborted()
   path = resolve(path)
   const info = await stat(path)
   if (!info.isFile()) throw new Error('请选择本地视频、音频或图片文件')
   const still = !!stillFormat(path)
   if (still) await checkStillHeader(path, info.size)
-  const result = await run('ffprobe', [
-    ...(still ? ['-count_frames', '-read_intervals', '%+#2'] : []),
-    '-show_entries',
-    'format=duration:stream=codec_type,codec_name,pix_fmt,duration,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_read_frames:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate' +
-      (still ? ':frame_side_data=rotation' : ''),
-    '-of',
-    'json',
-    ...input(path),
-  ])
+  const result = await run(
+    'ffprobe',
+    [
+      ...(still ? ['-count_frames', '-read_intervals', '%+#2'] : []),
+      '-show_entries',
+      'format=duration:stream=codec_type,codec_name,pix_fmt,duration,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_read_frames:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate' +
+        (still ? ':frame_side_data=rotation' : ''),
+      '-of',
+      'json',
+      ...input(path),
+    ],
+    { signal },
+  )
   const { streams, format, frames }: { streams: Stream[]; format: { duration?: string }; frames?: Stream[] } =
     JSON.parse(result.toString())
   const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
@@ -158,6 +163,19 @@ function queueWaveform(path: string, duration: number, signal?: AbortSignal) {
   return task
 }
 
+// Publish completed auxiliary files atomically, including when the user
+// cancels an import while writing the waveform.
+async function writeCache(path: string, data: Buffer | string, signal?: AbortSignal) {
+  const temp = path + '.' + randomUUID()
+  try {
+    await writeFile(temp, data, { signal })
+    signal?.throwIfAborted()
+    await rename(temp, path)
+  } finally {
+    await rm(temp, { force: true })
+  }
+}
+
 type Preview = { path: string; poster?: string; peaks?: number[] }
 
 async function cacheKey(path: string) {
@@ -177,7 +195,7 @@ export async function prepare(
   const key = await cacheKey(asset.path)
   await mkdir(cacheDir, { recursive: true })
   const preview: Preview = { path: asset.path }
-  const direct = compatible.get(asset) ?? compatible.get(await probe(asset.path))
+  const direct = compatible.get(asset) ?? compatible.get(await probe(asset.path, signal))
   if (!direct) {
     preview.path = join(cacheDir, key + (asset.kind === 'video' ? '.mp4' : '.m4a'))
     await makeProxy(asset, preview.path, signal)
@@ -225,7 +243,7 @@ export async function prepare(
     }
     if (!preview.peaks) {
       preview.peaks = await queueWaveform(preview.path, asset.duration, signal).catch(() => undefined)
-      if (preview.peaks) await writeFile(cache, JSON.stringify(preview.peaks)).catch(() => {})
+      if (preview.peaks) await writeCache(cache, JSON.stringify(preview.peaks), signal).catch(() => {})
     }
   }
   signal?.throwIfAborted()
@@ -311,14 +329,7 @@ export async function filmstrip(
     )
     if (!jpeg.length) return
     await mkdir(cacheDir, { recursive: true })
-    const temp = cache + '.' + randomUUID()
-    try {
-      await writeFile(temp, jpeg)
-      signal.throwIfAborted()
-      await rename(temp, cache)
-    } finally {
-      await rm(temp, { force: true })
-    }
+    await writeCache(cache, jpeg, signal)
     return 'data:image/jpeg;base64,' + jpeg.toString('base64')
   } catch {
     signal.throwIfAborted()

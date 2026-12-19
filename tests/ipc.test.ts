@@ -8,7 +8,7 @@ import { checkRequest, checkReply } from '../src/desktop/ipc/validation'
 
 type Main = Parameters<IpcRouter['connect']>[0]
 const url = 'file:///cutflow/index.html'
-function harness() {
+function harness(wait?: Promise<void>) {
   const invoke = new Map<string, Parameters<Main['handle']>[1]>()
   const send = new Map<string, Parameters<Main['on']>[1]>()
   const ipc: Main = {
@@ -18,8 +18,9 @@ function harness() {
   const frame = { url }
   const calls: unknown[] = []
   const router = new IpcRouter()
-  router.handle('drop', (paths, count) => {
+  router.handle('drop', async (paths, count) => {
     calls.push([paths, count])
+    if (wait) await wait
     return []
   })
   router.on('cancel', (key) => {
@@ -128,4 +129,27 @@ test('request shapes, optional arguments and replies are checked at the IPC boun
   assert.throws(() => checkReply('checkInstaller', true))
   assert.throws(() => checkReply('recent', [{ key: 'x', name: 'name', draft: 'false' }]))
   assert.throws(() => checkReply('exportQueue', [{ status: 'running' }]))
+})
+
+test('shutdown stops accepting messages and waits for all earlier invocations to settle', async () => {
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { invoke, send, frame, calls, router } = harness(wait)
+  const source = { senderFrame: frame }
+  const drop = () => invoke.get('drop')!(source, ['movie.mp4'], 0)
+  const pending = drop()
+  let finished = false
+  const drained = router.shutdown().then(() => {
+    finished = true
+  })
+  await assert.rejects(drop(), /来源/)
+  send.get('retain')!(source, [])
+  assert.equal(calls.length, 1)
+  assert(!finished)
+  release()
+  assert.deepEqual(await pending, [])
+  await drained
+  assert(finished)
 })

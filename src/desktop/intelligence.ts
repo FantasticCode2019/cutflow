@@ -1,17 +1,15 @@
 import { Converter } from 'opencc-js/t2cn'
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { compile, outputSpan, toSource, validate, validateOutputCuts, type OutputCut } from '../core/timeline'
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
 import { binary } from './media/runtime'
+import { capture } from './childProcesses'
 import { visibleCues } from '../core/captionTranslation'
 import { soundtrackAssets } from '../core/finishing'
 
-const run = promisify(execFile)
 let toChinese: ((text: string) => string) | undefined
 export function simplified(text: string) {
   if (!/\p{Script=Han}/u.test(text)) return text
@@ -81,10 +79,10 @@ async function whisper(data: Uint8Array, model: string, signal: AbortSignal) {
   const webm = join(dir, 'command.webm')
   const wav = join(dir, 'command.wav')
   const output = join(dir, 'command')
-  const options = { signal, windowsHide: true, timeout: 120_000 }
+  const options = { signal, timeout: 120_000 }
   try {
     await writeFile(webm, data, { signal })
-    const { stderr } = await run(
+    const { stderr } = await capture(
       binary('ffmpeg'),
       [
         '-nostdin',
@@ -112,9 +110,9 @@ async function whisper(data: Uint8Array, model: string, signal: AbortSignal) {
       options,
     )
     // Do not ask Whisper to invent a command from a silent microphone.
-    const peak = stderr.match(/max_volume:\s*(-?[\d.]+) dB/)
+    const peak = stderr.toString().match(/max_volume:\s*(-?[\d.]+) dB/)
     if (!peak || Number(peak[1]) < -70) return ''
-    await run(
+    await capture(
       env('WHISPER_BIN') || 'whisper-cli',
       ['-m', model, '-l', 'zh', '-f', wav, '-otxt', '-of', output],
       options,
