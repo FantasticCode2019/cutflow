@@ -2,7 +2,7 @@
 
 面向 macOS 和 Windows 的非破坏性视频剪辑工作台。手动剪辑、中文指令和语音操作共用一条时间线。你可以随时暂停助手，修改或撤销其中一步，再继续执行。原始素材保持不变。
 
-[开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [macOS 与 Windows 测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
+[交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [macOS 与 Windows 测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
 
 ## 打开应用
 
