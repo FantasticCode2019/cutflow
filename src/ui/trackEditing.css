@@ -167,17 +167,24 @@
 /* Keep detached recordings above music without adding a blank row to
    projects that contain only one of the two kinds of audio. */
 .tracks .lanes.split-audio .rows {
-  grid-template-rows: var(--ruler) 1fr 2fr 1.15fr repeat(2, 1fr);
+  grid-template-rows: var(--ruler) 1fr 2fr 1.15fr repeat(var(--audio-rows), 1fr);
 }
 .tracks .lanes.split-audio.has-effects .rows {
+  /* A transition can expose two recorded voices alongside the music bed.
+     Leave them clickable and let the effects area scroll within the rest. */
+  --row-gap: 4px;
+  --effects-room: calc(
+    100% - var(--ruler) - 78px - 20px * var(--audio-rows) - var(--row-gap) * (var(--audio-rows) + 3)
+  );
+  gap: var(--row-gap);
   grid-template-rows:
-    var(--ruler) minmax(20px, 1fr) minmax(var(--effects-min), 1.25fr)
-    minmax(36px, 2fr) minmax(22px, 1.15fr) repeat(2, minmax(20px, 1fr));
+    var(--ruler) minmax(20px, 1fr) minmax(min(var(--effects-min), var(--effects-room)), 1.25fr)
+    minmax(36px, 2fr) minmax(22px, 1.15fr) repeat(var(--audio-rows), minmax(20px, 1fr));
 }
 @media (max-height: 880px) {
   .tracks .lanes.split-audio.has-effects .rows {
     --effects-min: max(25px, calc(min(2, var(--effect-depth)) * 17px));
-    gap: 3px;
+    --row-gap: 3px;
   }
 }
 .tracks .music-lane .cue {

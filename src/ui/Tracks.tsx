@@ -41,6 +41,7 @@ import { cutMarkers } from '../core/silenceMarkers'
 import { nearestSnap, snapPoints } from '../core/snapping'
 import { edgeTrim, frame, type TrimEdge } from '../core/edgeTrim'
 import { checkDetach } from '../core/detach'
+import { audioLanes } from '../core/recordingPlayback'
 import { useTrackDrop } from './useTrackDrop'
 import { LayerBlocks, type LayerCue } from './LayerBlocks'
 import './effects.css'
@@ -424,18 +425,18 @@ export function Tracks({
   }
   const opById = useMemo(() => new Map(p.operations.map((o) => [o.id, o])), [p.operations])
   const soundRows = useMemo(() => {
-    const recordings: Timeline['music'] = []
-    const music: Timeline['music'] = []
-    for (const cue of t.music) {
-      if (opById.get(cue.id)?.detached) recordings.push(cue)
-      else music.push(cue)
-    }
-    const rows = [
-      { label: '分离音频', Symbol: FileAudio2, cues: recordings, detached: true },
-      { label: '音乐', Symbol: Music2, cues: music, detached: false },
-    ]
-    return rows.filter((row) => row.cues.length || (!row.detached && !t.music.length))
-  }, [t.music, opById])
+    const lanes = audioLanes(t.music.filter((cue) => cue.detached))
+    const rows = lanes.map((cues, i) => ({
+      label: lanes.length > 1 ? '分离 ' + (i + 1) : '分离音频',
+      Symbol: FileAudio2,
+      cues,
+      detached: true,
+    }))
+    const music = t.music.filter((cue) => !cue.detached)
+    if (music.length || !rows.length)
+      rows.push({ label: '音乐', Symbol: Music2, cues: music, detached: false })
+    return rows
+  }, [t.music])
   const effects = useMemo(() => effectLayout(t, opById), [t, opById])
   const showEffects = effects.depth > 0
   const hasLayers = effects.tracks.length > 0
@@ -576,7 +577,7 @@ export function Tracks({
           (hasLayers ? ' has-layers' : '') +
           (soundRows.length > 1 ? ' split-audio' : '')
         }
-        style={showEffects ? ({ '--effect-depth': effects.depth } as CSSProperties) : undefined}
+        style={{ '--effect-depth': effects.depth, '--audio-rows': soundRows.length } as CSSProperties}
       >
         <div className="track-names rows">
           <small>{compared ? '方案' : original ? '原片' : '时间线'}</small>
@@ -791,7 +792,8 @@ export function Tracks({
                 {cues.map((c) => {
                   const track = opById.get(c.id)!
                   const name = assetById.get(c.assetId)?.name
-                  const title = label + ' · ' + name + ' · ' + stamp(c.start) + ' – ' + stamp(c.end)
+                  const speed = c.speed && c.speed !== 1 ? c.speed + '× · ' : ''
+                  const title = label + ' · ' + speed + name + ' · ' + stamp(c.start) + ' – ' + stamp(c.end)
                   function choose(edit = false) {
                     focus(track, edit)
                     // A cut can leave several visible pieces of one recording.
@@ -799,7 +801,7 @@ export function Tracks({
                   }
                   return (
                     <button
-                      key={c.id + ':' + c.start}
+                      key={c.id + ':' + (c.sourceStart ?? c.start)}
                       type="button"
                       data-operation
                       className={'cue' + (op?.id === c.id ? ' active' : '')}
@@ -814,6 +816,7 @@ export function Tracks({
                       }}
                     >
                       <Symbol />
+                      {speed}
                       {name}
                     </button>
                   )

@@ -11,6 +11,8 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { clipAt } from '../core/timeline'
+import { recordingGain } from '../core/detach'
+import { nextAudio, recordingPlayback } from '../core/recordingPlayback'
 import { graphicKey } from '../core/graphics'
 import { drawGraphics, graphicFrames } from './graphics'
 import { frameSize } from '../core/bridge'
@@ -145,11 +147,8 @@ function player(
     el.volume = m.volume
     return el
   })
-  // A single recording can have hundreds of cuts. Share one non-looping
-  // player across the non-overlapping sections instead of opening a file per cut.
-  const takes = t.music.filter((m) => m.detached).sort((a, b) => a.start - b.start)
-  const recording = takes.length ? new Audio() : undefined
-  let take: (typeof takes)[number] | undefined
+  const { separate, lanes } = recordingPlayback(t, byId)
+  const recordings = lanes.map((takes) => ({ takes, el: new Audio(), index: -1 }))
   let index = -1,
     front = videos[1].style.visibility === 'visible' ? 1 : 0,
     frame = 0,
@@ -162,7 +161,7 @@ function player(
     for (const video of videos) video.pause()
     if (shown && !overlay?.error) syncOverlay(clock.time, true)
     music.forEach((a) => a.pause())
-    recording?.pause()
+    for (const { el } of recordings) el.pause()
     onPlaying(false)
   }
   const fail = () => {
@@ -199,36 +198,27 @@ function player(
     if (running && overlay.paused && !overlay.ended) start(overlay)
   }
   function syncRecording(time: number, force: boolean) {
-    if (!recording) return
-    const previous = take
-    if (!take || time < take.start || time >= take.end) {
-      let lo = 0,
-        hi = takes.length
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1
-        if (takes[mid].end <= time) lo = mid + 1
-        else hi = mid
+    if (muted) return
+    for (const lane of recordings) {
+      const { el, takes } = lane
+      const index = nextAudio(takes, time)
+      const take = takes[index]
+      const changed = index !== lane.index
+      lane.index = index
+      if (!take || time < take.start) {
+        if (!el.paused) el.pause()
+        if (take && changed) load(el, take.assetId, take.mediaOffset ?? 0)
+        continue
       }
-      take = takes[lo]
+      const speed = take.speed ?? 1
+      const position = (time - take.start) * speed + (take.mediaOffset ?? 0)
+      const drift = Math.abs(el.currentTime - position)
+      if (changed || force || (!el.seeking && drift > 0.08 * speed)) load(el, take.assetId, position)
+      if (el.playbackRate !== speed) el.playbackRate = speed
+      const gain = recordingGain(t, take, time)
+      if (el.volume !== gain) el.volume = gain
+      if (running && el.paused && !el.ended) start(el)
     }
-    if (!take || time < take.start || muted) {
-      if (!recording.paused) recording.pause()
-      if (take && !muted && take !== previous) {
-        load(recording, take.assetId, take.mediaOffset ?? 0)
-        recording.volume = take.volume
-      }
-      return
-    }
-    const position = time - take.start + (take.mediaOffset ?? 0)
-    if (
-      take !== previous ||
-      force ||
-      (!recording.seeking && Math.abs(recording.currentTime - position) > 0.08)
-    ) {
-      load(recording, take.assetId, position)
-      recording.volume = take.volume
-    }
-    if (running && recording.paused && !recording.ended) start(recording)
   }
   function update(time: number, force = false) {
     clock.tick(time)
@@ -297,7 +287,7 @@ function player(
     v.style.transform = 'scale(' + c.zoom + ')'
     v.playbackRate = c.speed
     v.volume = c.volume
-    v.muted = muted
+    v.muted = muted || separate.has(c)
     if (running && v.paused) start(v)
     if (index !== n) {
       index = n
@@ -348,6 +338,7 @@ function player(
     onPlaying(true)
     start(current())
     syncOverlay(clock.time, true)
+    syncRecording(clock.time, true)
     frame = requestAnimationFrame(loop)
   }
   for (const v of videos) v.onerror = fail
@@ -371,7 +362,7 @@ function player(
       v.onerror = null
       v.pause()
     }
-    for (const a of recording ? [...music, recording] : music) {
+    for (const a of [...music, ...recordings.map((lane) => lane.el)]) {
       a.pause()
       a.removeAttribute('src')
       a.load()

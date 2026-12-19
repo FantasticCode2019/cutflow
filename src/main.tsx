@@ -619,9 +619,8 @@ function App() {
     if (kind !== 'split' && end <= start) return notify('请在视频结束前选择范围')
     if (kind === 'effect') {
       const transition = effectDraft('transition', p, range ? start : 0, range ? end : t.sourceDuration)
-      // A trial crossfade can be incompatible with an existing audio edit.
-      // Keep the effect picker available with a neutral color adjustment.
-      if (!edited.music.some((m) => m.detached) && !edited.overlays?.some((o) => o.layer)) {
+      // A trial crossfade can move two overlays onto the same track.
+      if (!edited.overlays?.some((o) => o.layer)) {
         const test = compile({ ...p, operations: [...p.operations, transition] })
         if (test.transitions?.some((x) => x.id === transition.id)) return show(transition)
       }
