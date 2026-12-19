@@ -1,0 +1,59 @@
+.silence-group {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  margin: 8px 0 3px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.silence-group.active {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.silence-group .silence-select {
+  flex: 1;
+  padding: 5px 6px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.silence-group .silence-select svg {
+  color: var(--muted);
+}
+.silence-group.active .silence-select svg,
+.silence-group.active .silence-select strong {
+  color: var(--accent);
+}
+.silence-group strong,
+.silence-group small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.silence-group strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.silence-group small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.silence-group .silence-restore {
+  flex-shrink: 0;
+  padding: 7px;
+  font-size: 12px;
+  gap: 4px;
+}
+.silence-group .silence-restore svg {
+  width: 14px;
+  height: 14px;
+}
+@container (max-width: 224px) {
+  .silence-restore span {
+    display: none;
+  }
+}
