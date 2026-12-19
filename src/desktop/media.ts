@@ -797,17 +797,54 @@ export async function render(
   }
 
   const mix: string[] = []
-  for (const track of timeline.music) {
+  const recordings: string[] = []
+  const recordingInputs = new Map<string, number>()
+  let cursor = 0
+  for (const track of [...timeline.music].sort((a, b) => a.start - b.start)) {
     const asset = assets.get(track.assetId)
     if (!asset?.hasAudio) throw new Error('背景音乐缺少音轨')
     span(track.start, track.end)
     check(track.volume, 0, 1)
+    if (track.detached) {
+      // Detached sections never overlap. Assemble a single output track so a
+      // long cut list doesn't generate a full leading delay for every section.
+      const start = Math.round(track.start * HZ)
+      const end = Math.round(track.end * HZ)
+      const count = end - start
+      if (!count) continue
+      if (start < cursor) throw Error('分离音轨不能互相重叠')
+      if (start > cursor) {
+        const gap = `[gap${recordings.length}]`
+        graph.push(`anullsrc=r=${HZ}:cl=stereo,${stereo},atrim=end_sample=${start - cursor}${gap}`)
+        recordings.push(gap)
+      }
+      // Trim independently from one non-looping decoder per file, even if
+      // the same recording appears under several IDs or in reverse order.
+      const path = resolve(asset.path)
+      const slot = recordingInputs.get(path) ?? addInput(path)
+      recordingInputs.set(path, slot)
+      const offset = track.mediaOffset ?? 0
+      check(offset, 0, asset.duration)
+      const part = `[recording${recordings.length}]`
+      graph.push(
+        `[${slot}:a:0]atrim=start=${seconds(offset)}:end=${seconds(offset + (track.end - track.start))},` +
+          `asetpts=PTS-STARTPTS,${stereo},volume=${track.volume},apad=whole_len=${count},` +
+          `atrim=end_sample=${count},asetpts=N/SR/TB${part}`,
+      )
+      recordings.push(part)
+      cursor = end
+      continue
+    }
     const slot = addInput(asset.path, true)
     graph.push(
       `[${slot}:a:0]atrim=start=${seconds(track.mediaOffset ?? 0)}:duration=${seconds(track.end - track.start)},asetpts=PTS-STARTPTS,${stereo},` +
         `volume=${track.volume},adelay=${Math.round(track.start * HZ)}S:all=1[m${slot}]`,
     )
     mix.push(`[m${slot}]`)
+  }
+  if (recordings.length) {
+    graph.push(`${recordings.join('')}concat=n=${recordings.length}:v=0:a=1[detached]`)
+    mix.push('[detached]')
   }
 
   // Keep the staging file on the same volume as the destination. A cancelled
