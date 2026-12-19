@@ -9,6 +9,29 @@ export type Scene = { start: number; end: number; frames: SceneFrame[] }
 export type SceneAnalysis = { assetId: string; start: number; end: number; scenes: Scene[] }
 export type SceneMatch = { scene: Scene; frame: SceneFrame; asset: Asset }
 
+// Similar palettes can hide a hard cut in the regional averages. For
+// borderline cases require both a distinct spatial change and a jump above
+// local motion on both sides, to avoid dividing a continuous pan or fade.
+function abrupt(frames: SceneFrame[], i: number, delta: number) {
+  if (delta >= 38) return true
+  const before = frames[i - 2],
+    left = frames[i - 1],
+    right = frames[i],
+    after = frames[i + 1]
+  if (delta < 22 || !before || !after) return false
+  const motion = Math.max(
+    visualDistance(before.visual, left.visual),
+    visualDistance(right.visual, after.visual),
+  )
+  if (delta < 2.5 * motion) return false
+  let total = 0
+  for (let p = 0; p < right.pixels.length; p += 4) {
+    for (let channel = 0; channel < 3; channel++)
+      total += Math.abs(right.pixels[p + channel] - left.pixels[p + channel])
+  }
+  return total >= 30 * sceneSize.width * sceneSize.height * 3
+}
+
 // Consecutive changes in composition or palette suggest a hard cut. A
 // single-frame flash between two similar frames shouldn't divide the shot.
 export function sceneBoundaries(frames: SceneFrame[], end: number) {
@@ -17,9 +40,10 @@ export function sceneBoundaries(frames: SceneFrame[], end: number) {
   for (const [i, frame] of frames.entries()) {
     const next = frames[i + 1]
     const delta = previous ? visualDistance(previous.visual, frame.visual) : 0
-    if (previous && delta >= 38 && next && visualDistance(previous.visual, next.visual) < 16) continue
+    const cut = abrupt(frames, i, delta)
+    if (previous && cut && next && visualDistance(previous.visual, next.visual) < 16) continue
     let scene = scenes.at(-1)
-    if (!scene || delta >= 38) {
+    if (!scene || cut) {
       if (scene) scene.end = frame.time
       scene = { start: frame.time, end, frames: [frame] }
       scenes.push(scene)

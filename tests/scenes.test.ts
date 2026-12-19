@@ -33,6 +33,20 @@ test('handling flashes and changes within shots keeps the original matching time
   assert.equal(scenes[0].end, 1.25)
 })
 
+test('an isolated spatial jump separates similarly colored shots but a gradual ramp stays intact', () => {
+  const make = (values: number[]) =>
+    sceneBoundaries(
+      values.map((gray, i) => frame(i / 4, gray, gray, gray)),
+      values.length / 4,
+    )
+  assert.deepEqual(
+    make([60, 60, 100, 100]).map((s) => s.start),
+    [0, 0.5],
+  )
+  assert.equal(make([60, 100, 140, 180]).length, 1)
+  assert.equal(make([60, 60, 100, 60, 60]).length, 1)
+})
+
 test('FFmpeg can index and match individual shots, append a subrange, and preserve unrelated edits', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'cutflow-scenes-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
