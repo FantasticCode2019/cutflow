@@ -594,6 +594,45 @@ async function captionTrack(
   return manifest
 }
 
+// Skip long unused introductions on indexed movie inputs. A seek into a
+// variable-rate gap can land on a keyframe whose DTS precedes the cut but
+// whose picture belongs *after* it. Keep full decoding in ambiguous cases.
+async function seekStart(asset: Asset, from: number, signal: AbortSignal) {
+  if (from < 30 || !/\.(mp4|m4v|mov)$/i.test(asset.path)) return 0
+  const start = Math.floor(from) - 2
+  try {
+    const result = await run(
+      'ffprobe',
+      [
+        '-select_streams',
+        'V:0',
+        '-read_intervals',
+        start + '%+#1',
+        '-show_entries',
+        'packet=pts_time,flags:format=start_time,format_name',
+        '-of',
+        'json',
+        ...input(asset.path),
+      ],
+      { signal },
+    )
+    const { packets, format } = JSON.parse(result.toString())
+    const first = packets?.[0]
+    if (
+      format?.format_name?.startsWith('mov,') &&
+      Number(format.start_time) === 0 &&
+      first?.flags?.startsWith('K') &&
+      !first.flags.includes('D') &&
+      Number(first.pts_time) > 0 &&
+      Number(first.pts_time) <= start
+    )
+      return start
+  } catch {
+    signal.throwIfAborted()
+  }
+  return 0
+}
+
 export async function render(
   project: Project,
   timeline: Timeline,
@@ -640,7 +679,13 @@ export async function render(
     check(clip.motion ?? 1, 1, 1.5)
     const previous = timeline.clips[i - 1]
     // One decoder for adjacent edits of the same source, including silence cuts.
-    if (!previous || previous.assetId !== clip.assetId || clip.in < previous.out - 1e-6) addInput(asset.path)
+    if (!previous || previous.assetId !== clip.assetId || clip.in < previous.out - 1e-6) {
+      const seek = await seekStart(asset, clip.in, signal)
+      // Keep the preceding GOP and restore the original video/audio timebase
+      // for every clip sharing this decoder, including off-grid split points.
+      if (seek) inputs.push('-ss', String(seek), '-noaccurate_seek', '-itsoffset', String(seek))
+      addInput(asset.path)
+    }
     const cut = `start=${seconds(clip.in)}:end=${seconds(clip.out)}`
     // Round absolute boundaries on each stream's grid, not individual clip lengths.
     const frames = Math.round(clip.end * FPS) - Math.round(clip.start * FPS)

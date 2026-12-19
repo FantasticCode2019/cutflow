@@ -140,6 +140,59 @@ test('cuts retain the frame on screen across sparse CFR and variable frame-rate 
   }
 })
 
+test('late MP4 cuts match sequential decoding for shared clips and a future VFR keyframe', async (t) => {
+  const dir = await workdir(t)
+  const signal = AbortSignal.timeout(30_000)
+  for (const gap of [false, true]) {
+    const src = join(dir, gap ? 'gap.mp4' : 'regular.mp4')
+    ff(
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=s=160x96:r=10:d=38',
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=0.1*sin(337*2*PI*t)|0.1*sin(463*2*PI*t):s=48000:d=38',
+      '-vf',
+      gap ? "select='not(between(t,20,35.1))'" : 'null',
+      '-fps_mode',
+      'vfr',
+      '-c:v',
+      'libx264',
+      '-g',
+      '30',
+      '-force_key_frames',
+      '35.2',
+      '-c:a',
+      'aac',
+      src,
+    )
+    // A different extension exercises the sequential path on identical bytes.
+    const reference = src + '.mkv'
+    await link(src, reference)
+    const cut = async (file: string) => {
+      const p = project(await probe(file))
+      p.operations = [
+        { id: 'head', kind: 'cut', start: 0, end: 34.35, status: 'applied' },
+        { id: 'skip', kind: 'cut', start: 35.8, end: 36.25, status: 'applied' },
+        { id: 'tail', kind: 'cut', start: 37, end: p.assets[0].duration, status: 'applied' },
+      ]
+      const out = file + '.out.mp4'
+      await render(p, compile(p), out, size, {}, () => {}, signal)
+      return {
+        picture: ff('-i', out, '-vf', 'scale=16:10,format=gray', '-f', 'rawvideo', '-'),
+        sound: ff('-i', out, '-f', 's16le', '-'),
+      }
+    }
+    const actual = await cut(src)
+    const expected = await cut(reference)
+    assert.equal(actual.picture.length, 66 * 160)
+    assert.ok(actual.picture.equals(expected.picture), 'all source timestamps preserved')
+    assert.ok(actual.sound.equals(expected.sound), 'stereo sample alignment preserved')
+  }
+})
+
 test('render maps cuts, retiming, silence, caption boundaries and looping music to output time', async (t) => {
   const dir = await workdir(t)
   const src = join(dir, '黑场.mp4')
