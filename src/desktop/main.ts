@@ -214,7 +214,9 @@ handle('extract-audio', (id: string, currentCount: number) =>
     if ((await mediaFingerprint(video.path)) !== video.fingerprint)
       throw Error('原片内容已变更，请重新关联素材')
     const file = await extractAudio(video, filePaths[0], signal)
-    return (await ingest([file], signal))[0]
+    const [audio] = await ingest([file], signal)
+    audio.recording = true
+    return audio
   }),
 )
 handle('demo', () =>
@@ -317,6 +319,9 @@ async function openProject(file: string) {
     if (!found) return null
     const result = await ingest(found.files, signal)
     verifyLoaded(found.kept, result)
+    result.forEach((a, i) => {
+      if (a.kind === 'audio' && found.kept[i].recording === true) a.recording = true
+    })
     relinked = found.kept.length !== p.assets.length || found.kept.some((a, i) => a.path !== found.files[i])
     p.assets = found.kept
     return result

@@ -95,7 +95,7 @@ export function soundtrackAssets(project: Project) {
     ),
   )
   return project.assets.filter(
-    (a) => a.kind === 'audio' && a.hasAudio && a.duration > 0 && !recordings.has(a.id),
+    (a) => a.kind === 'audio' && a.hasAudio && a.duration > 0 && !a.recording && !recordings.has(a.id),
   )
 }
 

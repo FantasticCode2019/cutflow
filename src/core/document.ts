@@ -57,10 +57,13 @@ export function serialize(project: Project) {
   return JSON.stringify(
     {
       ...project,
-      version: needsVersion2(project) || project.assets.some((a) => a.still) ? 2 : 1,
-      assets: project.assets.map(({ id, path, fingerprint, duration }) =>
-        fingerprint ? { id, path, fingerprint, duration } : { id, path },
-      ),
+      version: needsVersion2(project) || project.assets.some((a) => a.still || a.recording) ? 2 : 1,
+      assets: project.assets.map(({ id, path, fingerprint, duration, recording }) => ({
+        id,
+        path,
+        ...(fingerprint ? { fingerprint, duration } : {}),
+        recording: recording || undefined,
+      })),
     },
     null,
     2,

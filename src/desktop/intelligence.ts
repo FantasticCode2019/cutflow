@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { compile, outputSpan, toSource, validate, validateOutputCuts, type OutputCut } from '../core/timeline'
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
 import { binary } from './media'
+import { soundtrackAssets } from '../core/finishing'
 
 const run = promisify(execFile)
 let toChinese: ((text: string) => string) | undefined
@@ -325,7 +326,7 @@ export async function plan(
   if (!prompt.trim()) throw new Error('请输入剪辑指令')
   const library = new Map<string, Asset>()
   const inSequence = new Set(project.sequence)
-  const audio = project.assets.filter((asset) => asset.kind === 'audio')
+  const audio = soundtrackAssets(project)
   const video = project.assets
     .filter((asset) => asset.kind === 'video')
     .sort((a, b) => Number(inSequence.has(a.id)) - Number(inSequence.has(b.id)))

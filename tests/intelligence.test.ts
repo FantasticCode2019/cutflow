@@ -211,6 +211,22 @@ test('planning omits private metadata and maps output time through a speed chang
   )
 })
 
+test('model music choices omit detached recordings even after their operation is removed', async (t) => {
+  configure()
+  const p = structuredClone(project)
+  p.assets.unshift({ ...p.assets[1], id: 'voice', recording: true, duration: 50 })
+  let body = ''
+  t.mock.method(globalThis, 'fetch', (_url: URL, init: RequestInit) => {
+    body = String(init.body)
+    return chat([{ kind: 'music', start: 0, end: 2, assetId: 'audio1' }])
+  })
+  const ops = await plan('配乐', p, timeline, 1, undefined, controller.signal)
+  assert.equal(ops[0].assetId, 'sound-id')
+  assert.deepEqual(JSON.parse(JSON.parse(body).messages[1].content).audio, [
+    { assetId: 'audio1', duration: 10 },
+  ])
+})
+
 test('motion, black fades and silent overlay use allowlisted fields and prefer off-sequence video', async (t) => {
   configure()
   const p = structuredClone(project)
