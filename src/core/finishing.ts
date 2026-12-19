@@ -1,5 +1,6 @@
 import { sourceSpans } from './sequence'
 import { outputSpan, toSource, validateAll } from './timeline'
+import { visualMentions, visualPhrase } from './visual'
 import type { Asset, Operation, Project, Timeline } from './types'
 
 type Finish = 'motion' | 'fade' | 'music' | 'overlay'
@@ -131,21 +132,47 @@ function freeStart(t: Timeline, taken: Span[], target: number, length: number, l
   return nearest
 }
 
+function overlayTags(text: string) {
+  const match = text
+    .replace(/[。！!，, ]/g, '')
+    .match(/^(?:自动)?(?:匹配|添加|插入)(.*?)(?:补充画面|画面|b-?roll)$/i)
+  if (match) return match[1] ? visualPhrase(match[1]) : []
+}
+
+export function isOverlayRequest(text: string) {
+  return overlayTags(text) !== undefined
+}
+
 function bRoll(project: Project, t: Timeline, prompt: string, existing: Placement[]) {
   const used = new Set([...project.sequence, ...existing.map((e) => e.assetId)])
-  const videos = project.assets.filter((a) => a.kind === 'video' && !used.has(a.id) && a.duration > 0)
-  if (!videos.length) throw new Error('请先导入尚未用于主轨或补充画面的视频素材')
+  const required = overlayTags(prompt) ?? []
+  const videos = project.assets.filter(
+    (a) =>
+      a.kind === 'video' &&
+      !used.has(a.id) &&
+      a.duration > 0 &&
+      required.every((tag) => a.visual?.tags.includes(tag)),
+  )
+  if (!videos.length)
+    throw new Error(
+      '请先导入尚未用于主轨或补充画面的' + (required.length ? required.join('、') + '素材' : '视频素材'),
+    )
   const lines = (project.transcript ?? [])
     .map((cue) => ({
       ...outputSpan(t, cue.start, cue.end),
       words: terms(cue.text),
+      tags: visualMentions(cue.text),
     }))
     .filter((c) => c.end - c.start > EPS)
     .sort(byStart)
   const ranked = namedAssets(videos, prompt)
     .map(({ asset, priority, words }) => {
       const options = lines
-        .map((line) => ({ line, score: matches(words, line.words) }))
+        .map((line) => ({
+          line,
+          score:
+            matches(words, line.words) + line.tags.filter((tag) => asset.visual?.tags.includes(tag)).length,
+        }))
         .filter((m) => m.score > 0)
         .sort((a, b) => b.score - a.score)
       return { asset, options, score: priority + (options[0]?.score ?? 0) }

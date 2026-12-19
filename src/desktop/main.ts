@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url'
 import { analyzeSilence } from './silence'
 import { identifySpeakers } from './speakers'
 import { probe, prepare, render, filmstrip } from './media'
+import { analyzePoster } from './poster'
 import { capabilities, plan, previewSpeech, transcribe } from './intelligence'
 import { transcribeTimeline, clearTranscriptCache } from './transcription'
 import { pruneAnalysisCache } from './transcriptCache'
@@ -137,6 +138,7 @@ async function ingest(files: string[], signal: AbortSignal) {
           asset.imageUrl = 'cutmedia://local/still-' + asset.id
         }
         asset.poster = preview.poster
+        asset.visual = analyzePoster(preview.poster)
         assets.set(asset.id, asset)
         if (asset.kind === 'video')
           thumbnails = thumbnails

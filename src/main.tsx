@@ -53,7 +53,7 @@ import { syncCaption } from './core/bilingual'
 import Variants from './ui/Variants'
 import { withTranscript } from './core/scriptEdits'
 import { parseBrief, roughCut, type Brief } from './core/roughCut'
-import { finishingOps } from './core/finishing'
+import { finishingOps, isOverlayRequest } from './core/finishing'
 import { Recent } from './ui/Recent'
 import { Library } from './ui/Library'
 import { LayerInspector } from './ui/LayerInspector'
@@ -960,7 +960,7 @@ function App() {
         ? 'fade'
         : /^(?:添加|自动|智能|渐进|缓慢)?推镜$/.test(simple)
           ? 'motion'
-          : /^(?:自动)?(?:匹配|添加|插入)(?:画面|补充画面|b-roll|broll)$/i.test(simple)
+          : isOverlayRequest(simple)
             ? 'overlay'
             : /^(自动配乐|智能配乐|匹配.{0,10}(配乐|音乐)|添加(轻快|舒缓|安静|动感)的?(背景音乐|配乐))$/.test(
                   simple,

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AudioLines,
   Captions,
@@ -12,13 +12,16 @@ import {
   Plus,
   PanelLeftOpen,
   PictureInPicture2,
+  ScanSearch,
   Search,
   Upload,
   X,
 } from 'lucide-react'
 import { usedAssets } from '../core/document'
+import { searchAssets, visualTags } from '../core/visual'
 import type { Asset, Project } from '../core/types'
 import { Icon, stamp } from './common'
+import './visualSearch.css'
 
 interface Props {
   project: Project
@@ -55,12 +58,31 @@ export function Library({
   const [query, search] = useState(''),
     [list, setList] = useState(false)
   const [filter, setFilter] = useState('全部')
+  const [tag, setTag] = useState('')
+  const [source, setSource] = useState<string>()
+  const grid = useRef<HTMLDivElement>(null)
   const used = useMemo(() => usedAssets(p), [p])
-  const visible = p.assets.filter(
-    (a) =>
-      (filter === '全部' || filter === (a.still ? '图片' : a.kind === 'video' ? '视频' : '音频')) &&
-      a.name.toLowerCase().includes(query.toLowerCase()),
+  const pictures = useMemo(() => p.assets.filter((a) => a.visual), [p.assets])
+  const tags = useMemo(() => new Set(pictures.flatMap((a) => a.visual!.tags)), [pictures])
+  const reference = pictures.find((a) => a.id === source)
+  const selected = pictures.find((a) => a.id === currentId)
+  const visible = useMemo(
+    () => searchAssets(p.assets, query, filter, tag, reference),
+    [p.assets, query, filter, tag, reference],
   )
+  useEffect(() => {
+    if (source && !reference) setSource(undefined)
+    if (tag && !tags.has(tag)) setTag('')
+  }, [source, reference, tag, tags])
+  useEffect(() => {
+    if (grid.current) grid.current.scrollTop = 0
+  }, [query, tag, source, filter])
+  function similar(a: Asset) {
+    search('')
+    setFilter('全部')
+    setTag('')
+    setSource(a.id)
+  }
   return (
     <section className="library pane">
       <header className="library-tabs">
@@ -95,7 +117,12 @@ export function Library({
             {!!p.assets.length && (
               <div className="search">
                 <Search />
-                <input placeholder="搜索素材" value={query} onChange={(e) => search(e.target.value)} />
+                <input
+                  aria-label="搜索素材"
+                  placeholder={pictures.length ? '搜文件名、暖色、明亮…' : '搜索素材'}
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
                 {query && (
                   <Icon title="清空搜索" onClick={() => search('')}>
                     <X />
@@ -103,10 +130,60 @@ export function Library({
                 )}
               </div>
             )}
+            {!!pictures.length && (
+              <div className="visual-search">
+                <select
+                  aria-label="按画面筛选"
+                  title="按本地缩略图的颜色、明暗和反差筛选"
+                  value={tag}
+                  onChange={(e) => {
+                    setTag(e.target.value)
+                    if (filter === '音频') setFilter('全部')
+                  }}
+                >
+                  <option value="">画面筛选</option>
+                  {visualTags
+                    .filter((v) => tags.has(v))
+                    .map((v) => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                </select>
+                {reference ? (
+                  <div className="similar-source">
+                    <span title={'按缩略图色彩与构图排序 · ' + reference.name}>相似 · {reference.name}</span>
+                    <Icon title="取消相似排序" onClick={() => setSource(undefined)}>
+                      <X />
+                    </Icon>
+                  </div>
+                ) : selected && pictures.length > 1 ? (
+                  <button
+                    title={'查找与选中缩略图相似的镜头 · ' + selected.name}
+                    onClick={() => similar(selected)}
+                  >
+                    <ScanSearch />
+                    找相似
+                  </button>
+                ) : (
+                  <small title="仅分析缩略图的色彩、明暗和构图">本地缩略图</small>
+                )}
+              </div>
+            )}
           </div>
           <div className="filters">
             {['全部', '视频', '图片', '音频'].map((f) => (
-              <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
+              <button
+                key={f}
+                className={filter === f ? 'on' : ''}
+                onClick={() => {
+                  if (f === '音频') {
+                    setTag('')
+                    setSource(undefined)
+                  }
+                  setFilter(f)
+                }}
+              >
                 {f}
               </button>
             ))}
@@ -115,7 +192,7 @@ export function Library({
               {list ? <Grid2X2 /> : <List />}
             </Icon>
           </div>
-          <div className={'assets' + (list ? ' list' : '')}>
+          <div className={'assets' + (list ? ' list' : '')} ref={grid}>
             {visible.map((a) => (
               <div
                 key={a.id}
@@ -125,7 +202,8 @@ export function Library({
                   ' · ' +
                   (a.width
                     ? a.width + ' × ' + a.height + ' · ' + (a.still ? '静态图片' : a.fps.toFixed(1) + ' fps')
-                    : '音频')
+                    : '音频') +
+                  (a.visual?.tags.length ? '\n缩略图 · ' + a.visual.tags.join(' · ') : '')
                 }
               >
                 <button
@@ -167,6 +245,11 @@ export function Library({
                 {a.kind === 'video' && overlay && (
                   <Icon className="overlay-asset" title="叠加到视频轨" onClick={() => overlay(a)}>
                     <PictureInPicture2 />
+                  </Icon>
+                )}
+                {a.visual && pictures.length > 1 && (
+                  <Icon className="similar-asset" title="查找相似镜头" onClick={() => similar(a)}>
+                    <ScanSearch />
                   </Icon>
                 )}
                 {!used.has(a.id) && (

@@ -15,6 +15,8 @@ export interface Asset {
   recording?: boolean
   url: string
   poster?: string
+  /** Derived from the preview poster on each import, never saved to the project. */
+  visual?: import('./visual').Visual
   peaks?: number[]
 }
 export type OpKind =
