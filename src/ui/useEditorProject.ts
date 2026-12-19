@@ -1,0 +1,135 @@
+import { useMemo, useRef, useState } from 'react'
+import type { Bridge } from '../core/bridge'
+import { blank } from '../core/document'
+import { appendEdit, openHistory, restoreEdit, type EditorHistory } from '../core/editorHistory'
+import { priorSteps, type Entry } from '../core/history'
+import type { Project } from '../core/types'
+import type { useAssistantSession } from './useAssistantSession'
+import { useDraftBackup } from './useDraftBackup'
+import { useEditorPlayback } from './useEditorPlayback'
+
+interface Options {
+  api: Pick<Bridge, 'save' | 'backup' | 'forget'>
+  assistant: Pick<ReturnType<typeof useAssistantSession>, 'session' | 'sessionKey' | 'restoreSession'>
+  pause: () => void
+  report: (error: unknown) => void
+  notify: (message: string) => void
+}
+
+export function useEditorProject({ api, assistant, pause, report, notify }: Options) {
+  const [state, setState] = useState(() => openHistory(blank(), '新建工程'))
+  const current = useRef(state)
+  const { history, future, edited } = state
+  const project = history.at(-1)!.project
+  const playback = useEditorPlayback(project, edited, pause)
+  const { session, sessionKey, restoreSession } = assistant
+  const projectFile = useMemo(
+    () => (session ? { ...project, assistant: session } : project),
+    [project, session],
+  )
+  const [saved, markSaved] = useState<{ project?: Project; sessionKey?: string }>({ project })
+  const unsaved = saved.project !== project || saved.sessionKey !== sessionKey
+  const { draftKey, backupState, switchDraft } = useDraftBackup({
+    api,
+    projectFile,
+    history,
+    unsaved,
+    report,
+  })
+  const saveId = useRef(0)
+
+  // A callback retained by a panel or an async task may outlive the edit
+  // that created it. File revisions alone are not unique across projects.
+  function isCurrent() {
+    return current.current === state
+  }
+
+  function publish(next: EditorHistory) {
+    current.current = next
+    setState(next)
+  }
+
+  function replace(
+    next: Project,
+    action: string,
+    recovery?: string,
+    previous: Entry[] = [],
+    relinked = false,
+  ) {
+    const opened = openHistory(next, action, previous)
+    const restoredSession = restoreSession(next)
+    saveId.current++
+    switchDraft(recovery)
+    pause()
+    playback.resetPlayback()
+    publish(opened)
+    markSaved({
+      project: recovery || relinked ? undefined : opened.history.at(-1)!.project,
+      sessionKey: restoredSession,
+    })
+  }
+
+  function commit(change: Partial<Project>, action: string, automatic = false) {
+    if (!isCurrent()) return
+    if (!automatic) pause()
+    try {
+      const next = appendEdit(state, change, action)
+      playback.position(next.history.at(-1)!.project, next.edited)
+      publish(next)
+      return next.edited
+    } catch (e) {
+      if (automatic) pause()
+      report(e)
+    }
+  }
+
+  function restore(index: number) {
+    if (!isCurrent()) return
+    pause()
+    const next = restoreEdit(state, index)
+    if (!next) return
+    playback.position(next.history.at(-1)!.project, next.edited, true)
+    publish(next)
+  }
+
+  const undo = !playback.candidate && history.length > 1 ? () => restore(history.length - 2) : undefined
+  const redo = !playback.candidate && future.length ? () => restore(history.length) : undefined
+
+  async function save() {
+    if (!isCurrent()) return
+    pause()
+    const id = ++saveId.current
+    try {
+      // An edit made during a save remains dirty. Switching files or
+      // starting a newer save invalidates the old completion entirely.
+      if ((await api.save(projectFile, priorSteps(history))) && id === saveId.current) {
+        markSaved({ project, sessionKey })
+        notify('已保存工程')
+      }
+    } catch (e) {
+      if (id === saveId.current) report(e)
+    }
+  }
+
+  function canReplace() {
+    return !unsaved || window.confirm('当前工程还未保存，确定放弃修改吗？')
+  }
+  return {
+    project,
+    projectFile,
+    playback,
+    history,
+    edited,
+    unsaved,
+    draftKey,
+    backupState,
+    isCurrent,
+    canReplace,
+    replace,
+    commit,
+    restore,
+    undo,
+    redo,
+    save,
+  }
+}
