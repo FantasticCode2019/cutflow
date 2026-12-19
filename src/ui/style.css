@@ -1302,6 +1302,7 @@ dialog .emphasis-field input[type='checkbox'] {
   left: 3px;
   right: auto;
   color: var(--accent);
+  opacity: 0.88;
 }
 .list .asset .overlay-asset {
   top: 3px;

@@ -483,7 +483,7 @@ function App() {
     pause()
     clock.pause()
     try {
-      pieces.forEach((piece) => validate(piece, p))
+      validateAll(pieces, p)
       const operations = p.operations.slice()
       const index = operations.findIndex((o) => o.id === previousId)
       if (index < 0) operations.push(next)
@@ -497,7 +497,7 @@ function App() {
   }
   function overlayAsset(asset: Asset) {
     try {
-      const start = range?.[0] ?? (clock.time >= edited.duration - 1 / 30 ? 0 : clock.time)
+      const start = range?.[0] ?? (clock.time >= edited.duration - 1e-8 ? 0 : clock.time)
       saveLayer(newLayer(edited, asset, start, range?.[1]), start)
     } catch (e) {
       report(e)

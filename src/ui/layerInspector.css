@@ -145,3 +145,31 @@
   width: 13px;
   height: 13px;
 }
+@media (max-height: 780px) {
+  .layer-inspector header {
+    height: 40px;
+  }
+  .layer-settings {
+    padding-bottom: 6px;
+  }
+  .layer-source {
+    padding: 6px 0;
+  }
+  .layer-line {
+    margin: 4px 0 3px;
+  }
+  .layer-fields {
+    gap: 4px;
+  }
+  .layer-value,
+  .layer-center,
+  .layer-end {
+    height: 25px;
+  }
+  .layer-note {
+    margin: 2px 0;
+  }
+  .key-strip {
+    margin-bottom: 0;
+  }
+}
