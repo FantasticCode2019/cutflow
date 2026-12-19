@@ -7,6 +7,12 @@ export function checkDetach(p: Project, t: Timeline, clip: Clip): Asset {
   if (!asset || asset.kind !== 'video' || asset.still || !asset.hasAudio)
     throw Error('请选择含原声的视频片段')
   if (clip.speed !== 1) throw Error('请先将片段恢复为 1 倍速，再分离音频')
+  if (
+    t.music.some(
+      (track) => track.detached && track.start < clip.end - epsilon && track.end > clip.start + epsilon,
+    )
+  )
+    throw Error('此片段已分离音频，请先移除原有分离音轨')
   if (!(clip.volume > 0)) throw Error('此片段已静音，请先恢复原声音量')
   if (t.transitions?.some((tr) => tr.start < clip.end - epsilon && tr.end > clip.start + epsilon))
     throw Error('此片段与交叠转场重合，请先停用转场再分离音频')

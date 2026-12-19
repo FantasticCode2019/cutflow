@@ -10,6 +10,8 @@ export interface Asset {
   hasAudio: boolean
   kind: 'video' | 'audio'
   still?: boolean
+  /** An extracted original can contain deleted speech. Exclude it from automatic soundtracks. */
+  recording?: boolean
   url: string
   poster?: string
   peaks?: number[]
@@ -91,6 +93,7 @@ export interface Cue {
   text: string
 }
 export interface Music {
+  detached?: boolean
   mediaOffset?: number
   id: string
   start: number

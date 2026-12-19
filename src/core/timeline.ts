@@ -239,6 +239,47 @@ export function validateOutputCuts(project: Project, t: Timeline, cuts: readonly
   }
 }
 
+// Unlike a music bed, a detached recording follows source time through
+// deletions. Every retained fragment starts at its matching file sample.
+function projectRecording(t: Timeline, op: Operation, audio: Asset) {
+  if (!Number.isFinite(audio.duration) || audio.duration <= 0) throw Error('分离音频时长无效')
+  const transitions = t.transitions ?? []
+  const first = firstIndex(t.clips, (clip) => clip.sourceEnd > op.start + EPS)
+  for (let i = first; i < t.clips.length; i++) {
+    const clip = t.clips[i]
+    if (clip.sourceStart >= op.end - EPS) break
+    const from = Math.max(op.start, clip.sourceStart)
+    const offset = (op.mediaOffset ?? 0) + (from - op.start)
+    const duration = Math.min(op.end - from, clip.sourceEnd - from, audio.duration - offset)
+    if (duration <= EPS) continue
+    if (clip.speed !== 1) throw Error('分离音频与变速片段重叠，请先停用分离音频或恢复 1 倍速')
+    const start = clip.start + (from - clip.sourceStart)
+    const end = Math.min(clip.end, start + duration)
+    const tr = transitions[firstIndex(transitions, (tr) => tr.end > start + EPS)]
+    if (tr && tr.start < end - EPS) throw Error('分离音频与交叠转场重叠，请先停用分离音频或交叠转场')
+
+    // A visual edit can split a clip without breaking audio continuity.
+    const previous = t.music.at(-1)
+    if (
+      previous?.id === op.id &&
+      Math.abs(previous.end - start) <= EPS &&
+      Math.abs((previous.mediaOffset ?? 0) + (previous.end - previous.start) - offset) <= EPS
+    ) {
+      previous.end = end
+    } else {
+      t.music.push({
+        id: op.id,
+        detached: true,
+        assetId: audio.id,
+        start,
+        end,
+        volume: op.value ?? 1,
+        mediaOffset: offset,
+      })
+    }
+  }
+}
+
 export function compile(project: Project): Timeline {
   const { spans, assets, duration } = sources(project)
   const t: Timeline = { clips: [], captions: [], music: [], duration: 0, sourceDuration: duration }
@@ -361,6 +402,10 @@ export function compile(project: Project): Timeline {
     i = j
   }
   for (const op of layers) {
+    if (op.kind === 'music' && op.detached) {
+      projectRecording(t, op, assets.get(op.assetId!)!)
+      continue
+    }
     const { start, end } =
       op.kind === 'effect' && definition(op.effect).whole
         ? { start: 0, end: t.duration }
@@ -400,5 +445,9 @@ export function compile(project: Project): Timeline {
       t.effects.push({ ...op, start, end: until })
     }
   }
+  // A user can re-enable a previous detachment after extracting a new one.
+  const recordings = t.music.filter((track) => track.detached).sort((a, b) => a.start - b.start)
+  if (recordings.some((track, i) => i > 0 && track.start < recordings[i - 1].end - EPS))
+    throw Error('同一片段有多条分离音轨，请先停用重复的分离音频')
   return t
 }

@@ -7,7 +7,8 @@ import test from 'node:test'
 import { checkDetach, detachAudio } from '../src/core/detach'
 import { blank, checkProject, serialize } from '../src/core/document'
 import { toRecipe } from '../src/core/interchange'
-import type { Asset, Project } from '../src/core/types'
+import { insertClip, moveClip } from '../src/core/rearrange'
+import type { Asset, Operation, Project } from '../src/core/types'
 import { extractAudio } from '../src/desktop/detach'
 import { binary, probe, render } from '../src/desktop/media'
 
@@ -75,6 +76,101 @@ test('detached full-file audio and still images require v2 and cannot silently f
   )
 })
 
+function separated(...extra: Operation[]): Project {
+  const t = checkProject(project)
+  return {
+    ...project,
+    assets: [video, audio],
+    operations: [...detachAudio(project, t, t.clips[0], audio), ...extra],
+  }
+}
+
+function segments(p: Project) {
+  return checkProject(p)
+    .music.filter((m) => m.detached)
+    .map((m) => [m.start, m.end, m.mediaOffset])
+}
+
+const cut: Operation = { id: 'cut', kind: 'cut', start: 1, end: 2, status: 'applied' }
+
+test('detached fragments follow retained source samples through cuts, moves and repeated insertions', () => {
+  const p = separated(cut)
+  assert.deepEqual(segments(p), [
+    [0, 1, 0],
+    [1, 3, 2],
+  ])
+  assert.deepEqual(
+    checkProject(p).music.map((m) => m.id),
+    [p.operations[1].id, p.operations[1].id],
+  )
+  assert.deepEqual(segments(moveClip(p, 1, 0)!.project), [
+    [0, 2, 2],
+    [2, 3, 0],
+  ])
+  const inserted = insertClip(p, video.id, { time: 1.5 }).project
+  assert.deepEqual(segments(inserted), [
+    [0, 1, 0],
+    [1, 1.5, 2],
+    [5.5, 7, 2.5],
+  ])
+  const timeline = checkProject(inserted)
+  assert.equal(checkDetach(inserted, timeline, timeline.clips[2]), video)
+  const next = detachAudio(inserted, timeline, timeline.clips[2], audio)
+  assert.deepEqual(
+    segments({ ...inserted, operations: [...inserted.operations, ...next] }).at(-1),
+    [1.5, 5.5, 0],
+  )
+  assert.deepEqual(segments(separated({ ...cut, start: 0 })), [[0, 2, 2]])
+})
+
+test('visual changes keep audio continuous and a short recording never loops after an insertion', () => {
+  const p = separated(
+    { ...cut, kind: 'zoom', value: 1.5 },
+    { ...cut, id: 'bed', kind: 'music', assetId: 'b' },
+  )
+  assert.deepEqual(segments(p), [[0, 4, 0]])
+  assert.equal(checkProject(p).music.length, 2)
+  p.operations[1].mediaOffset = 3
+  assert.deepEqual(segments(p), [[0, 1, 3]])
+  assert.deepEqual(segments(insertClip(p, video.id, { time: 1.5 }).project), [[0, 1, 3]])
+})
+
+test('reject retiming or crossfading only when the overlapping recording is active', () => {
+  for (const value of [0.5, 2]) {
+    const speed: Operation = { ...cut, id: 'speed', kind: 'speed', value }
+    assert.throws(() => checkProject(separated(speed)), /分离音频与变速/)
+    assert.deepEqual(segments(separated(cut, speed)), [
+      [0, 1, 0],
+      [1, 3, 2],
+    ])
+  }
+  const p = separated(
+    { ...cut, id: 'split', kind: 'split', start: 2 },
+    {
+      ...cut,
+      kind: 'effect',
+      effect: 'transition',
+      params: { style: 'fade', duration: 0.5 },
+      start: 0,
+      end: 4,
+    },
+  )
+  assert.throws(() => checkProject(p), /分离音频与交叠转场/)
+  for (const op of p.operations.slice(0, 2)) op.status = 'disabled'
+  assert.equal(checkProject(p).transitions?.length, 1)
+})
+
+test('restoring source volume or re-enabling an old batch cannot duplicate a recording', () => {
+  const p = separated({ ...cut, kind: 'volume', value: 1, start: 0, end: 4 })
+  const t = checkProject(p)
+  assert.throws(() => checkDetach(p, t, t.clips[0]), /已分离音频/)
+  const duplicate = separated().operations
+  p.operations.push(...duplicate)
+  assert.throws(() => checkProject(p), /多条分离音轨/)
+  for (const op of p.operations.slice(0, 2)) op.status = 'disabled'
+  assert.deepEqual(segments(p), [[0, 4, 0]])
+})
+
 test('FLAC preserves delayed PCM, fills the short tail and realigns a repeated, trimmed shot', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'cutflow 分离-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
@@ -133,7 +229,7 @@ test('FLAC preserves delayed PCM, fills the short tail and realigns a repeated, 
     [1, 0],
   )
   assert.deepEqual(result.music, [
-    { id: ops[1].id, assetId: detached.id, start: 1, end: 4, volume: 0.6, mediaOffset: 0.25 },
+    { id: ops[1].id, detached: true, assetId: detached.id, start: 1, end: 4, volume: 0.6, mediaOffset: 0.25 },
   ])
   const dest = join(dir, 'result.mp4')
   await render(changed, result, dest, { width: 160, height: 90 }, {}, () => {}, signal)
@@ -146,6 +242,18 @@ test('FLAC preserves delayed PCM, fills the short tail and realigns a repeated, 
   }
   assert.ok(peak(1.15) < 10 && peak(1.35) > 1000)
   assert.ok(peak(3.15) > 1000 && peak(3.35) < 10)
+
+  // Remove the entire tone, then move the trailing silent shot to the head.
+  // Offsets measured in edited time would bring back part of the deleted tone.
+  const censored: Project = {
+    ...changed,
+    operations: [...changed.operations, { ...cut, start: 1.2, end: 3.3 }],
+  }
+  const moved = moveClip(censored, 2, 0)!.project
+  const quiet = join(dir, 'silence.mp4')
+  await render(moved, checkProject(moved), quiet, { width: 160, height: 90 }, {}, () => {}, signal)
+  const silence = ff('-i', quiet, '-ac', '1', '-ar', '8000', '-f', 's16le', '-')
+  assert.ok(silence.length > 0 && silence.every((v) => v === 0))
 })
 
 test('failed or cancelled extraction never leaves a partial output', async (t) => {

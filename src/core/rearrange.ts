@@ -63,7 +63,15 @@ function remap(p: Project, t: Timeline, blocks: Block[], duration: number) {
         if (cueId) item.cueId = cueId
         else if (links.has(op.cueId)) delete item.cueId
       }
-      if (op.assetId && from > op.start + epsilon) {
+      if (op.kind === 'music' && op.detached) {
+        // Removed footage still consumes file time. Never wrap a recording
+        // back to its beginning as we would a repeating background track.
+        const offset = (op.mediaOffset ?? 0) + (from - op.start)
+        const remaining = assets.get(op.assetId!)!.duration - offset
+        if (remaining <= epsilon) continue
+        item.mediaOffset = offset
+        item.end = Math.min(item.end, item.start + remaining)
+      } else if (op.assetId && from > op.start + epsilon) {
         const media = assets.get(op.assetId)!
         const offset = Math.max(0, outputSpan(t, from, until).start - outputSpan(t, op.start, op.end).start)
         if (op.kind === 'music') item.mediaOffset = ((op.mediaOffset ?? 0) + offset) % media.duration
