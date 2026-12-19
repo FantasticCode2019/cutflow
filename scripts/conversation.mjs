@@ -142,6 +142,23 @@ try {
   await chat.click()
   await log.waitFor()
   assert.deepEqual(await log.locator('li > p').allTextContents(), prompts)
+  const resize = async (height) => {
+    await app.evaluate(
+      ({ BrowserWindow }, h) => BrowserWindow.getAllWindows()[0].setContentSize(1060, h),
+      height,
+    )
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+  }
+  await resize(700)
+  assert.ok(await log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 2))
+  await log.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  await page.waitForFunction(() => document.querySelector('.conversation ol').scrollTop === 0)
+  await resize(770)
+  assert.equal(await log.evaluate((el) => el.scrollTop), 0)
   await chat.click()
   await submit('改成 45%')
   assert.equal(await applied('原声音量 · 45%'), soundId)

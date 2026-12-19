@@ -57,6 +57,8 @@ jobs:
           npm run test:arrange
           npm run test:proof
           npm run test:queue
+          npm run test:conversation
+          npm run test:resume
 
       - name: Archive the macOS app with framework symlinks
         if: runner.os == 'macOS'

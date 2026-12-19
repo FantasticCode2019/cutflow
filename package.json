@@ -1,7 +1,7 @@
 {
   "name": "cutflow",
   "productName": "Cutflow",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "本地优先的非破坏性视频剪辑工作台",
   "author": "Cutflow",
   "private": true,
@@ -25,7 +25,9 @@
     "test:recovery": "node scripts/recovery.mjs",
     "test:arrange": "node scripts/arrange.mjs",
     "test:proof": "node scripts/proof.mjs",
-    "test:queue": "node scripts/queue.mjs"
+    "test:queue": "node scripts/queue.mjs",
+    "test:resume": "node scripts/resume.mjs",
+    "test:conversation": "node scripts/conversation.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.577.0",
