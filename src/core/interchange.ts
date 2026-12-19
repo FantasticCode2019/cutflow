@@ -420,6 +420,9 @@ export function toRecipe(project: Project, srtFile?: string): object {
     }
   }
   const audio: Row = {}
+  const detached = new Set(project.operations.filter((op) => op.detached).map((op) => op.id))
+  if (t.music.some((track) => detached.has(track.id)))
+    throw Error('外部工程无法保留音画分离的独立音轨，请选择合成工程')
   const volume = t.clips[0].volume
   if (t.clips.some((c) => c.volume !== volume)) throw Error('外部工程只支持全片统一音量')
   if (volume !== 1) audio.gain = decibels(volume)
