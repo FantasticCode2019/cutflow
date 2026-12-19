@@ -29,9 +29,17 @@ export async function verifyLayers({ app, page, savePath, output, click, ffmpeg,
   await add(picture)
   await page.waitForFunction(() => document.querySelector('.preview-layer img')?.naturalWidth > 0)
   await add(video)
-  await page.waitForFunction(
-    () => document.querySelector('.preview-layer[data-track="2"] video')?.readyState >= 2,
-  )
+  // A synchronous video layer on Apple Silicon can reuse the main picture.
+  const waitForLayer = (track) =>
+    page.waitForFunction((track) => {
+      const row = document.querySelector('.preview-layer[data-track="' + track + '"]')
+      if (row?.querySelector('canvas'))
+        return Array.from(document.querySelectorAll('.screen > video')).some(
+          (v) => v.style.visibility === 'visible' && v.readyState >= 2,
+        )
+      return row?.querySelector('video')?.readyState >= 2
+    }, track)
+  await waitForLayer(2)
   assert.equal(await block.count(), 2)
   const layer = page.locator('.preview-layer[data-track="2"]')
   assert.equal(await layer.locator('video').evaluate((el) => el.muted), true)
@@ -123,9 +131,7 @@ export async function verifyLayers({ app, page, savePath, output, click, ffmpeg,
   await block.first().waitFor({ state: 'detached' })
   await click('打开工程 ⌘/Ctrl O')
   await block.nth(1).waitFor()
-  await page.waitForFunction(
-    () => document.querySelector('.preview-layer[data-track="3"] video')?.readyState >= 2,
-  )
+  await waitForLayer(3)
   await block.filter({ hasText: '原片.mp4' }).click()
   await seek.fill('0.25')
   assert.equal(await input('旋转').inputValue(), '10')

@@ -34,6 +34,7 @@
     "test:encoding": "node scripts/encoding.mjs",
     "test:playback": "node scripts/playback.mjs",
     "test:mac-offline": "node scripts/mac-offline.mjs",
+    "test:layer-playback": "node scripts/layer-playback.mjs",
     "test:mac-performance": "node scripts/mac-performance.mjs",
     "test:mac-skills": "node --import tsx scripts/skill-matrix.mjs",
     "test:speakers": "node scripts/speakers.mjs",

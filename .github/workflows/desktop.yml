@@ -62,6 +62,7 @@ jobs:
           export CUTFLOW_APP
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             npm run test:mac-offline
+            npm run test:layer-playback
           fi
           npm run test:recovery
           npm run test:arrange

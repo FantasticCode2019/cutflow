@@ -1,7 +1,17 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react'
 import { RotateCw } from 'lucide-react'
 import { layerPose, layerSize, layerTracks, layerValues } from '../core/layers'
-import type { Asset, Overlay, VideoLayer } from '../core/types'
+import { layerSources } from '../core/layerPlayback'
+import { PreviewFrames } from './previewFrames'
+import type { Asset, Overlay, VideoLayer, Timeline } from '../core/types'
 import type { Transport } from './common'
 import './layerCanvas.css'
 
@@ -11,7 +21,7 @@ export type LayerControls = {
   transformLayer?: (id: string, layer: VideoLayer) => void
 }
 type Frame = { width: number; height: number }
-type Shot = Overlay & { layer: VideoLayer; asset: Asset }
+type Shot = Overlay & { layer: VideoLayer; asset: Asset; mirror?: PreviewFrames }
 type Options = LayerControls & {
   frame: Frame
   clock: Transport
@@ -125,10 +135,49 @@ function pinHandles(handles: HTMLElement, bounds: Frame, { x, y, rotation }: Pos
   }
 }
 
-// A track owns one muted decoder, even with hundreds of consecutive shots.
+function SharedPicture({
+  shot,
+  frame,
+  source,
+  fallback,
+}: {
+  shot: Shot
+  frame: Frame
+  source: PreviewFrames
+  fallback: () => void
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const scale = Math.max(shot.layer.scale, ...(shot.layer.keys ?? []).map((k) => k.scale ?? 0))
+  const size = layerSize(shot.asset, frame, scale)
+  const width = Math.min(size.width, shot.asset.width)
+  const height = Math.min(size.height, shot.asset.height)
+  useLayoutEffect(() => {
+    const element = canvas.current!
+    const context = element.getContext('2d', { alpha: false })
+    if (!context) return fallback()
+    element.addEventListener('contextlost', fallback)
+    const stop = source.subscribe((video) => {
+      if (video.src !== shot.asset.url) return
+      try {
+        context.drawImage(video, 0, 0, width, height)
+      } catch {
+        fallback()
+      }
+    })
+    return () => {
+      stop()
+      element.removeEventListener('contextlost', fallback)
+    }
+  }, [source, shot, width, height, fallback])
+  return <canvas ref={canvas} width={width} height={height} aria-hidden />
+}
+
+// A track owns at most one muted decoder. Synchronous tracks reuse a
+// presented frame while keeping their own transform, gestures and opacity.
 // Only shot boundaries update React state. Scrubs and keyframes follow the transport directly.
 function Track({
   shots,
+  output,
   clock,
   playing,
   frame,
@@ -136,8 +185,11 @@ function Track({
   pickLayer,
   transformLayer,
   error,
-}: Options & { shots: Shot[] }) {
+}: Options & { shots: Shot[]; output: PreviewFrames }) {
   const [shot, show] = useState<Shot>()
+  const [independent, setIndependent] = useState(false)
+  const fallback = useCallback(() => setIndependent(true), [])
+  const mirror = !independent && shot?.mirror
   const media = useRef<HTMLDivElement>(null)
   const handles = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -151,6 +203,7 @@ function Track({
   }
   useLayoutEffect(() => {
     const el = video.current!
+    output.setSource(el)
     let current: Shot | undefined | null = null
     let next = 0,
       closed = false
@@ -173,6 +226,15 @@ function Track({
         current = active
         show(active)
       }
+      if (!independent && candidate?.mirror) {
+        // Skipping between gaps can change the preloaded shot without changing active.
+        if (el.hasAttribute('src')) {
+          el.pause()
+          el.removeAttribute('src')
+          el.load()
+        }
+        return
+      }
       if (!playing || !active || active.asset.imageUrl) {
         if (!el.paused) el.pause()
       }
@@ -193,9 +255,10 @@ function Track({
     return () => {
       closed = true
       unsubscribe()
+      output.setSource()
       el.pause()
     }
-  }, [shots, clock, playing])
+  }, [shots, clock, playing, output, independent])
 
   function draw(item: Shot, layer: VideoLayer, time: number) {
     const pose = layerValues(layer, time)
@@ -357,7 +420,17 @@ function Track({
         onBlur={() => finish()}
         {...interaction}
       >
-        <video ref={video} playsInline preload="auto" muted hidden={!!shot?.asset.imageUrl} onError={fail} />
+        <video
+          ref={video}
+          playsInline
+          preload="auto"
+          muted
+          hidden={!!shot?.asset.imageUrl || !!mirror}
+          onError={fail}
+        />
+        {mirror && (
+          <SharedPicture key={shot.id} source={mirror} shot={shot} frame={frame} fallback={fallback} />
+        )}
         {shot?.asset.imageUrl && <img src={shot.asset.imageUrl} draggable={false} alt="" onError={fail} />}
       </div>
       {selected && (
@@ -375,17 +448,30 @@ function Track({
 }
 
 export function LayerCanvas({
-  overlays,
+  timeline,
+  mainFrames,
   assets,
   ...options
-}: Options & { overlays: Overlay[]; assets: Asset[] }) {
-  const tracks = useMemo(() => {
+}: Options & { timeline: Timeline; mainFrames: PreviewFrames; assets: Asset[] }) {
+  const { tracks, feeds } = useMemo(() => {
+    const feeds = [mainFrames, ...layerTracks.map(() => new PreviewFrames())]
+    const sources =
+      window.cutflow.appleSilicon &&
+      typeof HTMLVideoElement.prototype.requestVideoFrameCallback === 'function'
+        ? layerSources(timeline)
+        : undefined
     const media = new Map(assets.map((a) => [a.id, a]))
     const groups: Shot[][] = layerTracks.map(() => [])
-    for (const o of overlays) {
-      if (o.layer) groups[o.layer.track - 1].push({ ...o, layer: o.layer, asset: media.get(o.assetId)! })
+    for (const o of timeline.overlays ?? []) {
+      if (!o.layer) continue
+      const asset = media.get(o.assetId)!
+      const owner = asset.imageUrl ? undefined : sources?.get(o)
+      const mirror = owner === undefined ? undefined : feeds[owner]
+      groups[o.layer.track - 1].push({ ...o, layer: o.layer, asset, mirror })
     }
-    return groups
-  }, [overlays, assets])
-  return tracks.map((shots, i) => (shots.length ? <Track key={i} shots={shots} {...options} /> : null))
+    return { tracks: groups, feeds }
+  }, [timeline, mainFrames, assets])
+  return tracks.map((shots, i) =>
+    shots.length ? <Track key={i} shots={shots} output={feeds[i + 1]} {...options} /> : null,
+  )
 }

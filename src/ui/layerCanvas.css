@@ -9,6 +9,7 @@
 }
 
 .preview-layer > video,
+.preview-layer > canvas,
 .preview-layer > img {
   width: 100%;
   height: 100%;

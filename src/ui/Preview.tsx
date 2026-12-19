@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -20,6 +20,7 @@ import { frameSize } from '../core/frameSize'
 import type { Asset, Project, Timeline } from '../core/types'
 import { Icon, stamp, Transport } from './common'
 import { LayerCanvas, type LayerControls } from './LayerCanvas'
+import { PreviewFrames } from './previewFrames'
 import './preview.css'
 
 type Props = LayerControls & {
@@ -127,6 +128,7 @@ function player(
   assets: Asset[],
   clock: Transport,
   screen: HTMLElement,
+  mainFrames: PreviewFrames,
   indicator: HTMLElement,
   muted: boolean,
   playing: boolean,
@@ -136,7 +138,7 @@ function player(
   const videos = [...screen.querySelectorAll<HTMLVideoElement>(':scope > video')]
   const overlay = screen.querySelector<HTMLVideoElement>('.preview-overlay')
   const fade = screen.querySelector<HTMLElement>('.preview-fade')
-  const canvas = screen.querySelector('canvas')!
+  const canvas = screen.querySelector<HTMLCanvasElement>(':scope > canvas')!
   const inserts = t.overlays?.filter((item) => !item.layer) ?? []
   const insertAt = playbackIndex(inserts)
   const captionAt = playbackIndex(t.captions)
@@ -282,6 +284,7 @@ function player(
     const v = current()
     videos[1 - front].style.visibility = 'hidden'
     v.style.visibility = 'visible'
+    mainFrames.setSource(v)
     v.style.transform = 'scale(' + c.zoom + ')'
     v.playbackRate = c.speed
     v.volume = c.volume
@@ -354,6 +357,7 @@ function player(
     }
   }
   return () => {
+    mainFrames.setSource()
     running = false
     cancelAnimationFrame(frame)
     for (const v of videos) {
@@ -390,9 +394,10 @@ export function Preview({
   const [muted, setMuted] = useState(false),
     [playing, setPlaying] = useState(false)
   const size = frameSize(p, 720)
+  const mainFrames = useMemo(() => new PreviewFrames(), [t])
   useLayoutEffect(() => {
     const layer = screen.current!
-    return player(t, p.assets, clock, layer, time.current!, muted, playing, setPlaying, error)
+    return player(t, p.assets, clock, layer, mainFrames, time.current!, muted, playing, setPlaying, error)
   }, [t, muted, size.width, size.height])
   const step = (d: number) => {
     clock.pause()
@@ -460,7 +465,8 @@ export function Preview({
           )}
           {!!t.overlays?.length && (
             <LayerCanvas
-              overlays={t.overlays}
+              timeline={t}
+              mainFrames={mainFrames}
               assets={p.assets}
               frame={size}
               clock={clock}
