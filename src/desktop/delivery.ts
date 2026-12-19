@@ -78,6 +78,8 @@ export async function proof(
   const target = frameSize(project, quality)
   const scale = Math.max(size.width, size.height) / Math.max(target.width, target.height)
   const hash = createHash('sha256')
+    // Older proofs used microsecond timestamps before frame resampling.
+    .update('video-clock-v2')
     .update(binary('ffmpeg'))
     .update(JSON.stringify({ platform, quality, template, size }))
     .update(serialize({ ...project, revision: 0, name: '', transcript: undefined, versions: undefined }))
