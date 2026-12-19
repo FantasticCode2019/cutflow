@@ -1,0 +1,24 @@
+import type { Quality } from './bridge'
+import type { Project } from './types'
+
+export type QueueRequest = {
+  project: Project
+  mode: 'movie' | 'flat' | 'batch'
+  quality: Quality
+  platform: string
+  frames: Record<string, string>
+}
+
+export type QueueItem = {
+  id: string
+  name: string
+  path: string
+  mode: QueueRequest['mode']
+  quality: Quality
+  platform: string
+  status: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
+  progress: number
+  error?: string
+}
+
+export type QueueAction = 'cancel' | 'retry' | 'remove' | 'clear'
