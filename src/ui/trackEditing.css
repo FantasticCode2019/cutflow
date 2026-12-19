@@ -163,3 +163,31 @@
     text-overflow: ellipsis;
   }
 }
+
+/* Keep detached recordings above music without adding a blank row to
+   projects that contain only one of the two kinds of audio. */
+.tracks .lanes.split-audio .rows {
+  grid-template-rows: var(--ruler) 1fr 2fr 1.15fr repeat(2, 1fr);
+}
+.tracks .lanes.split-audio.has-effects .rows {
+  grid-template-rows:
+    var(--ruler) minmax(20px, 1fr) minmax(var(--effects-min), 1.25fr)
+    minmax(36px, 2fr) minmax(22px, 1.15fr) repeat(2, minmax(20px, 1fr));
+}
+@media (max-height: 880px) {
+  .tracks .lanes.split-audio.has-effects .rows {
+    --effects-min: max(25px, calc(min(2, var(--effect-depth)) * 17px));
+    gap: 3px;
+  }
+}
+.tracks .music-lane .cue {
+  padding-inline: 0;
+}
+.tracks .music-lane .cue svg {
+  margin-left: 8px;
+  height: 13px;
+}
+.tracks .music-lane.detached .cue {
+  color: var(--teal);
+  background: var(--wave);
+}

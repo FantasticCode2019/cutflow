@@ -413,17 +413,30 @@ export function Tracks({
     finishDrag()
   }
   const opById = useMemo(() => new Map(p.operations.map((o) => [o.id, o])), [p.operations])
+  const soundRows = useMemo(() => {
+    const recordings: Timeline['music'] = []
+    const music: Timeline['music'] = []
+    for (const cue of t.music) {
+      if (opById.get(cue.id)?.detached) recordings.push(cue)
+      else music.push(cue)
+    }
+    const rows = [
+      { label: '分离音频', Symbol: FileAudio2, cues: recordings, detached: true },
+      { label: '音乐', Symbol: Music2, cues: music, detached: false },
+    ]
+    return rows.filter((row) => row.cues.length || (!row.detached && !t.music.length))
+  }, [t.music, opById])
   const effects = useMemo(() => effectLayout(t, opById), [t, opById])
   const showEffects = effects.depth > 0
   useLayoutEffect(() => {
-    if (!showEffects || !op || effects.depth < 4) return
+    if (!showEffects || !op || effects.depth < 3) return
     const cue = content.current?.querySelector<HTMLButtonElement>('.effects-lane .active')
     const lane = cue?.parentElement
     if (!cue || !lane) return
     if (cue.offsetTop < lane.scrollTop) lane.scrollTop = cue.offsetTop
     else if (cue.offsetTop + cue.offsetHeight > lane.scrollTop + lane.clientHeight)
       lane.scrollTop = cue.offsetTop + cue.offsetHeight - lane.clientHeight
-  }, [showEffects, effects, op])
+  }, [showEffects, effects, op, soundRows.length])
   const cuts = useMemo(
     () => cutMarkers(p.operations, t, batchId, original),
     [p.operations, t, batchId, original],
@@ -541,7 +554,9 @@ export function Tracks({
         </Icon>
       </div>
       <div
-        className={'lanes' + (showEffects ? ' has-effects' : '')}
+        className={
+          'lanes' + (showEffects ? ' has-effects' : '') + (soundRows.length > 1 ? ' split-audio' : '')
+        }
         style={showEffects ? ({ '--effect-depth': effects.depth } as CSSProperties) : undefined}
       >
         <div className="track-names rows">
@@ -564,10 +579,12 @@ export function Tracks({
             <AudioLines />
             原声
           </span>
-          <span>
-            <Music2 />
-            音乐
-          </span>
+          {soundRows.map(({ label, Symbol }) => (
+            <span key={label}>
+              <Symbol />
+              {label}
+            </span>
+          ))}
         </div>
         <div ref={scroll} className="scrubber" {...drop.zone}>
           <div
@@ -699,21 +716,45 @@ export function Tracks({
                   ) : null,
                 )}
             </div>
-            <div className="lane music-lane">
-              {t.music.map((c) => (
-                <button
-                  key={c.id}
-                  data-operation
-                  className={'cue' + (op?.id === c.id ? ' active' : '')}
-                  style={position(c.start, c.end)}
-                  onClick={() => focus(opById.get(c.id)!)}
-                  onDoubleClick={() => focus(opById.get(c.id)!, true)}
-                >
-                  <Music2 />
-                  {assetById.get(c.assetId)?.name}
-                </button>
-              ))}
-            </div>
+            {soundRows.map(({ label, Symbol, cues, detached }) => (
+              <div
+                key={label}
+                className={'lane music-lane' + (detached ? ' detached' : '')}
+                role="group"
+                aria-label={label}
+              >
+                {cues.map((c) => {
+                  const track = opById.get(c.id)!
+                  const name = assetById.get(c.assetId)?.name
+                  const title = label + ' · ' + name + ' · ' + stamp(c.start) + ' – ' + stamp(c.end)
+                  function choose(edit = false) {
+                    focus(track, edit)
+                    // A cut can leave several visible pieces of one recording.
+                    if (detached && Math.abs(clock.time - c.start) > 1e-6) clock.seek(c.start)
+                  }
+                  return (
+                    <button
+                      key={c.id + ':' + c.start}
+                      type="button"
+                      data-operation
+                      className={'cue' + (op?.id === c.id ? ' active' : '')}
+                      style={position(c.start, c.end)}
+                      aria-label={title}
+                      aria-pressed={op?.id === c.id}
+                      title={title + (compared ? '' : ' · 双击编辑')}
+                      onClick={() => choose()}
+                      onDoubleClick={() => choose(true)}
+                      onKeyDown={(e) => {
+                        if (e.key === ' ') e.stopPropagation()
+                      }}
+                    >
+                      <Symbol />
+                      {name}
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
             {cuts.map(({ op: c, start, ordinal }) => {
               const current = op?.id === c.id
               const state = c.status === 'pending' ? '待剪去' : c.status === 'disabled' ? '已停用' : '已剪去'
