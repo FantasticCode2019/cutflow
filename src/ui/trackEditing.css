@@ -151,3 +151,15 @@
   background: var(--target);
   border-radius: 0 0 4px 4px;
 }
+
+@media (max-width: 1100px) {
+  .tracks .toolbar {
+    gap: 3px;
+    padding-inline: 9px;
+  }
+  .tracks .toolbar > small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

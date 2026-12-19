@@ -15,6 +15,7 @@ import {
   Clapperboard,
   Clock3,
   RotateCcw,
+  FileAudio2,
   Film,
   GripVertical,
   Layers,
@@ -39,6 +40,7 @@ import { describe, Icon, stamp, Transport } from './common'
 import { cutMarkers } from '../core/silenceMarkers'
 import { nearestSnap, snapPoints } from '../core/snapping'
 import { edgeTrim, frame, type TrimEdge } from '../core/edgeTrim'
+import { checkDetach } from '../core/detach'
 import { useTrackDrop } from './useTrackDrop'
 import './effects.css'
 import './trackEditing.css'
@@ -60,6 +62,7 @@ type Props = {
   trimRange?: (range: Range) => void
   moveClip?: (from: number, before: number) => void
   insertClip?: (assetId: string, before: number) => void
+  detach?: (clip: Clip) => void
   focus: (o: Operation, edit?: boolean) => void
   modify: (kind: Operation['kind']) => void
   undo?: () => void
@@ -185,6 +188,7 @@ export function Tracks({
   trimRange,
   moveClip,
   insertClip,
+  detach,
   focus,
   modify,
   undo,
@@ -216,7 +220,16 @@ export function Tracks({
   const readOnly = !!(original || compared)
   const canEdit = !!t.duration && !readOnly
   const canMove = canEdit && !!moveClip && t.clips.length > 1
-  const selectedIndex = canMove && !range && selected ? t.clips.indexOf(selected) : -1
+  const selectedIndex = canEdit && !range && selected ? t.clips.indexOf(selected) : -1
+  const detachable = useMemo(() => {
+    if (!selected || selectedIndex < 0) return
+    try {
+      checkDetach(p, t, selected)
+      return selected
+    } catch {
+      return
+    }
+  }, [p, t, selected, selectedIndex])
   function pauseEditing() {
     pause()
     clock.pause()
@@ -444,6 +457,19 @@ export function Tracks({
             <Symbol />
           </Icon>
         ))}
+        {detach && (
+          <Icon
+            title="分离音频"
+            disabled={!detachable}
+            onClick={() => {
+              if (!detachable) return
+              pauseEditing()
+              detach(detachable)
+            }}
+          >
+            <FileAudio2 />
+          </Icon>
+        )}
         {moveClip && (
           <>
             <i />
