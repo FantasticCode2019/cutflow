@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { mkdir, mkdtemp, stat, readdir, unlink, utimes } from 'node:fs/promises'
-import type { Project } from '../core/types'
-import { checkProject, serialize } from '../core/document'
+import type { Project, Timeline } from '../core/types'
+import { checkProject } from '../core/document'
 import { batchProjects, delivery } from '../core/delivery'
 import { frameSize, type Quality } from '../core/bridge'
-import { binary, render, probe } from './media'
+import { binary, render, run } from './media'
+import { proofPlan, type ProofStats } from '../core/proof'
+import { graphicCues } from '../core/graphics'
+import { joinProofs } from './proofMux'
+import { checkSources } from './projectMedia'
 
 export async function batchExport(
   p: Project,
@@ -61,6 +65,60 @@ async function pruneProofs(dir: string, keep: string) {
     if (size > 1024 ** 3 && f.file !== keep) await unlink(f.file).catch(() => {})
   }
 }
+function inputs(t: Timeline) {
+  const ids = new Set<string>()
+  for (const list of [t.clips, t.music, t.overlays, t.effects]) {
+    for (const item of list ?? []) if (item.assetId) ids.add(item.assetId)
+  }
+  return ids
+}
+
+async function cached(
+  path: string,
+  size: { width: number; height: number },
+  count: number,
+  intermediate: boolean,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted()
+  try {
+    if (!(await stat(path)).isFile()) return false
+    const info = await run(
+      'ffprobe',
+      [
+        '-protocol_whitelist',
+        'file',
+        '-show_entries',
+        'stream=codec_name,time_base,start_pts,duration_ts,nb_frames,width,height',
+        '-of',
+        'json',
+        '-i',
+        path,
+      ],
+      { signal },
+    )
+    const [v, a] = JSON.parse(info.toString()).streams
+    if (
+      v?.codec_name !== 'h264' ||
+      a?.codec_name !== (intermediate ? 'alac' : 'aac') ||
+      v.width !== size.width ||
+      v.height !== size.height ||
+      Number(v.nb_frames) !== count ||
+      ![v, a].every(
+        (stream) =>
+          stream.time_base === '1/48000' && stream.start_pts === 0 && stream.duration_ts === count * 1600,
+      )
+    )
+      return false
+    const now = new Date()
+    await utimes(path, now, now).catch(() => {})
+    return true
+  } catch {
+    signal.throwIfAborted()
+    return false
+  }
+}
+
 export async function proof(
   p: Project,
   dir: string,
@@ -69,45 +127,114 @@ export async function proof(
   signal: AbortSignal,
   platform = 'current',
   quality: Quality = 720,
+  selection?: [number, number],
+  report?: (stats: ProofStats) => void,
 ) {
   signal.throwIfAborted()
   if (quality !== 720 && quality !== 1080) throw Error('无效的预览尺寸')
   const { project, template } = delivery(p, platform)
-  const t = checkProject(project)
+  const plan = proofPlan(checkProject(project), selection, template)
   const size = frameSize(project, 360)
   const target = frameSize(project, quality)
   const scale = Math.max(size.width, size.height) / Math.max(target.width, target.height)
-  const hash = createHash('sha256')
-    // Older proofs used microsecond timestamps before frame resampling.
-    .update('video-clock-v2')
+  const base = createHash('sha256')
+    .update('proof-grid-v1')
     .update(binary('ffmpeg'))
-    .update(JSON.stringify({ platform, quality, template, size }))
-    .update(serialize({ ...project, revision: 0, name: '', transcript: undefined, versions: undefined }))
-  for (const asset of p.assets) {
+    .update(JSON.stringify({ platform, quality, template, size, scale }))
+  const ids = plan.parts.map((part) => inputs(part.timeline))
+  const used = new Set(ids.flatMap((set) => [...set]))
+  const assets = project.assets.filter((a) => used.has(a.id))
+  await checkSources({ ...project, assets }, true, signal)
+  const sources = new Map<string, string>()
+  for (const a of assets) {
     signal.throwIfAborted()
-    const info = await stat(asset.path)
-    hash.update(JSON.stringify([info.size, info.mtimeMs]))
+    const { size, mtimeMs } = await stat(a.path)
+    sources.set(
+      a.id,
+      JSON.stringify([
+        a.id,
+        a.path,
+        a.fingerprint,
+        a.width,
+        a.height,
+        a.duration,
+        a.still,
+        a.hasAudio,
+        size,
+        mtimeMs,
+      ]),
+    )
   }
-  for (const [key, data] of Object.entries(frames)) hash.update(key).update(data)
+  // Only local rendering inputs belong to a part. Editing a subtitle near
+  // the end should not invalidate the opening, even across project saves.
+  const parts = plan.parts.map(({ timeline, window, frames: count }, i) => {
+    const hash = base.copy().update(
+      JSON.stringify({
+        window,
+        ...timeline,
+        sourceDuration: undefined,
+        clips: timeline.clips.map(({ sourceStart, sourceEnd, opIds, ...clip }) => clip),
+      }),
+    )
+    for (const id of ids[i]) hash.update(sources.get(id)!)
+    const bitmap = (id: string) => hash.update(JSON.stringify(id)).update(frames[id] ?? '')
+    for (const cue of timeline.captions) {
+      bitmap(cue.id)
+      if (cue.emphasis) for (let n = 0; n < 9; n++) bitmap(cue.id + '@' + n)
+    }
+    for (const cue of graphicCues(timeline)) bitmap(cue.id)
+    const key = hash.digest('hex')
+    return { timeline, window, count, key, path: join(dir, key + '.mp4') }
+  })
   await mkdir(dir, { recursive: true })
-  const path = join(dir, hash.digest('hex') + '.mp4')
-  const result = await stat(path)
-    .then(() => probe(path))
-    .catch(() => undefined)
-  signal.throwIfAborted()
-  if (
-    result?.hasAudio &&
-    result.kind === 'video' &&
-    result.width === size.width &&
-    result.height === size.height &&
-    Math.abs(result.duration - t.duration) < 0.1
-  ) {
-    const now = new Date()
-    await utimes(path, now, now).catch(() => {})
+  for (const { key } of parts) base.update(key)
+  const path = join(dir, base.update('final').digest('hex') + '.mp4')
+  const total = plan.toFrame - plan.fromFrame
+  const stats: ProofStats = {
+    start: plan.fromFrame / 30,
+    end: plan.toFrame / 30,
+    parts: parts.length,
+    reused: 0,
+    hit: false,
+    continuous: plan.continuous,
+  }
+  if (await cached(path, size, total, false, signal)) {
     progress(1)
+    report?.({ ...stats, reused: parts.length, hit: true })
     return path
   }
-  await render(project, t, path, size, frames, progress, signal, { ...template, preview: { scale } })
+  const multi = parts.length > 1
+  let finished = 0
+  for (const part of parts) {
+    signal.throwIfAborted()
+    if (await cached(part.path, size, part.count, true, signal)) {
+      stats.reused++
+    } else {
+      await render(
+        project,
+        part.timeline,
+        multi ? part.path : path,
+        size,
+        frames,
+        (v) => progress(((finished + v * part.count) / total) * (multi ? 0.95 : 1)),
+        signal,
+        { ...template, preview: { scale, window: part.window, intermediate: multi } },
+      )
+    }
+    finished += part.count
+    if (multi) progress((finished / total) * 0.95)
+  }
+  if (multi || stats.reused) {
+    await joinProofs(
+      parts.map((part) => part.path),
+      path,
+      total,
+      signal,
+    )
+    progress(1)
+  }
+  signal.throwIfAborted()
   await pruneProofs(dir, path).catch(() => {})
+  report?.(stats)
   return path
 }
