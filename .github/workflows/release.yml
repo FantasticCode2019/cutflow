@@ -1,0 +1,191 @@
+name: Signed installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cutflow-signed-installers
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.repository == 'FantasticCode2019/cutflow' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          node <<'NODE'
+          const {version} = require('./package.json')
+          if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+            throw Error('Expected a stable major.minor.patch version in package.json')
+          }
+          require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + version + '\n')
+          NODE
+
+  build:
+    needs: version
+    environment: release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            target: darwin-arm64
+            suffix: macOS-arm64.dmg
+          - runner: windows-latest
+            target: win32-x64
+            suffix: Windows-x64.exe
+    env:
+      CUTFLOW_TEST_RUNTIME: '1'
+      INSTALLER: Cutflow-${{ needs.version.outputs.version }}-${{ matrix.suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Prepare the native runtime and test before signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'process.platform + "-" + process.arch')" = "${{ matrix.target }}"
+          npm ci
+          node node_modules/electron/install.js
+          npm run setup:ffmpeg
+          node scripts/setup-ffmpeg.mjs --verify
+          npm run setup:whisper
+          export PATH="$PWD/bin/${{ matrix.target }}:$PATH"
+          npm test
+          npm run test:asr
+          npm run build
+
+      - name: Sign and notarize the app and DMG
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          : "${CSC_LINK:?}" "${CSC_KEY_PASSWORD:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          # Keep microphone capture available under the hardened runtime.
+          plutil -create xml1 build/entitlements.mac.inherit.plist
+          /usr/libexec/PlistBuddy -c 'Add :com.apple.security.cs.allow-jit bool true' build/entitlements.mac.inherit.plist
+          cp build/entitlements.mac.inherit.plist build/entitlements.mac.plist
+          /usr/libexec/PlistBuddy -c 'Add :com.apple.security.device.audio-input bool true' build/entitlements.mac.plist
+          node_modules/.bin/electron-builder --mac dmg --arm64 --publish never \
+            -c.electronDist=node_modules/electron/dist -c.forceCodeSigning=true \
+            -c.mac.hardenedRuntime=true -c.mac.notarize=true -c.dmg.sign=true \
+            -c.dmg.writeUpdateInfo=false "-c.dmg.artifactName=$INSTALLER"
+          app=release/mac-arm64/Cutflow.app
+          dmg="release/$INSTALLER"
+          for file in "$app" "$app"/Contents/Resources/bin/darwin-arm64/{ffmpeg,ffprobe,whisper-cli} "$dmg"; do
+            codesign --verify --strict --verbose=2 "$file"
+            details=$(codesign --display --verbose=4 "$file" 2>&1)
+            grep -q '^Authority=Developer ID Application:' <<< "$details"
+            grep -Fxq "TeamIdentifier=$APPLE_TEAM_ID" <<< "$details"
+          done
+          codesign --verify --deep --strict "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose "$app"
+          xcrun notarytool submit "$dmg" --wait --output-format json \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            | jq -e '.status == "Accepted"'
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          codesign --verify --strict "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+
+      - name: Sign the Windows app and NSIS installer with SHA-256
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${WIN_CSC_LINK:?}" "${WIN_CSC_KEY_PASSWORD:?}"
+          node --input-type=module <<'NODE'
+          import builder from 'electron-builder'
+          const {build, Platform, Arch} = builder
+          await build({
+            targets: Platform.WINDOWS.createTarget('nsis', Arch.x64),
+            publish: 'never',
+            config: {
+              forceCodeSigning: true,
+              electronDist: 'node_modules/electron/dist',
+              win: {signtoolOptions: {signingHashAlgorithms: ['sha256']}},
+              nsis: {artifactName: process.env.INSTALLER}
+            }
+          })
+          NODE
+
+      - name: Verify Windows publisher, trust chain and timestamp
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          EXPECTED: ${{ vars.WIN_CERT_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:EXPECTED -notmatch '^[a-fA-F0-9]{40}$') { throw 'Set WIN_CERT_THUMBPRINT on release' }
+          foreach ($path in @('release/win-unpacked/Cutflow.exe', "release/$env:INSTALLER")) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $path
+            if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate -or
+                $signature.SignerCertificate.Thumbprint -ne $env:EXPECTED) {
+              throw "Authenticode validation failed on $path"
+            }
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ matrix.target }}-${{ github.run_attempt }}
+          path: release/${{ env.INSTALLER }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  bundle:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Collect this attempt's signed artifacts and verify checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for target in darwin-arm64 win32-x64; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name "signed-$target-$GITHUB_RUN_ATTEMPT" --dir installers
+          done
+          cd installers
+          sha256sum "Cutflow-$VERSION-macOS-arm64.dmg" "Cutflow-$VERSION-Windows-x64.exe" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Cutflow-${{ env.VERSION }}-signed-${{ github.run_attempt }}
+          path: |
+            installers/Cutflow-${{ env.VERSION }}-macOS-arm64.dmg
+            installers/Cutflow-${{ env.VERSION }}-Windows-x64.exe
+            installers/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
