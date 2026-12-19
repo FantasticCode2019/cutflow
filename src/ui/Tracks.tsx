@@ -11,6 +11,8 @@ import {
   Blend,
   Captions,
   Clapperboard,
+  Clock3,
+  RotateCcw,
   Film,
   Layers,
   Magnet,
@@ -31,11 +33,12 @@ import {
 } from 'lucide-react'
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
 import { describe, Icon, stamp, Transport } from './common'
-import { toOutput } from '../core/timeline'
+import { cutMarkers } from '../core/silenceMarkers'
 import { nearestSnap, snapPoints } from '../core/snapping'
 import { edgeTrim, frame, type TrimEdge } from '../core/edgeTrim'
 import './effects.css'
 import './trackEditing.css'
+import './silenceMarkers.css'
 
 export type Range = [number, number]
 type Props = {
@@ -46,6 +49,7 @@ type Props = {
   original: boolean
   selected?: Clip
   op?: Operation
+  batchId?: string
   select: (c?: Clip) => void
   range?: Range
   mark: (range?: Range) => void
@@ -167,6 +171,7 @@ export function Tracks({
   original,
   compared,
   op,
+  batchId,
   selected,
   select,
   range,
@@ -371,7 +376,10 @@ export function Tracks({
       lane.scrollTop = cue.offsetTop + cue.offsetHeight - lane.clientHeight
   }, [showEffects, effects, op])
   const canEdit = !!t.duration && !original
-  const cuts = original ? [] : p.operations.filter((o) => o.kind === 'cut' && o.status === 'applied')
+  const cuts = useMemo(
+    () => cutMarkers(p.operations, t, batchId, original),
+    [p.operations, t, batchId, original],
+  )
   const active = (c: Clip) => (c === selected || (op && c.opIds.includes(op.id)) ? ' active' : '')
   const controls = [
     ['split', '在播放头处分割 S', Scissors],
@@ -590,6 +598,18 @@ export function Tracks({
                   </div>
                 )
               })}
+              {batchId &&
+                cuts.map(({ op: cut, ordinal, start, end }) =>
+                  ordinal && end > start ? (
+                    <span
+                      key={cut.id}
+                      aria-hidden="true"
+                      className="silence-band"
+                      data-status={cut.status}
+                      style={position(start, end)}
+                    />
+                  ) : null,
+                )}
             </div>
             <div className="lane music-lane">
               {t.music.map((c) => (
@@ -606,18 +626,43 @@ export function Tracks({
                 </button>
               ))}
             </div>
-            {cuts.map((c) => (
-              <button
-                key={c.id}
-                data-operation
-                style={{ left: pps * toOutput(t, c.start) }}
-                title={`已剪去 ${stamp(c.end - c.start)}，点击查看或恢复`}
-                className={'cut-point' + (op?.id === c.id ? ' chosen' : '')}
-                onClick={() => focus(c, true)}
-              >
-                <Scissors />
-              </button>
-            ))}
+            {cuts.map(({ op: c, start, ordinal }) => {
+              const current = op?.id === c.id
+              const state = c.status === 'pending' ? '待剪去' : c.status === 'disabled' ? '已停用' : '已剪去'
+              const label =
+                (ordinal ? '第 ' + ordinal + ' 处静音 · ' : '') +
+                state +
+                ' ' +
+                stamp(c.end - c.start) +
+                ' · 原片 ' +
+                stamp(c.start)
+              const Symbol = c.status === 'pending' ? Clock3 : c.status === 'disabled' ? RotateCcw : Scissors
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  data-operation
+                  data-status={c.status}
+                  data-batch-id={c.batchId}
+                  style={{ left: pps * start }}
+                  aria-pressed={current || !!ordinal}
+                  aria-label={label}
+                  title={label + (compared ? '，点击查看' : '，点击查看或调整')}
+                  className={
+                    'cut-point' +
+                    (current || ordinal ? ' chosen' : '') +
+                    (ordinal ? ' batch-highlight' : '') +
+                    (current ? ' current' : '')
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === ' ') e.stopPropagation()
+                  }}
+                  onClick={() => focus(c, !compared)}
+                >
+                  <Symbol aria-hidden="true" />
+                </button>
+              )
+            })}
             {range && <div className="range" style={position(...range)} />}
             <div ref={preview} className="trim-preview" hidden />
             <div ref={head} className="head" />

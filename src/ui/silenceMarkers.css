@@ -1,0 +1,32 @@
+.tracks .cut-point.batch-highlight {
+  background: var(--accent);
+  color: var(--accentText);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+  z-index: 5;
+}
+.tracks .cut-point.batch-highlight[data-status='disabled'],
+.tracks .cut-point.batch-highlight[data-status='pending'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.tracks .cut-point.batch-highlight[data-status='pending'] {
+  border-style: dashed;
+}
+.tracks .cut-point.batch-highlight.current,
+.tracks .cut-point.batch-highlight:focus-visible,
+.tracks .cut-point.batch-highlight:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  z-index: 6;
+}
+.tracks .audio-lane .silence-band {
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  z-index: 2;
+}
+.tracks .audio-lane .silence-band[data-status='pending'] {
+  border-style: dashed;
+}
