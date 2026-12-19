@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Asset, Cue, Project, Timeline } from '../core/types'
+import { validateLayer } from '../core/layers'
+import { layerPlacement, layerTransform } from './layers'
 
 import { joinClips } from './transitions'
 import { composeEffects } from './effects'
@@ -770,14 +772,35 @@ export async function render(
     const first = frameAtOrAfter(overlay.start)
     const after = frameAtOrAfter(overlay.end)
     if (after <= first) continue
+    const { layer, mediaOffset = 0 } = overlay
+    if (layer) {
+      validateLayer(layer, asset.duration)
+      check(mediaOffset, 0, asset.duration)
+      if (!layer.opacity) continue
+    }
     const slot = addInput(asset.path)
-    const transform = fit(asset, width, height)
+    const transform = layer ? layerTransform(asset, size, layer) : fit(asset, width, height)
+    // Exact multiples of the output clock prevent round=up from moving
+    // 2/30 s (rounded to 66667 us by AVTB) into frame 3 on a moving layer.
+    const ticks = FPS * 1_000_000
+    const timing = layer
+      ? `settb=1/${ticks},setpts=PTS-STARTPTS-${Math.round((mediaOffset + first / FPS - overlay.start) * ticks)}`
+      : `settb=AVTB,setpts=PTS-STARTPTS-${seconds(mediaOffset)}/TB`
     const source = asset.still
       ? holdStill(transform, after - first)
-      : `settb=AVTB,setpts=PTS-STARTPTS-${seconds(overlay.mediaOffset ?? 0)}/TB,` +
-        `fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},${transform}`
-    graph.push(`[${slot}:V:0]${source},settb=AVTB,setpts=PTS-STARTPTS+${seconds(overlay.start)}/TB[b${slot}]`)
-    graph.push(`${picture}[b${slot}]overlay=enable='between(n,${first},${after - 1})'[layer${slot}]`)
+      : `${timing},fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},${transform}`
+    const enable = `enable='between(n,${first},${after - 1})'`
+    if (layer) {
+      // Match exact output ticks on both inputs, including clips starting between frames.
+      graph.push(`${picture}settb=1/${FPS},setpts=N[clock${slot}]`)
+      graph.push(`[${slot}:V:0]${source},settb=1/${FPS},setpts=N+${first}[b${slot}]`)
+      graph.push(`[clock${slot}][b${slot}]${layerPlacement(layer)}:${enable}[layer${slot}]`)
+    } else {
+      graph.push(
+        `[${slot}:V:0]${source},settb=AVTB,setpts=PTS-STARTPTS+${seconds(overlay.start)}/TB[b${slot}]`,
+      )
+      graph.push(`${picture}[b${slot}]overlay=${enable}[layer${slot}]`)
+    }
     picture = `[layer${slot}]`
   }
 
