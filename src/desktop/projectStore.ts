@@ -20,15 +20,15 @@ export async function atomicWrite(path: string, data: string) {
 export function projectText(p: Project, steps: SavedStep[] = []) {
   const data = serialize(p)
   if (Buffer.byteLength(data) > maxFileBytes) throw Error('工程文件超过 16 MB，请精简保存的方案再试')
-  const rows: string[] = []
+  const rows: SavedStep[] = []
   let room = maxFileBytes - Buffer.byteLength(data) - 32
   for (const entry of steps.slice(-10).reverse()) {
     const row = JSON.stringify(entry)
     room -= Buffer.byteLength(row) + 1
     if (room < 0) break
-    rows.unshift(row)
+    rows.unshift(entry)
   }
-  return rows.length ? data.slice(0, -2) + ',\n  "undo": [' + rows.join(',') + ']\n}' : data
+  return rows.length ? JSON.stringify({ ...JSON.parse(data), undo: rows }) : data
 }
 
 const draftPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
