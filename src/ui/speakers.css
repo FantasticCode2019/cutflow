@@ -1,0 +1,54 @@
+dialog:has(.speakers) {
+  width: min(562px, 90vw);
+}
+.speaker-actions,
+.speaker-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.speaker-actions .secondary {
+  flex: 1;
+}
+.speaker-actions input[hidden] {
+  display: none;
+}
+.speakers p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 8px 0;
+}
+.speakers .speaker-groups {
+  margin: 10px 0 6px;
+  max-height: 76px;
+}
+.speaker-pager {
+  margin: 12px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.speaker-pager button.secondary {
+  padding: 4px 8px;
+}
+.speakers label.speaker-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 130px;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+}
+.speaker-line span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.speaker-line small {
+  font: 11px var(--time);
+}
+.speakers label.speaker-line select {
+  margin: 0;
+  padding: 4px 8px;
+}
+.speakers [role='status'] {
+  color: var(--accent);
+}

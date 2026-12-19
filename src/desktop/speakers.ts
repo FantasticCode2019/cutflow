@@ -1,3 +1,4 @@
+import { VoiceFeatures, groupVoices, profile, voiceRate } from './voiceGroups'
 import { resolve } from 'node:path'
 import { validateTranscript } from '../core/transcript'
 import type { Asset, Cue, Project } from '../core/types'
@@ -34,18 +35,28 @@ function measure(data: Buffer, offset: number, counts: Counts) {
   else if (right > left * 10) counts.right++
 }
 
-async function analyze(asset: Asset, lines: Interval[], signal: AbortSignal) {
+async function analyze(
+  asset: Asset,
+  lines: Interval[],
+  signal: AbortSignal,
+  mixed: boolean,
+  nextName: () => string,
+) {
   const input = ['-protocol_whitelist', 'file', '-i', resolve(asset.path)]
-  const channels = await run(
-    'ffprobe',
-    ['-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'json', ...input],
-    { signal },
-  )
-  if (JSON.parse(channels.toString()).streams?.[0]?.channels !== 2) return
+  if (!mixed) {
+    const channels = await run(
+      'ffprobe',
+      ['-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'json', ...input],
+      { signal },
+    )
+    if (JSON.parse(channels.toString()).streams?.[0]?.channels !== 2) return
+  }
+  const voices = mixed ? new VoiceFeatures() : undefined
+  const bytes = mixed ? (voiceRate / ticks) * 2 : blockBytes
 
   // Stream the audio once and retain cumulative counts only at cue endpoints.
   // Overlapping cues and repeated shots can then share the same analysis.
-  const points = new Map<number, Counts | undefined>()
+  const points = new Map<number, (Counts & { voice?: Float64Array }) | undefined>()
   let first = Infinity
   let last = 0
   for (const { start, end } of lines) {
@@ -55,7 +66,8 @@ async function analyze(asset: Asset, lines: Interval[], signal: AbortSignal) {
     points.set(end, undefined)
   }
   const counts = { audible: 0, left: 0, right: 0 }
-  points.set(first, { ...counts })
+  const snapshot = () => ({ ...counts, voice: voices?.snapshot() })
+  points.set(first, snapshot())
   let tick = first
   let tail: Buffer = Buffer.alloc(0)
   await run(
@@ -69,9 +81,9 @@ async function analyze(asset: Asset, lines: Interval[], signal: AbortSignal) {
       '-map',
       '0:a:0',
       '-af',
-      `aresample=${rate}:async=1:first_pts=0,highpass=f=90`,
+      `aresample=${mixed ? voiceRate : rate}:async=1:first_pts=0,highpass=f=90`,
       '-ac',
-      '2',
+      mixed ? '1' : '2',
       '-f',
       's16le',
       'pipe:1',
@@ -82,21 +94,28 @@ async function analyze(asset: Asset, lines: Interval[], signal: AbortSignal) {
       data(chunk) {
         const data = tail.length ? Buffer.concat([tail, chunk]) : chunk
         let offset = 0
-        while (offset + blockBytes <= data.length) {
-          measure(data, offset, counts)
-          offset += blockBytes
+        while (offset + bytes <= data.length) {
+          if (voices) voices.add(data, offset)
+          else measure(data, offset, counts)
+          offset += bytes
           tick++
-          if (points.has(tick)) points.set(tick, { ...counts })
+          if (points.has(tick)) points.set(tick, snapshot())
         }
         tail = data.subarray(offset)
       },
     },
   )
   signal.throwIfAborted()
+  const profiles = []
   for (const { cue, start, end } of lines) {
     const a = points.get(start)
     const b = points.get(end)
     if (!a || !b) continue
+    if (a.voice && b.voice) {
+      const item = profile(cue, start, a.voice, b.voice)
+      if (item) profiles.push(item)
+      continue
+    }
     const audible = b.audible - a.audible
     const left = b.left - a.left
     const right = b.right - a.right
@@ -104,15 +123,29 @@ async function analyze(asset: Asset, lines: Interval[], signal: AbortSignal) {
     if (left >= 0.85 * audible && right < 3) cue.speaker = '左声道'
     if (right >= 0.85 * audible && left < 3) cue.speaker = '右声道'
   }
+  if (mixed) groupVoices(profiles, nextName)
 }
 
 /** Assign only unlabelled lines wholly within one continuous source recording. */
-export async function identifySpeakers(p: Project, signal: AbortSignal): Promise<Cue[]> {
+export async function identifySpeakers(
+  p: Project,
+  signal: AbortSignal,
+  mode: 'stereo' | 'mixed' = 'stereo',
+): Promise<Cue[]> {
   signal.throwIfAborted()
+  if (mode !== 'stereo' && mode !== 'mixed') throw Error('未知的说话人分析方式')
   if (!p.transcript?.length) throw Error('请先转录或导入逐字稿')
   const { runs } = audioSpans(p)
   validateTranscript(p.transcript, runs.at(-1)?.end ?? 0)
   const result = p.transcript.map((cue) => ({ ...cue }))
+  const taken = new Set(result.map((c) => c.speaker))
+  let speaker = 0
+  const nextName = () => {
+    let name
+    do name = '说话人 ' + ++speaker
+    while (taken.has(name))
+    return name
+  }
   const byAsset = new Map<Asset, Interval[]>()
   let i = 0
   for (const cue of result.filter((c) => !c.speaker).sort((a, b) => a.start - b.start)) {
@@ -129,10 +162,10 @@ export async function identifySpeakers(p: Project, signal: AbortSignal): Promise
   for (const [asset, lines] of byAsset) {
     const source = await fileSignature(asset.path)
     try {
-      await analyze(asset, lines, signal)
+      await analyze(asset, lines, signal, mode === 'mixed', nextName)
     } catch {
       signal.throwIfAborted()
-      throw Error('无法分析左右声道，请检查原片和 FFmpeg 配置')
+      throw Error('无法分析人声，请检查原片和 FFmpeg 配置')
     }
     if (!source || JSON.stringify(source) !== JSON.stringify(await fileSignature(asset.path)))
       throw Error('分析期间素材发生变化，请重新关联原片')

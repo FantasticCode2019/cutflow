@@ -405,10 +405,10 @@ handle('translate-speech', (p: Project) =>
     )
   }),
 )
-handle('identify-speakers', (p: Project) =>
+handle('identify-speakers', (p: Project, mode?: 'stereo' | 'mixed') =>
   job('assistant', (signal) => {
     hydrate(p)
-    return identifySpeakers(p, signal)
+    return identifySpeakers(p, signal, mode)
   }),
 )
 handle('import-srt', async () => {
