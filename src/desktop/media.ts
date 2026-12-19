@@ -37,7 +37,7 @@ function lines(receive: (line: string) => void) {
 
 // Never use a shell or accept command lines from the renderer. Drain both pipes
 // while encoding and wait for close before cleaning up files (including on Windows).
-async function run(tool: Tool, args: string[], io: IO = {}): Promise<Buffer> {
+export async function run(tool: Tool, args: string[], io: IO = {}): Promise<Buffer> {
   const { signal, data, log } = io
   signal?.throwIfAborted()
   const common = ['-hide_banner', '-loglevel', log ? 'info' : 'error']
