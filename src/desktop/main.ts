@@ -433,23 +433,27 @@ handle('align', (primary: string, other: string) =>
   }),
 )
 let proofId: string | undefined
-handle('proof', (p: Project, frames: Record<string, string>) =>
-  job('export', async (signal) => {
-    hydrate(p)
-    await checkSources(p, false, signal)
-    const path = await proof(
-      p,
-      join(app.getPath('userData'), 'proofs-v1'),
-      frames,
-      (v) => send('progress', v),
-      signal,
-    )
-    signal.throwIfAborted()
-    if (proofId) paths.delete(proofId)
-    proofId = randomUUID()
-    paths.set(proofId, path)
-    return 'cutmedia://local/' + proofId
-  }),
+handle(
+  'proof',
+  (p: Project, frames: Record<string, string>, platform: string = 'current', quality: Quality = 720) =>
+    job('export', async (signal) => {
+      hydrate(p)
+      await checkSources(p, false, signal)
+      const path = await proof(
+        p,
+        join(app.getPath('userData'), 'proofs-v1'),
+        frames,
+        (v) => send('progress', v),
+        signal,
+        platform,
+        quality,
+      )
+      signal.throwIfAborted()
+      if (proofId) paths.delete(proofId)
+      proofId = randomUUID()
+      paths.set(proofId, path)
+      return 'cutmedia://local/' + proofId
+    }),
 )
 handle('package', (p: Project) =>
   job('export', async (signal) => {
