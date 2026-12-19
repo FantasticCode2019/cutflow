@@ -42,12 +42,14 @@ export interface Operation {
   cueId?: string
   emphasis?: boolean
 }
+export type SourceRange = { in: number; out: number }
 export interface Project {
   version: 1
   revision: number
   name: string
   assets: Asset[]
   sequence: string[]
+  ranges?: SourceRange[]
   operations: Operation[]
   transcript?: Cue[]
   versions?: Variant[]
@@ -57,6 +59,7 @@ export interface Variant {
   id: string
   name: string
   sequence: string[]
+  ranges?: SourceRange[]
   operations: Operation[]
   transcript?: Cue[]
   ratio: Project['ratio']

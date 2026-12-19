@@ -1,3 +1,4 @@
+import { sourceSpans } from './sequence'
 import type { Asset, Operation, Project, Timeline } from './types'
 import { definition, validateEffect } from './effects'
 import { applyTransitions } from './transitions'
@@ -8,16 +9,8 @@ const EPS = 1e-8
 // unedited sequence, not its asset id, identifies an occurrence.
 function sources(project: Project) {
   const assets = new Map(project.assets.map((a) => [a.id, a]))
-  let duration = 0
-  const spans = project.sequence.map((id) => {
-    const asset = assets.get(id)
-    if (!asset || asset.kind !== 'video' || !Number.isFinite(asset.duration) || asset.duration <= 0) {
-      throw new Error('时间线中的视频不存在或时长无效，请重新导入素材')
-    }
-    const start = duration
-    duration += asset.duration
-    return { start, end: duration, asset }
-  })
+  const spans = sourceSpans(project, assets)
+  const duration = spans.at(-1)?.end ?? 0
   return { spans, assets, duration }
 }
 
@@ -285,7 +278,7 @@ export function compile(project: Project): Timeline {
     }
     if (b - a <= EPS) continue
     while (spans[sourceIndex].end <= a) sourceIndex++
-    const { asset, start } = spans[sourceIndex]
+    const { asset, start, in: offset } = spans[sourceIndex]
 
     // Later instructions override earlier settings only where they overlap.
     // Cuts form a union, so undoing one cannot revive another cut's material.
@@ -313,8 +306,8 @@ export function compile(project: Project): Timeline {
     const end = t.duration + (b - a) / speed
     t.clips.push({
       assetId: asset.id,
-      in: a - start,
-      out: b - start,
+      in: offset + (a - start),
+      out: offset + (b - start),
       sourceStart: a,
       sourceEnd: b,
       start: t.duration,
