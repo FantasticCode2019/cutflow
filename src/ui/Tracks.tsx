@@ -1,12 +1,5 @@
-import {
-  memo,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent,
-} from 'react'
+import { Wave, Thumbnails } from './TrackMedia'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -111,73 +104,6 @@ function effectLayout(t: Timeline, operations: Map<string, Operation>) {
     cue.row = tracks.length + row
   }
   return { cues, layers, tracks, depth: tracks.length + ends.length }
-}
-
-const Thumbnails = memo(function Thumbnails({
-  strip,
-  asset,
-  clip,
-}: {
-  strip: string
-  asset: Asset
-  clip: Clip
-}) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useLayoutEffect(() => {
-    const canvas = ref.current!,
-      ctx = canvas.getContext('2d')!
-    const bitmap = new Image()
-    const draw = () => {
-      const count = Math.max(
-        1,
-        Math.min(96, Math.ceil(canvas.clientWidth / Math.max(1, (canvas.clientHeight * 16) / 9))),
-      )
-      canvas.width = count * 128
-      canvas.height = 72
-      if (!bitmap.naturalWidth) return
-      for (let i = 0; i < count; i++) {
-        const point = clip.in + ((clip.out - clip.in) * (i + 0.5)) / count
-        const tile = Math.max(0, Math.min(7, Math.floor((point / asset.duration) * 8)))
-        ctx.drawImage(bitmap, tile * 128, 0, 128, 72, i * 128, 0, 128, 72)
-      }
-    }
-    const observer = new ResizeObserver(draw)
-    observer.observe(canvas)
-    bitmap.onload = draw
-    bitmap.src = strip
-    return () => {
-      observer.disconnect()
-      bitmap.onload = null
-    }
-  }, [asset, clip, strip])
-  return <canvas ref={ref} />
-})
-function Wave({ asset, clip, peaks }: { asset: Asset; clip: Clip; peaks?: number[] }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useLayoutEffect(() => {
-    const canvas = ref.current!,
-      ctx = canvas.getContext('2d')!
-    function draw() {
-      canvas.width = Math.max(1, Math.min(canvas.clientWidth * 2, 8192))
-      canvas.height = 72
-      if (!peaks?.length) return
-      ctx.fillStyle = getComputedStyle(canvas).color
-      const start = (clip.in / asset.duration) * peaks.length
-      const span = ((clip.out - clip.in) / asset.duration) * peaks.length
-      for (let x = 0; x < canvas.width; x += 5) {
-        const begin = Math.floor(start + (span * x) / canvas.width),
-          end = Math.ceil(start + (span * (x + 5)) / canvas.width)
-        let peak = 0
-        for (let i = begin; i < end; i++) peak = Math.max(peak, peaks[i] ?? 0)
-        const h = Math.min(34, Math.max(1, Math.sqrt(peak) * 32 * clip.volume))
-        ctx.fillRect(x, 36 - h, 3, 2 * h)
-      }
-    }
-    const observer = new ResizeObserver(draw)
-    observer.observe(canvas)
-    return () => observer.disconnect()
-  }, [asset, clip, peaks])
-  return <canvas ref={ref} />
 }
 
 export function Tracks({
@@ -739,10 +665,13 @@ export function Tracks({
                     className={'clip' + active(c)}
                     style={{
                       ...position(c.start, c.end),
-                      backgroundImage: a.poster ? 'url(' + a.poster + ')' : '',
+                      backgroundImage:
+                        a.poster && (c.end - c.start) * pps >= 5 ? 'url(' + a.poster + ')' : '',
                     }}
                   >
-                    {strips.has(a.id) && <Thumbnails strip={strips.get(a.id)!} asset={a} clip={c} />}
+                    {(c.end - c.start) * pps >= 10 && strips.has(a.id) && (
+                      <Thumbnails strip={strips.get(a.id)!} asset={a} clip={c} />
+                    )}
                     <span>
                       {c.speed !== 1 ? c.speed + '× · ' : ''}
                       {a.name}
@@ -773,7 +702,12 @@ export function Tracks({
                 const a = assetById.get(c.assetId)!
                 return (
                   <div key={i} data-clip={i} className={'wave' + active(c)} style={position(c.start, c.end)}>
-                    <Wave clip={c} asset={a} peaks={peaks.get(a.id) ?? a.peaks} />
+                    <Wave
+                      clip={c}
+                      asset={a}
+                      peaks={peaks.get(a.id) ?? a.peaks}
+                      width={(c.end - c.start) * pps}
+                    />
                   </div>
                 )
               })}

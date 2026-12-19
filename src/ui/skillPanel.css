@@ -8,10 +8,6 @@ dialog:has(.skill-panel) > header {
   border-bottom: 1px solid var(--line);
   margin: 0;
 }
-.top .skill-open {
-  color: var(--text);
-  font-size: 12px;
-}
 .skill-panel {
   height: min(670px, calc(100vh - 140px));
   display: grid;

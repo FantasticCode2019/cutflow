@@ -664,8 +664,16 @@ header {
 .tasks {
   padding: 0 8px;
 }
+.top .skill-open {
+  color: var(--text);
+  font-size: 12px;
+}
 .task {
   border-radius: 7px;
+}
+.tasks .task:not(.selected) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 54px;
 }
 .task p {
   margin: 8px 7px 4px;

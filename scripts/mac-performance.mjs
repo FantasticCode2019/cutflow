@@ -18,6 +18,7 @@ const info = (...args) =>
 const quick = process.argv.includes('--quick')
 const staggered = process.argv.includes('--offsets')
 const visible = process.argv.includes('--visible')
+const independent = process.argv.includes('--independent')
 const root = await mkdtemp(join(tmpdir(), 'cutflow-perf-'))
 const report = resolve(
   process.env.CUTFLOW_REPORT ||
@@ -25,6 +26,7 @@ const report = resolve(
       (quick ? 'quick' : 'performance') +
       (staggered ? '-offsets' : '') +
       (visible ? '-visible' : '') +
+      (independent ? '-independent' : '') +
       '.json',
 )
 const data = {
@@ -35,6 +37,7 @@ const data = {
   ramGiB: totalmem() / 2 ** 30,
   quick,
   visible,
+  independent,
   tests: [],
 }
 const save = () => writeFile(report, JSON.stringify(data, null, 2) + '\n')
@@ -42,6 +45,7 @@ const strip = join(root, 'cycle.mp4')
 const screen = join(root, '可变帧率 一小时.mp4')
 const uhd = join(root, '长关键帧 4K.mp4')
 
+const cameras = Array.from({ length: 4 }, (_, i) => join(root, '机位-' + i + '.mp4'))
 async function fixtures() {
   // One animated pane, a static background and a flash every 2 s. The last
   // frame of each cycle is retained so stream_loop advances exactly 16 s.
@@ -110,33 +114,67 @@ async function fixtures() {
     ...new Set(durations.slice(1).map((v, i) => Math.round((v - durations[i]) * 1000))),
   ].sort()
   assert(data.intervalsMs.includes(33) && data.intervalsMs.includes(67))
-  ffmpeg(
-    '-stream_loop',
-    '-1',
-    '-i',
-    join(resources, 'samples/veo_sea.mp4'),
-    '-t',
-    '20',
-    '-vf',
-    'scale=3840:2160,fps=30',
-    '-an',
-    '-pix_fmt',
-    'yuv420p',
-    '-c:v',
-    'libx264',
-    '-threads',
-    '4',
-    '-preset',
-    'ultrafast',
-    '-g',
-    '240',
-    '-sc_threshold',
-    '0',
-    '-crf',
-    '21',
-    uhd,
-  )
-  for (const file of [screen, uhd]) {
+  if (independent) {
+    for (const [i, path] of cameras.entries()) {
+      const tile = join(root, '循环-' + i + '.mp4')
+      ffmpeg(
+        '-i',
+        strip,
+        '-vf',
+        'hue=h=' +
+          (i + 1) * 62 +
+          ',drawbox=x=' +
+          (300 + i * 160) +
+          ':y=256:w=98:h=144:c=' +
+          ['purple', 'green', 'yellow', 'blue'][i] +
+          ':t=fill',
+        '-fps_mode',
+        'vfr',
+        '-threads',
+        '2',
+        '-g',
+        '92',
+        '-sc_threshold',
+        '0',
+        '-preset',
+        'veryfast',
+        '-crf',
+        '29',
+        '-c:v',
+        'libx264',
+        tile,
+      )
+      ffmpeg('-stream_loop', '225', '-i', tile, '-t', '3600', '-c', 'copy', '-movflags', '+faststart', path)
+    }
+    data.cameraBytes = await Promise.all(cameras.map(async (f) => (await stat(f)).size))
+  } else
+    ffmpeg(
+      '-stream_loop',
+      '-1',
+      '-i',
+      join(resources, 'samples/veo_sea.mp4'),
+      '-t',
+      '20',
+      '-vf',
+      'scale=3840:2160,fps=30',
+      '-an',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:v',
+      'libx264',
+      '-threads',
+      '4',
+      '-preset',
+      'ultrafast',
+      '-g',
+      '240',
+      '-sc_threshold',
+      '0',
+      '-crf',
+      '21',
+      uhd,
+    )
+  for (const file of independent ? [screen] : [screen, uhd]) {
     const {
       streams: [s],
     } = info(
@@ -254,6 +292,14 @@ async function measure(file, cache) {
   const doc = project(file, layers, Number(source.duration))
   // This control uses the same file for all tracks, but no two layers
   // request the same frame. A decoder must stay active for each clock.
+  if (independent) {
+    for (const [i, op] of doc.operations.entries()) {
+      op.assetId = 'camera-' + i
+      doc.assets.push({ id: op.assetId, path: cameras[i] })
+    }
+    for (let start = 4; start < 3599; start += 4)
+      doc.operations.push({ id: 'cut-' + start, kind: 'split', start, end: start, status: 'applied' })
+  }
   if (isScreen && staggered) {
     run.offsets = [0, 0.5, 1, 1.5, 2]
     for (const [index, op] of doc.operations.entries()) {
@@ -333,7 +379,12 @@ async function measure(file, cache) {
     assert.equal(run.width, 1280)
     run.decoders = await page.evaluate(() => window.streams().length)
     run.sharedLayers = await page.evaluate(() => window.sharedFrames().length)
-    if (run.offsets) assert.equal(run.decoders, layers + 1)
+    if (run.offsets || independent) assert.equal(run.decoders, layers + 1)
+    if (independent) {
+      run.clips = await page.locator('.video-lane .clip').count()
+      assert.equal(run.clips, 900)
+      assert.equal(await page.evaluate(() => new Set(window.streams().map((v) => v.currentSrc)).size), 5)
+    }
     const ruler = await page.locator('.ruler').boundingBox()
     await page.keyboard.down('Alt')
     try {
@@ -368,7 +419,40 @@ async function measure(file, cache) {
       run.sharedLayers,
     )
     await save()
-    if (isScreen && cache === 'warm') await play(app, page, quick ? 5 : 600, run)
+    if (isScreen && cache === 'warm') await play(app, page, quick ? 5 : independent ? 60 : 600, run)
+    if (independent) {
+      run.canvasPixels = await page.evaluate(() =>
+        [...document.querySelectorAll('.lane canvas')].reduce((s, c) => s + c.width * c.height, 0),
+      )
+      run.workingSetMiB = await app.evaluate(({ app }) =>
+        Math.round(app.getAppMetrics().reduce((s, m) => s + m.memory.workingSetSize, 0) / 1024),
+      )
+      console.log('Dense timeline', run.clips, run.canvasPixels, 'pixels', run.workingSetMiB, 'MiB')
+      // At maximum zoom a cut has room for an image. Visit both ends
+      // and check that observation releases the previous viewport.
+      if (cache === 'warm' && run.canvasPixels === 0) {
+        await page.getByLabel('时间线缩放').press('End')
+        run.zoomed = []
+        for (const end of [false, true]) {
+          await page.locator('.scrubber').evaluate((el, end) => {
+            el.scrollLeft = end ? el.scrollWidth : 0
+          }, end)
+          await page.waitForFunction((end) => {
+            const thumbs = [...document.querySelectorAll('.video-lane .clip canvas')]
+            return (
+              thumbs.length === 900 &&
+              thumbs.at(end ? -3 : 2).width > 0 &&
+              thumbs.at(end ? 2 : -3).width === 0
+            )
+          }, end)
+          const drawn = await page
+            .locator('.video-lane .clip canvas')
+            .evaluateAll((els) => els.filter((c) => c.width).length)
+          assert(drawn > 0 && drawn < 200)
+          run.zoomed.push(drawn)
+        }
+      }
+    }
     assert.deepEqual(errors, [])
     await save()
   } catch (e) {
@@ -443,9 +527,11 @@ async function checkSync() {
       await app.evaluate(({ dialog }, filePath) => {
         dialog.showSaveDialog = async () => ({ canceled: false, filePath })
       }, path)
+      const began = performance.now()
       const file = await page.evaluate((p) => window.cutflow.exportVideo(p, 720, {}), clip)
+      const exportMs = Math.round(performance.now() - began)
       assert.equal(file, path)
-      const point = { start, input: syncPoint(screen, start), output: syncPoint(path, 0) }
+      const point = { start, exportMs, input: syncPoint(screen, start), output: syncPoint(path, 0) }
       console.log('A/V alignment', point)
       data.sync.push(point)
       await save()
@@ -462,7 +548,8 @@ async function checkSync() {
 try {
   await mkdir(resolve(report, '..'), { recursive: true })
   await fixtures()
-  for (const file of [uhd, screen]) for (const cache of ['cold', 'warm']) await measure(file, cache)
+  for (const file of independent ? [screen] : [uhd, screen])
+    for (const cache of ['cold', 'warm']) await measure(file, cache)
   await checkSync()
   console.log('Report', report)
 } finally {

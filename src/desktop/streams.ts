@@ -53,6 +53,11 @@ export async function mediaResponse(request: Request, map: Map<string, string>) 
   const body =
     request.method === 'HEAD'
       ? null
-      : (Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream)
+      : (Readable.toWeb(createReadStream(file, { start, end, signal: request.signal }), {
+          // The default adapter counts chunks. Bound queued *bytes* per
+          // decoder so jumping across independent videos never reads ahead
+          // by thousands of unused chunks.
+          strategy: { highWaterMark: 256 * 1024, size: (chunk: Uint8Array) => chunk.byteLength },
+        }) as ReadableStream)
   return new Response(body, { status: range ? 206 : 200, headers })
 }
