@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { defaultEncoding } from '../src/core/encoding'
 import { blank, checkProject } from '../src/core/document'
 import type { Asset, Project } from '../src/core/types'
 import { binary, probe, render } from '../src/desktop/media'
@@ -65,37 +66,48 @@ async function fixture(t: TestContext) {
     assert.deepEqual(codes.slice(0, 6), [0, 1, 2, 3, 4, 5])
     return probe(input)
   }
-  async function frames(p: Project) {
+  async function frames(p: Project, fps: number) {
     const dest = join(dir, 'output.mp4')
-    await render(p, checkProject(p), dest, size, {}, () => {}, AbortSignal.timeout(30_000))
+    await render(p, checkProject(p), dest, size, {}, () => {}, AbortSignal.timeout(30_000), {
+      encoding: { ...defaultEncoding, fps },
+    })
     return indices(dest)
   }
-  async function main(asset: Asset, start: number, duration: number, speed = 1) {
-    return frames({
-      ...blank(),
-      assets: [asset],
-      sequence: [asset.id],
-      ranges: [{ in: start, out: start + duration }],
-      operations: [{ id: 'speed', kind: 'speed', status: 'applied', start: 0, end: duration, value: speed }],
-    })
+  async function main(asset: Asset, start: number, duration: number, speed = 1, fps = 30) {
+    return frames(
+      {
+        ...blank(),
+        assets: [asset],
+        sequence: [asset.id],
+        ranges: [{ in: start, out: start + duration }],
+        operations: [
+          { id: 'speed', kind: 'speed', status: 'applied', start: 0, end: duration, value: speed },
+        ],
+      },
+      fps,
+    )
   }
-  async function broll(asset: Asset, mediaOffset: number) {
-    return frames({
-      ...blank(),
-      assets: [white, asset],
-      sequence: [white.id],
-      operations: [
-        {
-          id: 'insert',
-          kind: 'overlay',
-          assetId: asset.id,
-          status: 'applied',
-          start: 0.115,
-          end: 1.73,
-          mediaOffset,
-        },
-      ],
-    })
+  async function broll(asset: Asset, mediaOffset: number, fps = 30, camera = false) {
+    return frames(
+      {
+        ...blank(),
+        assets: [white, asset],
+        sequence: [white.id],
+        operations: [
+          {
+            id: 'insert',
+            ...(camera
+              ? { kind: 'effect' as const, effect: 'camera', params: { offset: mediaOffset } }
+              : { kind: 'overlay' as const, mediaOffset }),
+            assetId: asset.id,
+            status: 'applied',
+            start: 0.115,
+            end: 1.73,
+          },
+        ],
+      },
+      fps,
+    )
   }
   return { source, main, broll }
 }
@@ -147,4 +159,19 @@ test('main and B-roll keep the previous image across VFR gaps including at the i
     await broll(asset, 0.27),
     expected(60, (t) => (t < 0.115 || t >= 1.73 ? 255 : at(t - 0.115 + 0.27))),
   )
+})
+
+test('custom export rates sample original 60 fps media on primary, B-roll and camera tracks', async (t) => {
+  const { source, main, broll } = await fixture(t)
+  const asset = await source('60')
+  for (const label of [23.976, 24, 25, 29.97, 37, 50, 59.94, 60]) {
+    const fps = Number.isInteger(label) ? label : (Math.round(label) * 1000) / 1001
+    const at = (seconds: number) => Math.floor(seconds * 60 + 1e-7)
+    const samples = (fn: (seconds: number) => number) =>
+      Array.from({ length: Math.round(2 * fps) }, (_, i) => fn(i / fps))
+    assert.deepEqual(await main(asset, 0, 2, 1, label), samples(at), 'main ' + label)
+    const layer = samples((t) => (t < 0.115 || t >= 1.73 ? 255 : at(t - 0.115 + 0.125)))
+    assert.deepEqual(await broll(asset, 0.125, label), layer, 'B-roll ' + label)
+    assert.deepEqual(await broll(asset, 0.125, label, true), layer, 'camera ' + label)
+  }
 })

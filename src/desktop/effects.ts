@@ -1,8 +1,9 @@
 import type { Asset, Timeline } from '../core/types'
+import type { FrameClock } from '../core/encoding'
 import { parseCube, validateEffect } from '../core/effects'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { holdStill } from './stills'
+import { overlaySource } from './overlaySource'
 const even = (n: number) => Math.max(2, 2 * Math.round(n / 2))
 const stereo = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
 // Decoder packets have different sizes for the same samples (e.g. MOV vs
@@ -22,6 +23,7 @@ export async function composeEffects(
   height: number,
   dir: string,
   signal: AbortSignal,
+  clock: FrameClock,
   options: { lufs?: number; wave?: boolean; preview?: { scale: number } } = {},
 ) {
   let sound = '[sound]'
@@ -36,8 +38,8 @@ export async function composeEffects(
     )
       throw Error('无效的效果时间')
     const p = o.params!
-    const first = Math.ceil(o.start * 30 - 1e-7),
-      after = Math.ceil(o.end * 30 - 1e-7)
+    const first = clock.first(o.start),
+      after = clock.first(o.end)
     const enable = `enable='between(n,${first},${after - 1})'`
     const v = `[fx${i}]`
     const video = (chain: string) => {
@@ -113,11 +115,10 @@ export async function composeEffects(
           y = camera ? '0' : `(H-h)*${p.y}/100`
         const pad = camera ? `,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2` : ''
         const transform = `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1${pad}${key}${alpha}`
-        const source = a.still
-          ? holdStill(transform, after - first)
-          : `trim=start=${seconds(offset)}:duration=${seconds(o.end - o.start)},${transform}`
-        graph.push(`[${slot}:V:0]${source},settb=AVTB,setpts=PTS-STARTPTS+${seconds(o.start)}/TB[extra${i}]`)
-        graph.push(`${picture}[extra${i}]overlay=x=${x}:y=${y}:${enable}${v}`)
+        const source = overlaySource(clock, a, offset + first / clock.fps - o.start, after - first, transform)
+        graph.push(`[${slot}:V:0]${source},settb=${clock.timeBase},setpts=N+${first}[extra${i}]`)
+        graph.push(`${picture}settb=${clock.timeBase},setpts=N[effectClock${i}]`)
+        graph.push(`[effectClock${i}][extra${i}]overlay=x=${x}:y=${y}:${enable}${v}`)
         picture = v
         break
       }
@@ -172,7 +173,7 @@ export async function composeEffects(
     const h = even(height * 0.16)
     graph.push(
       `${sound}asplit[wavein][waveout]`,
-      `[wavein]showwaves=s=${width}x${h}:mode=cline:rate=30:colors=0xb1f775,format=rgba[wave]`,
+      `[wavein]showwaves=s=${width}x${h}:mode=cline:rate=${clock.rate}:colors=0xb1f775,format=rgba[wave]`,
       `${picture}[wave]overlay=x=0:y=H-h[withwave]`,
     )
     picture = '[withwave]'

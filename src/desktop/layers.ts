@@ -1,5 +1,4 @@
 import { layerSize, layerValues } from '../core/layers'
-import { transitionFps as fps } from '../core/transitions'
 import type { Asset, LayerEasing, VideoLayer } from '../core/types'
 
 type Property = keyof ReturnType<typeof layerValues>
@@ -43,6 +42,7 @@ export function layerTransform(
   layer: VideoLayer,
   sourceStart: number,
   slot: number,
+  fps: number,
 ) {
   const pose = layerValues(layer, 0)
   const changes = (name: Property) => layer.keys?.some((k) => (k[name] ?? layer[name]) !== pose[name])
@@ -52,7 +52,7 @@ export function layerTransform(
   const peak = zoom ? Math.max(...layer.keys!.map((k) => k.scale ?? layer.scale)) : pose.scale
   const { width, height } = layerSize(asset, frame, peak)
   // Apply fixed filters before cloning a still. Keep animated filters on
-  // the resulting 30 fps stream, before shifting its timestamps to output.
+  // the resampled stream, before shifting its timestamps to output.
   const fixed: string[] = []
   const animated: string[] = []
   const clock = `(t+(${sourceStart}))`

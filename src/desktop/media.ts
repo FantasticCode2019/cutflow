@@ -5,10 +5,13 @@ import { constants, setPriority } from 'node:os'
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { Asset, Cue, Project, Timeline } from '../core/types'
+import { frameClock, validateEncoding, type FrameClock, type Encoding } from '../core/encoding'
 import { recordingsByClip } from '../core/detach'
 import { validateLayer } from '../core/layers'
 import { layerPlacement, layerTransform } from './layers'
 import { joinClips } from './transitions'
+import { videoArgs } from './videoArgs'
+import { overlaySource } from './overlaySource'
 import { composeEffects } from './effects'
 import { graphicTrack } from './graphics'
 import {
@@ -95,7 +98,13 @@ export async function run(tool: Tool, args: string[], io: IO = {}): Promise<Buff
   })
 }
 
-const input = (path: string) => [...stillOptions(path), '-protocol_whitelist', 'file', '-i', resolve(path)]
+const input = (path: string, rate?: string) => [
+  ...stillOptions(path, rate),
+  '-protocol_whitelist',
+  'file',
+  '-i',
+  resolve(path),
+]
 const seconds = (value: number) => value.toFixed(7)
 const even = (value: number) => Math.max(2, 2 * Math.round(value / 2))
 // Opaque tracks and MP4 previews composite photos on black. Discarding alpha
@@ -466,15 +475,8 @@ export async function detectSilence(
   return cuts
 }
 
-const FPS = 30
-// AVTB stores 2/30 s as 66667 us. With fps round=up that moves the picture
-// into frame 3. Keep an integer number of ticks per frame until resampling.
-const VIDEO_HZ = FPS * 1_000_000
-const videoTicks = (time: number) => Math.round(time * VIDEO_HZ)
 const HZ = 48_000
 const stereo = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
-// Align all time-based layers to the first frame at or after a cue boundary.
-const frameAtOrAfter = (time: number) => Math.ceil(time * FPS - 1e-7)
 
 function fit(asset: Asset, width: number, height: number, zoom = 1, crop = false) {
   // Crop very wide or tall photos before scaling. Otherwise a long screenshot
@@ -493,11 +495,11 @@ function fit(asset: Asset, width: number, height: number, zoom = 1, crop = false
   )
 }
 
-function motion(multiplier: number, duration: number, offset: number) {
+function motion(multiplier: number, duration: number, offset: number, fps: number) {
   if (multiplier === 1) return ''
   // Move all four corners out by equal amounts. Subpixel interpolation avoids
   // the whole-pixel jumps of a slowly changing crop. 'in' is one-based here.
-  const amount = `(in-1+${offset})*${(multiplier - 1) / (2 * FPS * duration)}`
+  const amount = `(in-1+${offset})*${(multiplier - 1) / (2 * fps * duration)}`
   const x = `W*${amount}`
   const y = `H*${amount}`
   return (
@@ -540,7 +542,10 @@ async function captionTrack(
   width: number,
   height: number,
   signal: AbortSignal,
+  clock: FrameClock,
 ) {
+  const { fps, first: frameAtOrAfter, rate } = clock
+  // Intro poses are authored at 30 fps. Sample those poses at output time.
   const introFrames = 9
   const changes = new Map<number, Array<{ index: number; on: boolean }>>()
   const at = (frame: number) => {
@@ -557,7 +562,7 @@ async function captionTrack(
     if (cue.emphasis) {
       // Re-evaluate the topmost cue for each animated frame and the first
       // still frame, without expanding the rest of the timeline.
-      for (let n = 1; n <= introFrames && first + n < after; n++) at(first + n)
+      for (let n = 1; n <= Math.ceil((introFrames * fps) / 30) && first + n < after; n++) at(first + n)
     }
   })
   const active = new Set<number>()
@@ -575,7 +580,9 @@ async function captionTrack(
     for (const i of active) if (i > index) index = i
     // A cue hidden by a later caption resumes at its own elapsed frame.
     const cue = cues[index]
-    const n = cue?.emphasis ? frame - frameAtOrAfter(cue.start) : introFrames
+    const n = cue?.emphasis
+      ? Math.floor(((frame - frameAtOrAfter(cue.start)) * 30) / fps + 1e-7)
+      : introFrames
     const file = index === -1 ? 'blank.png' : n < introFrames ? `${index}-${n}.png` : `${index}.png`
     if (previous === file) continue
     if (!written.has(file)) {
@@ -635,9 +642,9 @@ async function captionTrack(
     }
     // FFconcat stores durations as integer microseconds. Round boundaries
     // before subtracting so a long series of single frames cannot drift.
-    const timeUs = Math.round((frame * 1e6) / FPS)
+    const timeUs = Math.round((frame * 1e6) / fps)
     if (previous != null) list.push(`duration ${timeUs - lastTimeUs}us`)
-    list.push('file ' + file, 'option framerate ' + FPS)
+    list.push('file ' + file, 'option framerate ' + rate)
     previous = file
     lastTimeUs = timeUs
   }
@@ -694,6 +701,7 @@ export async function render(
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
   options: {
+    encoding?: Encoding
     lufs?: number
     background?: boolean
     wave?: boolean
@@ -713,8 +721,14 @@ export async function render(
   }
   if (!timeline.clips.length || !Number.isFinite(timeline.duration) || timeline.duration <= 0)
     throw new Error('没有可导出的视频')
+  const encoding = validateEncoding(options.preview ? undefined : options.encoding)
+  if (encoding.codec === 'hevc' && Math.min(width, height) < 16)
+    throw Error('HEVC 导出宽高至少为 16 像素，请切换画幅或使用 H.264')
+  const clock = frameClock(encoding.fps)
+  const { fps: FPS, hz: VIDEO_HZ, ticks: videoTicks, first: frameAtOrAfter, rate, timeBase } = clock
   const intermediate = options.preview?.intermediate
-  const totalFrames = Math.round(timeline.duration * FPS)
+  const totalFrames = clock.frame(timeline.duration)
+  if (!totalFrames) throw Error('视频时长不足一帧，请延长片段或提高导出帧率')
   const window =
     options.preview?.window ?? (intermediate ? { fromFrame: 0, toFrame: totalFrames } : undefined)
   if (
@@ -736,7 +750,7 @@ export async function render(
   let index = -1
   const addInput = (path: string, loop = false) => {
     if (loop) inputs.push('-stream_loop', '-1')
-    inputs.push('-threads', '2', ...input(path))
+    inputs.push('-threads', '2', ...input(path, rate))
     return ++index
   }
   const span = (start: number, end: number) => {
@@ -783,7 +797,7 @@ export async function render(
       addInput(asset.path)
     }
     // Round absolute boundaries on each stream's grid, not individual clip lengths.
-    const frames = Math.round(clip.end * FPS) - Math.round(clip.start * FPS)
+    const frames = clock.frame(clip.end) - clock.frame(clip.start)
     const samples = Math.round(clip.end * HZ) - Math.round(clip.start * HZ)
     if (frames > 0) {
       const transform = fit(asset, width, height, clip.zoom, options.crop)
@@ -791,15 +805,16 @@ export async function render(
       // before the cut. A VFR screen recording may hold that frame for
       // several seconds, even if its average frame rate is high.
       const source = asset.still
-        ? holdStill(transform, frames)
+        ? holdStill(transform, frames, timeBase)
         : `settb=1/${VIDEO_HZ},trim=end_pts=${videoTicks(clip.out)},setpts=(PTS-${videoTicks(clip.videoIn ?? clip.in)})/${clip.speed},` +
-          `tpad=stop_mode=clone:stop=-1,fps=${FPS}:start_time=0:round=up,trim=end_frame=${frames},${transform}`
+          `tpad=stop_mode=clone:stop=-1,fps=${rate}:start_time=0:round=up,trim=end_frame=${frames},${transform}`
       graph.push(
         `[${index}:V:0]${source}` +
           motion(
             clip.motion ?? 1,
             clip.motionRange ? clip.motionRange.end - clip.motionRange.start : clip.end - clip.start,
-            Math.round(clip.start * FPS) - Math.round((clip.motionRange?.start ?? clip.start) * FPS),
+            clock.frame(clip.start) - clock.frame(clip.motionRange?.start ?? clip.start),
+            FPS,
           ) +
           `[v${i}]`,
       )
@@ -834,7 +849,7 @@ export async function render(
     }
   }
   if (!video.length || !audio.length) throw new Error('片段不足一帧，请增加视频长度')
-  joinClips(graph, video, audio, timeline)
+  joinClips(graph, video, audio, timeline, clock)
 
   // The main sequence remains the clock and the only source of original
   // audio. Later overlays take priority until their half-open interval ends.
@@ -857,18 +872,14 @@ export async function render(
     const slot = addInput(asset.path)
     const sourceStart = mediaOffset + first / FPS - overlay.start
     const { transform, animation } = layer
-      ? layerTransform(asset, size, layer, sourceStart, slot)
+      ? layerTransform(asset, size, layer, sourceStart, slot, FPS)
       : { transform: fit(asset, width, height), animation: '' }
-    const offset = videoTicks(sourceStart)
-    const source = asset.still
-      ? holdStill(transform, after - first)
-      : `settb=1/${VIDEO_HZ},setpts=PTS-STARTPTS-${offset},tpad=stop_mode=clone:stop=-1,` +
-        `fps=${FPS}:start_time=0:round=up,trim=end_frame=${after - first},${transform}`
+    const source = overlaySource(clock, asset, sourceStart, after - first, transform)
     const enable = `enable='between(n,${first},${after - 1})'`
     const placement = layer ? layerPlacement(layer, overlay.start, mediaOffset) + ':' : 'overlay='
     // Match exact output ticks on both inputs, including clips starting between frames.
-    graph.push(`${picture}settb=1/${FPS},setpts=N[clock${slot}]`)
-    graph.push(`[${slot}:V:0]${source}${animation},settb=1/${FPS},setpts=N+${first}[b${slot}]`)
+    graph.push(`${picture}settb=${timeBase},setpts=N[clock${slot}]`)
+    graph.push(`[${slot}:V:0]${source}${animation},settb=${timeBase},setpts=N+${first}[b${slot}]`)
     graph.push(`[clock${slot}][b${slot}]${placement}${enable}[layer${slot}]`)
     picture = `[layer${slot}]`
   }
@@ -918,12 +929,13 @@ export async function render(
       height,
       staging,
       signal,
+      clock,
       options,
     )
     picture = layers.picture
     if (timeline.captions.length) {
       for (const cue of timeline.captions) span(cue.start, cue.end)
-      const path = await captionTrack(timeline.captions, captions, staging, width, height, signal)
+      const path = await captionTrack(timeline.captions, captions, staging, width, height, signal, clock)
       // FFconcat needs this flag for per-image framerate. Its manifest contains
       // only internally generated numeric file names, never user-provided paths.
       inputs.push('-f', 'concat', '-safe', '0')
@@ -931,16 +943,18 @@ export async function render(
       // Frame sync must compare equal ticks. The concatenated video uses
       // microseconds, where 2/30 s can be truncated a microsecond before the
       // matching caption, dropping one pose and repeating the previous one.
-      graph.push(`${picture}settb=1/${FPS},setpts=N[captionClock]`)
+      graph.push(`${picture}settb=${timeBase},setpts=N[captionClock]`)
       graph.push(`[captionClock][${slot}:v:0]overlay[subtitled]`)
       picture = '[subtitled]'
     }
 
-    const graphics = await graphicTrack(timeline, captions, staging, width, height, signal, captionTrack)
+    const graphics = await graphicTrack(timeline, captions, staging, width, height, signal, (...args) =>
+      captionTrack(...args, clock),
+    )
     if (graphics) {
       inputs.push('-f', 'concat', '-safe', '0')
       const slot = addInput(graphics)
-      graph.push(`${picture}settb=1/${FPS},setpts=N[graphicClock]`)
+      graph.push(`${picture}settb=${timeBase},setpts=N[graphicClock]`)
       graph.push(`[graphicClock][${slot}:v:0]overlay[drawn]`)
       picture = '[drawn]'
     }
@@ -952,7 +966,7 @@ export async function render(
       const first = fromFrame * (HZ / FPS)
       const after = toFrame * (HZ / FPS)
       graph.push(
-        `${picture}trim=start_frame=${fromFrame}:end_frame=${toFrame},settb=1/${FPS},setpts=N[windowVideo]`,
+        `${picture}trim=start_frame=${fromFrame}:end_frame=${toFrame},settb=${timeBase},setpts=N[windowVideo]`,
         `${sound}${stereo},apad=whole_len=${after},atrim=start_sample=${first}:end_sample=${after},asetpts=N/SR/TB[windowAudio]`,
       )
       picture = '[windowVideo]'
@@ -982,20 +996,7 @@ export async function render(
         '-1',
         '-map_chapters',
         '-1',
-        '-c:v',
-        'libx264',
-        '-threads:v',
-        '4',
-        '-crf',
-        options.preview ? '25' : '18',
-        '-preset',
-        options.preview ? 'veryfast' : 'fast',
-        '-g',
-        options.preview ? '15' : '60',
-        '-pix_fmt',
-        'yuv420p',
-        '-r',
-        String(FPS),
+        ...videoArgs(encoding, clock, !!options.preview),
         ...(intermediate ? ['-c:a', 'alac'] : ['-c:a', 'aac', '-b:a', '192k']),
         ...(window ? ['-movie_timescale', String(HZ), '-video_track_timescale', String(HZ)] : []),
         '-movflags',
@@ -1015,14 +1016,34 @@ export async function render(
       },
     )
     signal.throwIfAborted()
-    const result = await probe(temp)
+    // Verify the muxed tracks before replacing an existing destination.
+    const metadata = await run(
+      'ffprobe',
+      [
+        '-show_entries',
+        'stream=codec_type,codec_name,width,height,avg_frame_rate,nb_frames,duration',
+        '-of',
+        'json',
+        ...input(temp),
+      ],
+      { signal },
+    )
+    const { streams }: { streams: (Stream & { nb_frames?: string })[] } = JSON.parse(metadata.toString())
+    const videoStream = streams.find((s) => s.codec_type === 'video')
+    const audioStream = streams.find((s) => s.codec_type === 'audio')
+    const expectedFrames = window ? window.toFrame - window.fromFrame : totalFrames
     if (
-      result.kind !== 'video' ||
-      !result.hasAudio ||
-      Math.abs(result.duration - duration) > (window ? 1e-6 : 0.1)
-    ) {
-      throw new Error('导出文件校验失败，请检查素材时长与轨道')
-    }
+      !videoStream ||
+      !audioStream ||
+      videoStream.codec_name !== encoding.codec ||
+      videoStream.width !== width ||
+      videoStream.height !== height ||
+      Math.abs(ratio(videoStream.avg_frame_rate) - FPS) > 1e-6 ||
+      Number(videoStream.nb_frames) !== expectedFrames ||
+      audioStream.codec_name !== (intermediate ? 'alac' : 'aac') ||
+      !(Math.abs(Number(audioStream.duration) - duration) <= (window ? 1e-6 : 0.1))
+    )
+      throw Error('导出文件校验失败，请检查编码、帧数与音视频轨道')
     await options.preview?.beforePublish?.()
     signal.throwIfAborted()
     await rename(temp, destination)

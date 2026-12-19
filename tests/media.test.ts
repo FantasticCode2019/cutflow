@@ -354,6 +354,34 @@ test('emphasized captions use nine output frames, resume after overlap and stop 
   ]) {
     for (let frame = start; frame < end; frame++) expected[frame] = Math.min(200, (frame - start + 1) * 20)
   }
+  // The authored 30 fps intro should last 300 ms at other frame rates.
+  const cue = timeline.captions[0]
+  timeline.captions = [cue]
+  for (const label of [24, 29.97, 60]) {
+    const fps = label === 29.97 ? 30000 / 1001 : label
+    await render(p, timeline, dest, size, images, () => {}, AbortSignal.timeout(30000), {
+      encoding: { codec: 'h264', quality: 'high', fps: label },
+    })
+    const frames = ff(
+      '-i',
+      dest,
+      '-vf',
+      'scale=1:1',
+      '-fps_mode',
+      'passthrough',
+      '-pix_fmt',
+      'gray',
+      '-f',
+      'rawvideo',
+      '-',
+    )
+    assert.equal(frames.length, Math.round(2 * fps))
+    frames.forEach((level, i) => {
+      const n = Math.floor(((i - Math.ceil(cue.start * fps)) * 30) / fps + 1e-7)
+      const value = i / fps < cue.start || i / fps >= cue.end ? 0 : Math.min(200, (n + 1) * 20)
+      assert.ok(Math.abs(level - value) < 6, `fps ${label}, frame ${i}: expected ${value}, got ${level}`)
+    })
+  }
   expected.fill(240, 19, 22)
   expected.forEach((value, frame) => {
     assert.ok(Math.abs(pixels[frame] - value) < 6, `frame ${frame}: expected ${value}, got ${pixels[frame]}`)

@@ -70,7 +70,7 @@ for (const target of ['darwin-arm64', 'win32-x64']) {
       for (const name of names) assert.ok(list?.includes(name), `Missing ${name} in ${section}`)
     }
     check('filters', ['drawtext', 'subtitles', 'ass', 'vidstabdetect', 'vidstabtransform', 'zscale'])
-    check('encoders', ['hap', 'libvorbis', 'libx264', 'aac'])
+    check('encoders', ['hap', 'libvorbis', 'libx264', 'libx265', 'aac'])
   })
 }
 

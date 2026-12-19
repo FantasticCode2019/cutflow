@@ -309,4 +309,30 @@ test('all 15 xfade styles render in sequence with crossfaded audio and exact fra
     const ratio = amplitude((x.start + x.end) / 2) / loud
     assert.ok(ratio > 0.35 && ratio < 0.65, `${x.style} audio ${ratio}`)
   }
+  // Fractional overlap lengths must use neighboring absolute frame boundaries.
+  for (const label of [25, 59.94]) {
+    const fps = label === 25 ? 25 : 60000 / 1001
+    await render(p, t, out, { width: 160, height: 90 }, {}, () => {}, AbortSignal.timeout(30000), {
+      encoding: { fps: label, quality: 'standard', codec: 'h264' },
+    })
+    const frames = ff(
+      '-i',
+      out,
+      '-vf',
+      'scale=1:1',
+      '-fps_mode',
+      'passthrough',
+      '-pix_fmt',
+      'gray',
+      '-f',
+      'rawvideo',
+      '-',
+    )
+    assert.equal(frames.length, Math.round(11 * fps))
+    for (const x of t.transitions!) {
+      const left = frames[Math.round(x.start * fps) - 1],
+        right = frames[Math.round(x.end * fps)]
+      assert.ok(Math.abs(left - right) > 130, x.style + ' ' + label)
+    }
+  }
 })

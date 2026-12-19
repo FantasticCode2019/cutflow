@@ -19,11 +19,9 @@ export function stillFormat(path: string) {
 }
 
 // Use a single-file demuxer even for names containing a printf-style sequence pattern.
-export function stillOptions(path: string) {
+export function stillOptions(path: string, rate = String(stillFps)) {
   const format = stillFormat(path)
-  return format
-    ? ['-f', format + '_pipe', '-framerate', String(stillFps), '-max_pixels', String(maxPixels)]
-    : []
+  return format ? ['-f', format + '_pipe', '-framerate', rate, '-max_pixels', String(maxPixels)] : []
 }
 
 export function checkStillSize(w: number, h: number) {
@@ -80,7 +78,7 @@ export async function checkStillHeader(path: string, size: number) {
 
 // Scale once before duplicating frames. The caller has already mapped in/out and speed
 // to the exact number of frames on the output clock.
-export function holdStill(transform: string, frames: number) {
+export function holdStill(transform: string, frames: number, timeBase = '1/' + stillFps) {
   if (!Number.isSafeInteger(frames) || frames <= 0) throw Error('图片显示时长无效')
-  return `trim=end_frame=1,${transform},tpad=stop_mode=clone:stop=${frames - 1},settb=1/${stillFps},setpts=N`
+  return `trim=end_frame=1,${transform},tpad=stop_mode=clone:stop=${frames - 1},settb=${timeBase},setpts=N`
 }
