@@ -38,6 +38,7 @@ export function graphicStyle(op: Operation) {
 // list drives both preview repaint keys and the desktop FFconcat manifest.
 const cache = new WeakMap<Timeline, Cue[]>()
 export function graphicCues(t: Timeline): Cue[] {
+  if (t.graphicWindows) return t.graphicWindows
   const existing = cache.get(t)
   if (existing) return existing
   const changes = new Map<number, number>()

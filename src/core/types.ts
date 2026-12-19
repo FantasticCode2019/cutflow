@@ -97,6 +97,8 @@ export interface Variant {
   ratio: Project['ratio']
 }
 export interface Clip {
+  /** Frame-aligned source position for a cropped preview with an off-grid edit. */
+  videoIn?: number
   motion?: number
   motionRange?: { start: number; end: number }
   assetId: string
@@ -128,6 +130,8 @@ export interface Music {
   volume: number
 }
 export interface Timeline {
+  /** Preview-only slices keep bitmap IDs from the full project clock. */
+  graphicWindows?: Cue[]
   effects?: Operation[]
   transitions?: import('./transitions').Transition[]
   overlays?: Overlay[]

@@ -762,7 +762,7 @@ export async function render(
       // several seconds, even if its average frame rate is high.
       const source = asset.still
         ? holdStill(transform, frames)
-        : `settb=1/${VIDEO_HZ},trim=end_pts=${videoTicks(clip.out)},setpts=(PTS-${videoTicks(clip.in)})/${clip.speed},` +
+        : `settb=1/${VIDEO_HZ},trim=end_pts=${videoTicks(clip.out)},setpts=(PTS-${videoTicks(clip.videoIn ?? clip.in)})/${clip.speed},` +
           `tpad=stop_mode=clone:stop=-1,fps=${FPS}:start_time=0:round=up,trim=end_frame=${frames},${transform}`
       graph.push(
         `[${index}:V:0]${source}` +
