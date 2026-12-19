@@ -25,4 +25,4 @@
 node --import tsx --test tests/projectSafety.test.ts tests/projectStore.test.ts tests/projectMedia.test.ts tests/assetRegistry.test.ts tests/editorHistory.test.ts
 ```
 
-桌面端另用 `npm run test:recovery` 检查自动保存后立即退出应用、重开、撤销、重新关联和工程迁移。指定 `CUTFLOW_APP` 可测试打包后的可执行文件。
+本轮打包客户端已通过 `npm run test:recovery`，检查了自动保存后立即退出应用、重开、撤销、重新关联和工程迁移。指定 `CUTFLOW_APP` 可测试打包后的可执行文件。
