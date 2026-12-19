@@ -33,6 +33,7 @@ import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
 import { describe, Icon, stamp, Transport } from './common'
 import { toOutput } from '../core/timeline'
 import { nearestSnap, snapPoints } from '../core/snapping'
+import { edgeTrim, frame, type TrimEdge } from '../core/edgeTrim'
 import './effects.css'
 import './trackEditing.css'
 
@@ -48,6 +49,7 @@ type Props = {
   select: (c?: Clip) => void
   range?: Range
   mark: (range?: Range) => void
+  trimRange?: (range: Range) => void
   focus: (o: Operation, edit?: boolean) => void
   modify: (kind: Operation['kind']) => void
   undo?: () => void
@@ -58,6 +60,7 @@ type Props = {
 }
 
 type Effect = { op: Operation; start: number; end: number; row: number }
+type Trim = { clip: Clip; edge: TrimEdge; initialTime: number }
 
 function effectLayout(t: Timeline, operations: Map<string, Operation>) {
   const cues: Effect[] = []
@@ -168,6 +171,7 @@ export function Tracks({
   select,
   range,
   mark,
+  trimRange,
   focus,
   modify,
   undo,
@@ -179,7 +183,8 @@ export function Tracks({
   const scroll = useRef<HTMLDivElement>(null),
     content = useRef<HTMLDivElement>(null),
     head = useRef<HTMLDivElement>(null),
-    guide = useRef<HTMLDivElement>(null)
+    guide = useRef<HTMLDivElement>(null),
+    preview = useRef<HTMLDivElement>(null)
   const [snapping, setSnapping] = useState(true)
   const targets = useMemo(() => snapPoints(t), [t])
   const [zoom, setZoom] = useState(1),
@@ -187,7 +192,7 @@ export function Tracks({
   const drag = useRef<{
     pointer: number
     start: number
-    mode: 'range' | 'seek'
+    mode: 'range' | 'seek' | Trim
     x: number
     moved?: boolean
     frame?: number
@@ -217,42 +222,79 @@ export function Tracks({
     left: start * pps,
     width: Math.max((end - start) * pps, 2),
   })
+  function showGuide(time: number, label: string, trimming = false) {
+    const el = guide.current!
+    el.hidden = false
+    el.classList.toggle('trimming', trimming)
+    const px = time * pps
+    const view = scroll.current!
+    el.style.transform = `translateX(${px}px)`
+    el.classList.toggle('before', px - view.scrollLeft > view.clientWidth - (trimming ? 240 : 155))
+    el.firstElementChild!.textContent = label
+  }
   function at(x: number, alt: boolean) {
     const raw = Math.max(0, Math.min(t.duration, (x - content.current!.getBoundingClientRect().left) / pps))
     const hit = snapping && !alt && nearestSnap(targets, raw, pps)
-    const el = guide.current!
-    el.hidden = !hit
-    if (!hit) return raw
-    const px = hit.time * pps
-    const view = scroll.current!
-    el.style.transform = `translateX(${px}px)`
-    el.classList.toggle('before', px - view.scrollLeft > view.clientWidth - 155)
-    el.firstElementChild!.textContent = hit.label + ' ' + stamp(hit.time)
+    if (!hit) {
+      guide.current!.hidden = true
+      return raw
+    }
+    showGuide(hit.time, hit.label + ' ' + stamp(hit.time))
     return hit.time
   }
   function finishDrag() {
     if (drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame)
     drag.current = null
     if (guide.current) guide.current.hidden = true
+    if (preview.current) preview.current.hidden = true
   }
-  useLayoutEffect(() => finishDrag, [t, pps])
+  function cancelDrag() {
+    const mode = drag.current?.mode
+    finishDrag()
+    if (typeof mode === 'object') clock.seek(mode.initialTime)
+  }
+  useLayoutEffect(() => {
+    const interrupt = (e: KeyboardEvent) => {
+      if (typeof drag.current?.mode !== 'object') return
+      if (e.key === 'Escape' || e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        e.stopPropagation()
+        cancelDrag()
+      }
+    }
+    window.addEventListener('keydown', interrupt, true)
+    window.addEventListener('blur', cancelDrag)
+    return () => {
+      window.removeEventListener('keydown', interrupt, true)
+      window.removeEventListener('blur', cancelDrag)
+      finishDrag()
+    }
+  }, [t, pps, clock])
   function down(e: PointerEvent<HTMLDivElement>) {
     if (!t.duration || e.button !== 0 || drag.current) return
     const target = e.target as HTMLElement
     if (target.closest('[data-operation]')) return
     const clip = target.closest<HTMLElement>('[data-clip]')
-    const start = at(e.clientX, e.altKey)
+    const current = clip ? t.clips[Number(clip.dataset.clip)] : undefined
+    const edge = target.closest<HTMLElement>('[data-trim]')?.dataset.trim
     const seek = original || !!target.closest('.ruler,.head')
     pause()
+    clock.pause()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    if (!seek && trimRange && current && (edge === 'start' || edge === 'end')) {
+      const start = current[edge]
+      const mode = { clip: current, edge, initialTime: clock.time } satisfies Trim
+      drag.current = { pointer: e.pointerId, start, mode, x: e.clientX }
+      showGuide(start, edge === 'start' ? '向右拖动裁剪片头' : '向左拖动裁剪片尾', true)
+      return
+    }
+    const start = at(e.clientX, e.altKey)
     if (!seek) {
-      const current = clip ? t.clips[Number(clip.dataset.clip)] : undefined
       select(current)
       mark()
     }
-    clock.pause()
-    clock.seek(start)
     drag.current = { pointer: e.pointerId, start, mode: seek ? 'seek' : 'range', x: e.clientX }
-    e.currentTarget.setPointerCapture(e.pointerId)
+    clock.seek(start)
   }
   function move(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current
@@ -264,6 +306,17 @@ export function Tracks({
     d.frame = requestAnimationFrame(() => {
       if (d !== drag.current) return
       const time = at(x, alt)
+      if (typeof d.mode === 'object') {
+        const result = edgeTrim(t, d.mode.clip, d.mode.edge, time, x - d.x)
+        const el = preview.current!
+        el.hidden = typeof result === 'string'
+        if (typeof result === 'string') return showGuide(time, result, true)
+        const [from, until] = result
+        el.style.left = from * pps + 'px'
+        el.style.width = (until - from) * pps + 'px'
+        const hit = guide.current!.hidden ? '' : guide.current!.textContent + ' · '
+        showGuide(time, hit + '裁去 ' + stamp(until - from), true)
+      }
       if (d.mode === 'range' && d.moved)
         mark(time === d.start ? undefined : [Math.min(time, d.start), Math.max(time, d.start)])
       clock.seek(time)
@@ -273,6 +326,24 @@ export function Tracks({
     const d = drag.current
     if (!d || d.pointer !== e.pointerId) return
     const time = at(e.clientX, e.altKey)
+    if (typeof d.mode === 'object') {
+      // Pointer capture also delivers releases outside the tracks. Dropping
+      // the handle over another panel should cancel, never trim.
+      const bounds = scroll.current!.getBoundingClientRect()
+      if (
+        e.clientX < bounds.left ||
+        e.clientX > bounds.right ||
+        e.clientY < bounds.top ||
+        e.clientY > bounds.bottom
+      )
+        return cancelDrag()
+      const cut = edgeTrim(t, d.mode.clip, d.mode.edge, time, e.clientX - d.x)
+      if (typeof cut === 'string' || !trimRange || original) return cancelDrag()
+      finishDrag()
+      clock.seek(time)
+      trimRange(cut)
+      return
+    }
     const moved = Math.abs(e.clientX - d.x) > 3
     if (d.mode === 'range' && (d.moved || moved)) {
       if (moved && time !== d.start) mark([Math.min(time, d.start), Math.max(time, d.start)])
@@ -418,8 +489,8 @@ export function Tracks({
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
-            onPointerCancel={finishDrag}
-            onLostPointerCapture={finishDrag}
+            onPointerCancel={cancelDrag}
+            onLostPointerCapture={cancelDrag}
           >
             <div className="ruler" style={{ backgroundSize: (step * pps) / 5 + 'px 5px' }}>
               {Array.from({ length: Math.min(800, Math.ceil(length / step)) }, (_, i) => (
@@ -497,6 +568,15 @@ export function Tracks({
                       {c.speed !== 1 ? c.speed + '× · ' : ''}
                       {a.name}
                     </span>
+                    {canEdit &&
+                      trimRange &&
+                      c.end - c.start >= 2 * frame &&
+                      (c.end - c.start) * pps >= 24 && (
+                        <>
+                          <div data-trim="start" title="向右拖动裁剪片头 · Esc 取消" />
+                          <div data-trim="end" title="向左拖动裁剪片尾 · Esc 取消" />
+                        </>
+                      )}
                   </div>
                 )
               })}
@@ -539,6 +619,7 @@ export function Tracks({
               </button>
             ))}
             {range && <div className="range" style={position(...range)} />}
+            <div ref={preview} className="trim-preview" hidden />
             <div ref={head} className="head" />
             <div ref={guide} className="snap-guide" hidden>
               <span />

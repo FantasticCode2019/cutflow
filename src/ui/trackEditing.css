@@ -27,3 +27,52 @@
   left: auto;
   right: 7px;
 }
+
+.tracks .clip [data-trim] {
+  position: absolute;
+  width: 6px;
+  top: 0;
+  bottom: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.tracks .clip [data-trim='start'] {
+  left: 0;
+}
+.tracks .clip [data-trim='end'] {
+  right: 0;
+}
+.tracks .clip [data-trim]::after {
+  content: '';
+  position: absolute;
+  width: 2px;
+  height: 14px;
+  top: calc(50% - 7px);
+  left: 2px;
+  background: var(--accentText);
+  border-radius: 1px;
+}
+.tracks .clip:hover [data-trim],
+.tracks .clip.active [data-trim] {
+  opacity: 0.88;
+}
+.tracks .clip [data-trim]:hover {
+  opacity: 1;
+  background: var(--ink);
+}
+.tracks .snap-guide.trimming,
+.tracks .snap-guide.trimming span {
+  color: var(--bg);
+  background: var(--danger);
+}
+.tracks .trim-preview {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  top: var(--ruler);
+  bottom: 0;
+  border-inline: 1px solid var(--danger);
+  background: repeating-linear-gradient(-45deg, #ff8b8930 0 5px, #ff8b8960 5px 7px);
+}
