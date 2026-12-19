@@ -383,5 +383,11 @@ export function correctPlan(prompt: string, project: Project) {
       changed = true
     }
   }
-  return { operations, changed, message: messages.join('。') }
+  return {
+    operations,
+    changed,
+    message: messages.join('。'),
+    omitTransitions: corrections.some((c) => c?.type === 'fade'),
+    musicMood: corrections.findLast((c) => c?.type === 'music')?.mood,
+  }
 }

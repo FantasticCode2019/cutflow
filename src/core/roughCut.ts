@@ -1,4 +1,4 @@
-import { finishingOps } from './finishing'
+import { finishingOps, matchesMood, soundtrackAssets } from './finishing'
 import { normalizeCommand, parseCommands } from './commands'
 import { effectMatch, effectOptions, effects, parameterFragment } from './effects'
 import { transitionStyles } from './transitions'
@@ -14,6 +14,8 @@ export interface Brief {
   captions: boolean
   silence: boolean
   music: boolean
+  musicMood?: string
+  omitTransitions?: boolean
   fade: boolean
   motion: boolean
   overlay: boolean
@@ -260,9 +262,21 @@ export function roughCut(
 
   for (const kind of ['music', 'fade', 'motion', 'overlay'] as const) {
     if (!brief[kind]) continue
+    if (kind === 'fade' && brief.omitTransitions) continue
     let steps: Operation[]
     try {
-      steps = finishingOps(staged, timeline, kind, brief.prompt)
+      if (
+        kind === 'music' &&
+        brief.musicMood &&
+        !soundtrackAssets(staged).some((a) => matchesMood(a.name, brief.musicMood!))
+      )
+        throw Error('未匹配到' + brief.musicMood + '配乐，已跳过自动配乐')
+      steps = finishingOps(
+        staged,
+        timeline,
+        kind,
+        kind === 'music' && brief.musicMood ? brief.musicMood + '的配乐' : brief.prompt,
+      )
     } catch (e) {
       if (!(e instanceof Error) || e instanceof TypeError) throw e
       warnings.push(e.message)
@@ -271,6 +285,7 @@ export function roughCut(
     stage(steps)
   }
   for (const request of brief.effects ?? []) {
+    if (brief.omitTransitions && effectMatch(request)?.id === 'transition') continue
     // Resolve ranges on the retained picture, not the untrimmed source.
     // A rough-cut brief has no implicit selected clip, so use the whole cut.
     const steps = parseCommands('全片' + request, staged, 0)

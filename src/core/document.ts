@@ -1,5 +1,6 @@
 import type { Asset, Operation, Project, Variant } from './types'
 import { validateTranscript } from './transcript'
+import { validateSession, validateAutoPlan } from './assistantSession'
 import { compile, validateAll } from './timeline'
 
 export const maxAssets = 1000
@@ -88,6 +89,7 @@ export function checkProject(p: Project) {
   )
     throw Error('不支持的 Cutflow 工程格式')
   checkAssetCount(p.assets.length)
+  validateSession(p.assistant)
   if (
     new Set(p.assets.map((a) => a?.id)).size !== p.assets.length ||
     new Set(p.operations.map((o) => o?.id)).size !== p.operations.length
@@ -95,6 +97,7 @@ export function checkProject(p: Project) {
     throw Error('工程中存在重复编号')
   for (const op of p.operations) {
     if (!op || (op.prompt != null && typeof op.prompt !== 'string')) throw Error('剪辑指令格式错误')
+    validateAutoPlan(op)
     if (op.batchId !== undefined && (typeof op.batchId !== 'string' || !op.batchId.trim()))
       throw Error('剪辑批次编号无效')
   }
@@ -114,6 +117,7 @@ export function checkProject(p: Project) {
       checkProject({
         ...p,
         ...editSnapshot(v),
+        assistant: undefined,
         versions: undefined,
       })
     }

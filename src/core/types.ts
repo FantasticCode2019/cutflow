@@ -56,6 +56,8 @@ export interface Overlay {
 /** start/end are seconds on the unedited concatenation of sequence, including deleted material */
 export interface Operation {
   id: string
+  /** Only unfinished, automatically generated steps can be rebuilt after an edit. */
+  autoPlan?: { id: string; kind: 'music' | 'fade' | 'motion' | 'overlay' | 'duck' | 'transition' }
   batchId?: string
   detached?: boolean
   /** Playback in-point for a timed music or B-roll layer. */
@@ -77,6 +79,8 @@ export interface Operation {
 export type SourceRange = { in: number; out: number }
 export interface Project {
   version: 1
+  /** Editor session metadata, omitted from snapshots of edits and final media. */
+  assistant?: import('./assistantSession').AssistantSession
   revision: number
   name: string
   assets: Asset[]

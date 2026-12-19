@@ -3,7 +3,7 @@ import { captionOps, transcriptCuts, validateTranscript } from './transcript'
 import type { Cue, Operation, Project } from './types'
 
 // Replace generated captions only. Manual overlays, music and prior cuts stay intact.
-export function withTranscript(p: Project, cues: Cue[]): Partial<Project> {
+export function withTranscript(p: Project, cues: Cue[]): Pick<Project, 'operations' | 'transcript'> {
   if (!cues.length) throw Error('没有找到有效语句')
   validateTranscript(cues, compile(p).sourceDuration)
   const manual = p.operations.filter((o) => o.kind !== 'caption' || !o.cueId)
