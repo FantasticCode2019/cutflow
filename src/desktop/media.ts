@@ -10,7 +10,7 @@ import { recordingsByClip } from '../core/detach'
 import { validateLayer } from '../core/layers'
 import { layerPlacement, layerTransform } from './layers'
 import { joinClips } from './transitions'
-import { appleVideoArgs, encodeMovie, InvalidMovie, type Encoder } from './macEncoding'
+import { appleVideoArgs, createAppleProbe, encodeMovie, InvalidMovie, type Encoder } from './macEncoding'
 import { videoArgs } from './videoArgs'
 import { overlaySource } from './overlaySource'
 import { composeEffects } from './effects'
@@ -207,6 +207,31 @@ export async function probe(path: string): Promise<Asset> {
 }
 
 const appleSilicon = process.platform === 'darwin' && process.arch === 'arm64'
+const appleEncoders = createAppleProbe((codec, signal) =>
+  run(
+    'ffmpeg',
+    [
+      '-f',
+      'lavfi',
+      '-i',
+      'color=s=640x360:r=30:d=0.1',
+      '-frames:v',
+      '2',
+      '-c:v',
+      codec + '_videotoolbox',
+      '-allow_sw',
+      '0',
+      '-pix_fmt',
+      'yuv420p',
+      '-b:v',
+      '1000k',
+      '-f',
+      'null',
+      '-',
+    ],
+    { signal },
+  ),
+)
 
 async function makeProxy(asset: Asset, path: string, signal?: AbortSignal) {
   if (existsSync(path)) return
@@ -982,9 +1007,13 @@ export async function render(
     // Large silence-cut plans exceed Windows' command-line length limit.
     const script = join(staging, 'edit.ffgraph')
     await writeFile(script, graph.join(';\n'))
-    const preferHardware = appleSilicon && !!encoding.macHardware && !options.preview
     let progress = 0
     onProgress(0)
+    const preferHardware =
+      appleSilicon &&
+      !!encoding.macHardware &&
+      !options.preview &&
+      (await appleEncoders.available(encoding.codec, signal))
     const encoder = await encodeMovie(preferHardware, signal, async (engine, attemptSignal, frame) => {
       // Each attempt owns its staging output. No overwrite flag is needed.
       const temp = join(staging, engine + '.mp4')
@@ -1028,7 +1057,7 @@ export async function render(
           }),
         },
       )
-      signal.throwIfAborted()
+      attemptSignal.throwIfAborted()
       // Verify the muxed tracks before replacing an existing destination.
       const metadata = await run(
         'ffprobe',
@@ -1039,7 +1068,7 @@ export async function render(
           'json',
           ...input(temp),
         ],
-        { signal },
+        { signal: attemptSignal },
       )
       const { streams }: { streams: (Stream & { nb_frames?: string })[] } = JSON.parse(metadata.toString())
       const videoStream = streams.find((s) => s.codec_type === 'video')
@@ -1058,6 +1087,7 @@ export async function render(
       )
         throw new InvalidMovie('导出文件校验失败，请检查编码、帧数与音视频轨道')
     })
+    if (preferHardware && encoder === 'software') appleEncoders.unavailable(encoding.codec)
     await options.preview?.beforePublish?.()
     signal.throwIfAborted()
     await rename(join(staging, encoder + '.mp4'), destination)

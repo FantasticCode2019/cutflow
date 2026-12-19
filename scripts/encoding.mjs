@@ -98,16 +98,31 @@ try {
     assert.ok(await button('加入后台队列').isDisabled())
   }
   async function render(action = '选择位置并导出') {
+    const label = await summary.innerText()
+    console.log('Starting', action, label)
     await click(action)
-    await page.waitForFunction(
-      () => {
-        const error = document.querySelector('.delivery .error')
-        if (error) throw Error(error.textContent)
-        return !document.querySelector('.delivery')
-      },
-      undefined,
-      { timeout: 120000, polling: 100 },
-    )
+    await page
+      .waitForFunction(
+        () => {
+          const error = document.querySelector('.delivery .error')
+          if (error) throw Error(error.textContent)
+          return !document.querySelector('.delivery')
+        },
+        undefined,
+        { timeout: 120000, polling: 100 },
+      )
+      .catch(async (error) => {
+        const files = await readdir(dir)
+        const batch = files.find((file) => file.startsWith('Cutflow-'))
+        console.error(
+          'Export failed',
+          await page.locator('dialog').allInnerTexts(),
+          errors,
+          files,
+          batch && (await readdir(join(dir, batch), { recursive: true }).catch(() => [])),
+        )
+        throw error
+      })
   }
   async function checkLayout() {
     assert.ok(

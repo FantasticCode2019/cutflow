@@ -23,6 +23,47 @@ export function appleVideoArgs({ codec, quality, bitrate }: Encoding, clock: Fra
   ]
 }
 
+type Codec = Encoding['codec']
+
+// An encoder listing doesn't mean a session can actually return frames.
+// Cache successes for this process, but recheck temporary failures later.
+export function createAppleProbe(
+  probe: (codec: Codec, signal: AbortSignal) => Promise<unknown>,
+  timeoutMs = 2500,
+  now = Date.now,
+) {
+  const retryAfter = new Map<Codec, number>()
+  const unavailable = (codec: Codec) => retryAfter.set(codec, now() + 5 * 60_000)
+  async function available(codec: Codec, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const until = retryAfter.get(codec)
+    if (until === Infinity) return true
+    if (until && until > now()) return false
+    const deadline = new AbortController()
+    const timer = setTimeout(() => deadline.abort(), timeoutMs)
+    const attempt = AbortSignal.any([signal, deadline.signal])
+    // The probe has no input or output files. We can start software encoding
+    // immediately even if a stalled driver delays the child's close event.
+    const stopped = new Promise<false>((resolve) =>
+      attempt.addEventListener('abort', () => resolve(false), { once: true }),
+    )
+    try {
+      const ok = await Promise.race([probe(codec, attempt).then(() => true), stopped])
+      signal.throwIfAborted()
+      if (ok) retryAfter.set(codec, Infinity)
+      else unavailable(codec)
+      return ok
+    } catch {
+      signal.throwIfAborted()
+      unavailable(codec)
+      return false
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return { available, unavailable }
+}
+
 export class InvalidMovie extends Error {}
 
 export async function encodeMovie(

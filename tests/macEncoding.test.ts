@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { defaultEncoding, validateEncoding, frameClock } from '../src/core/encoding'
-import { appleVideoArgs, encodeMovie, InvalidMovie } from '../src/desktop/macEncoding'
+import { appleVideoArgs, createAppleProbe, encodeMovie, InvalidMovie } from '../src/desktop/macEncoding'
 
 test('VideoToolbox uses explicit codec, GOP and quality or Mbps, no implicit software fallback', () => {
   const e = validateEncoding({
@@ -98,4 +98,55 @@ test('stalled hardware is stopped and closed before the software retry', async (
   assert.equal(result, 'software')
   assert.deepEqual(attempts, ['videotoolbox', 'closed', 'software'])
   assert.equal(controller.signal.aborted, false)
+})
+
+test('Apple session checks are per codec and transient failures expire', async () => {
+  const calls: string[] = []
+  let time = 1
+  const probe = createAppleProbe(
+    async (codec) => {
+      calls.push(codec)
+      if (codec === 'hevc' && time === 1) throw Error('could not open session')
+    },
+    2500,
+    () => time,
+  )
+  const { signal } = new AbortController()
+  for (let i = 0; i < 2; i++) {
+    assert.equal(await probe.available('h264', signal), true)
+    assert.equal(await probe.available('hevc', signal), false)
+  }
+  probe.unavailable('h264')
+  assert.equal(await probe.available('h264', signal), false)
+  assert.deepEqual(calls, ['h264', 'hevc'])
+  time += 5 * 60_000
+  assert.equal(await probe.available('h264', signal), true)
+  assert.equal(await probe.available('hevc', signal), true)
+  assert.deepEqual(calls, ['h264', 'hevc', 'h264', 'hevc'])
+})
+
+test('stalled probe times out without waiting for close and skips further attempts in the batch', async () => {
+  const attempts: AbortSignal[] = []
+  const { available } = createAppleProbe(async (_, signal) => {
+    attempts.push(signal)
+    return new Promise(() => {})
+  }, 10)
+  const { signal } = new AbortController()
+  assert.equal(await available('h264', signal), false)
+  assert.equal(await available('h264', signal), false)
+  assert.equal(attempts.length, 1)
+  assert.equal(attempts[0].aborted, true)
+  assert.equal(signal.aborted, false)
+})
+
+test('cancelling an Apple session check does not disable the codec for the next job', async () => {
+  const controller = new AbortController()
+  let calls = 0
+  const { available } = createAppleProbe(async (_, signal) => {
+    if (++calls === 1) controller.abort()
+    signal.throwIfAborted()
+  })
+  await assert.rejects(available('hevc', controller.signal), { name: 'AbortError' })
+  assert.equal(await available('hevc', new AbortController().signal), true)
+  assert.equal(calls, 2)
 })
