@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom'
 import { Ban, CircleAlert, CircleCheck, Clock3, ListVideo, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import { templates } from '../core/delivery'
 import type { QueueAction, QueueItem } from '../core/exportQueue'
-import { Icon, Modal } from './common'
+import { Icon, Modal, stamp } from './common'
 import { encodingLabel } from './encoding'
 import './exportQueue.css'
 
 const modes = { movie: '成片视频', flat: '合成工程', batch: '批量处理' }
 const states = {
+  paused: { label: '待恢复', icon: RotateCcw },
   waiting: { label: '等待中', icon: Clock3 },
   running: { label: '导出中', icon: LoaderCircle },
   done: { label: '已完成', icon: CircleCheck },
@@ -32,6 +33,7 @@ export function QueueControls({
 }) {
   const api = window.cutflow
   const [queue, setQueue] = useState<QueueItem[]>([])
+  const [issue, setIssue] = useState('')
   const queueActive = queue.some((item) => item.status === 'waiting' || item.status === 'running')
   useEffect(() => {
     let initial = true
@@ -39,9 +41,14 @@ export function QueueControls({
       initial = false
       setQueue(items)
     })
-    void api.exportQueue().then((items) => {
-      if (initial) setQueue(items)
-    })
+    void api
+      .exportQueue()
+      .then((items) => {
+        if (initial) setQueue(items)
+      })
+      .catch(() => {
+        if (initial) setIssue('无法读取本机导出记录，请检查数据目录权限。')
+      })
     return () => {
       initial = false
       stop()
@@ -59,7 +66,7 @@ export function QueueControls({
   return (
     <>
       <QueueButton items={queue} open={open} />
-      {visible && createPortal(<QueuePanel items={queue} close={close} />, document.body)}
+      {visible && createPortal(<QueuePanel items={queue} close={close} issue={issue} />, document.body)}
     </>
   )
 }
@@ -67,16 +74,19 @@ export function QueueControls({
 function QueueButton({ items, open }: { items: QueueItem[]; open: () => void }) {
   const current = items.find((item) => item.status === 'running')
   const waiting = items.filter((item) => item.status === 'waiting').length
+  const paused = items.filter((item) => item.status === 'paused').length
   const failed = items.filter((item) => item.status === 'failed').length
   const text = current
     ? percent(current) + '%'
     : waiting
       ? '等待 ' + waiting
-      : failed
-        ? '失败 ' + failed
-        : items.length
-          ? '队列 ' + items.length
-          : '队列'
+      : paused
+        ? '待恢复 ' + paused
+        : failed
+          ? '失败 ' + failed
+          : items.length
+            ? '队列 ' + items.length
+            : '队列'
   return (
     <button
       type="button"
@@ -85,7 +95,9 @@ function QueueButton({ items, open }: { items: QueueItem[]; open: () => void }) 
       aria-description={current ? '导出中 ' + text + '，等待 ' + waiting + ' 项' : text}
       aria-haspopup="dialog"
       title="导出队列"
-      data-status={current ? 'running' : waiting ? 'waiting' : failed ? 'failed' : undefined}
+      data-status={
+        current ? 'running' : waiting ? 'waiting' : paused ? 'paused' : failed ? 'failed' : undefined
+      }
       onClick={open}
     >
       <ListVideo />
@@ -94,12 +106,15 @@ function QueueButton({ items, open }: { items: QueueItem[]; open: () => void }) 
   )
 }
 
-function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void }) {
+function QueuePanel({ items, close, issue }: { items: QueueItem[]; close: () => void; issue: string }) {
   const [pending, setPending] = useState<QueueAction>()
   const [error, setError] = useState('')
   const running = items.filter((item) => item.status === 'running')
   const waiting = items.filter((item) => item.status === 'waiting')
-  const ended = items.filter((item) => item.status !== 'running' && item.status !== 'waiting')
+  const paused = items.filter((item) => item.status === 'paused')
+  const ended = items.filter(
+    (item) => item.status !== 'running' && item.status !== 'waiting' && item.status !== 'paused',
+  )
 
   async function act(action: QueueAction, item?: QueueItem) {
     if (pending) return
@@ -123,7 +138,9 @@ function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void })
         {items.length ? (
           <div className="queue-summary">
             <span role="status">
-              {running.length} 项导出中 · {waiting.length} 项等待 · {ended.length} 项已结束
+              {running.length} 项导出中 · {waiting.length} 项等待 ·{' '}
+              {!!paused.length && <>{paused.length} 项待恢复 · </>}
+              {ended.length} 项已结束
             </span>
             <button
               type="button"
@@ -141,14 +158,19 @@ function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void })
             <small>从顶部的「导出」添加任务。</small>
           </div>
         )}
-        {error && (
+        {!!paused.length && (
+          <p className="queue-recovery">
+            上次退出时有未完成的任务。确认恢复后将复查原片与目标，从头导出未完成的视频，跳过批次中已完成的文件。
+          </p>
+        )}
+        {(error || issue) && (
           <p role="alert" className="error">
-            {error}
+            {error || issue}
           </p>
         )}
         {!!items.length && (
           <ol className="queue-list" aria-label="导出任务">
-            {[...running, ...waiting, ...ended.reverse()].map((item) => {
+            {[...running, ...waiting, ...paused, ...ended.reverse()].map((item) => {
               const { status, name, path } = item
               const { label, icon: State } = states[status]
               const active = status === 'running' || status === 'waiting'
@@ -164,12 +186,15 @@ function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void })
                       </span>
                     </div>
                     <small>
-                      {modes[item.mode]} · {item.quality}p ·{' '}
+                      {modes[item.mode]}
+                      {item.selection &&
+                        ' · 选区 ' + stamp(item.selection[0]) + ' – ' + stamp(item.selection[1])}
+                      {item.total && ' · 已完成 ' + item.completed + ' / ' + item.total} · {item.quality}p ·{' '}
                       {templates[item.platform]?.label ?? item.platform}
                     </small>
                     <small>{encodingLabel(item.encoding)}</small>
-                    <small className="queue-path" title={path}>
-                      <bdi dir="ltr">{path}</bdi>
+                    <small className="queue-path" title={item.directory ?? path}>
+                      <bdi dir="ltr">{item.directory ?? path}</bdi>
                     </small>
                     {status === 'running' && (
                       <progress max="100" value={percent(item)} aria-label={name + ' 导出进度'} />
@@ -188,16 +213,28 @@ function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void })
                       </button>
                     ) : (
                       <>
-                        {status !== 'done' && (
+                        {status === 'paused' ? (
                           <button
                             type="button"
-                            data-action="retry"
+                            data-action="resume"
                             disabled={!!pending}
-                            onClick={() => act('retry', item)}
+                            onClick={() => act('resume', item)}
                           >
-                            <RotateCcw />
-                            重试
+                            恢复导出
                           </button>
+                        ) : (
+                          status !== 'done' &&
+                          !item.unreadable && (
+                            <button
+                              type="button"
+                              data-action="retry"
+                              disabled={!!pending}
+                              onClick={() => act('retry', item)}
+                            >
+                              <RotateCcw />
+                              重试
+                            </button>
+                          )
                         )}
                         <Icon
                           title="移除记录"
@@ -217,9 +254,9 @@ function QueuePanel({ items, close }: { items: QueueItem[]; close: () => void })
         )}
         <footer>
           <small>
-            关闭面板后继续后台导出。退出应用后，队列会清空。
+            关闭面板后继续导出。未完成任务保存在本机，重启后需手动恢复。
             <br />
-            移除或清除记录不会删除文件。
+            移除或清除记录不会删除已导出的文件。
           </small>
           <button type="button" className="secondary" onClick={close}>
             继续剪辑

@@ -136,3 +136,20 @@ dialog:has(.export-queue) {
   padding-top: 12px;
   margin: 0;
 }
+.top .queue-button[data-status='paused'],
+.export-queue [data-status='paused'] {
+  color: var(--accent);
+  --state: var(--accent);
+}
+.export-queue [data-action='resume'] {
+  color: var(--accent);
+}
+.queue-recovery {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+  border-radius: 6px;
+  background: var(--tint);
+}

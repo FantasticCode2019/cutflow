@@ -33,7 +33,21 @@ function attachDesktop(win: BrowserWindow) {
   })
   const registry = new AssetRegistry(join(root, 'proxies'), send, analyzePoster)
   const jobs = new DesktopJobs(send)
-  const queue = new ExportQueue((items) => send('queue-changed', items))
+  const queue = new ExportQueue(
+    (items) => send('queue-changed', items),
+    join(root, 'export-queue-v1'),
+    async (path) => {
+      const answer = await dialog.showMessageBox(win, {
+        type: 'warning',
+        message: '恢复导出后将替换已有视频，确定继续？',
+        detail: path,
+        buttons: ['暂不恢复', '恢复并替换'],
+        cancelId: 0,
+        defaultId: 0,
+      })
+      return answer.response === 1
+    },
+  )
   const store = new ProjectStore(root)
   const context = { win, registry, store, jobs, queue, router, analysisDir, proofDir }
   router.on('cancel', (channel) => jobs.cancel(channel))
@@ -111,6 +125,7 @@ app.whenReady().then(async () => {
       dialog.showMessageBoxSync(win, {
         type: 'warning',
         message: '还有未保存的编辑或正在进行的任务，确定退出？',
+        detail: '未完成的后台导出可在下次启动后从队列恢复。立即导出和未保存的编辑不会随队列恢复。',
         buttons: ['返回编辑', '退出'],
         cancelId: 0,
       }) === 1

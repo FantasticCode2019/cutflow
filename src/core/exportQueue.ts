@@ -8,6 +8,7 @@ export type QueueRequest = {
   quality: Quality
   encoding?: Encoding
   platform: string
+  selection?: [number, number]
   frames: Record<string, string>
 }
 
@@ -19,9 +20,14 @@ export type QueueItem = {
   quality: Quality
   encoding: Encoding
   platform: string
-  status: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
+  selection?: [number, number]
+  completed?: number
+  total?: number
+  directory?: string
+  unreadable?: boolean
+  status: 'paused' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'
   progress: number
   error?: string
 }
 
-export type QueueAction = 'cancel' | 'retry' | 'remove' | 'clear'
+export type QueueAction = 'resume' | 'cancel' | 'retry' | 'remove' | 'clear'

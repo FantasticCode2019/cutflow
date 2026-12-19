@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { constants, lstatSync, realpathSync, statSync } from 'node:fs'
-import { copyFile, link, mkdtemp, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { lstatSync, realpathSync, statSync } from 'node:fs'
+import { mkdtemp, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { validateEncoding } from '../core/encoding'
 import { checkQuality, frameSize } from '../core/frameSize'
@@ -8,30 +8,41 @@ import { delivery } from '../core/delivery'
 import { checkProject } from '../core/document'
 import type { QueueAction, QueueItem, QueueRequest } from '../core/exportQueue'
 import type { Project } from '../core/types'
-import { batchExport } from './delivery'
+import { batchFile } from './delivery'
+import { validMedia } from './assetRegistry'
+import { exportWindow } from '../core/exportRange'
+import { queuedBatch, publishNew } from './queuedBatch'
+import { ExportRecovery, maxBytes, maxJobs, type BatchCheckpoint, type StoredExport } from './exportRecovery'
 import { render } from './media/render'
 import { checkSources } from './projectMedia'
 
-const maxJobs = 32
-const maxBytes = 128 * 1024 * 1024
 const active = (item: QueueItem) => item.status === 'waiting' || item.status === 'running'
+const ended = (item: QueueItem) => !active(item) && item.status !== 'paused'
+const canRestart = (item: QueueItem, action: QueueAction) =>
+  (action === 'retry' && (item.status === 'cancelled' || item.status === 'failed')) ||
+  (action === 'resume' && item.status === 'paused')
 const key = (path: string) => resolve(path).normalize('NFC').toLowerCase()
 const canonical = (path: string) => key(join(realpathSync.native(dirname(path)), basename(path)))
 
 // Store the project once, without editor caches, alternate cuts or unused transcripts.
 // PNG strings are immutable. Copy their dictionary without duplicating the encoded data.
-function snapshot({ project, frames, quality, mode, platform }: QueueRequest) {
+function snapshot({ project, frames, quality, mode, platform, selection, encoding }: QueueRequest) {
   if (!['movie', 'flat', 'batch'].includes(mode) || typeof platform !== 'string')
     throw Error('无效的导出设置')
   checkQuality(quality)
   delivery(project, platform)
-  if (mode !== 'batch' && !checkProject(project).duration) throw Error('没有可导出的视频')
+  const timeline = checkProject(project)
+  if (selection !== undefined)
+    exportWindow(timeline.duration, validateEncoding(encoding).fps, selection, mode)
+  if (mode !== 'batch' && !timeline.duration) throw Error('没有可导出的视频')
   if (mode === 'batch' && !project.assets.some((a) => a.kind === 'video')) throw Error('请先导入视频')
   const data = JSON.stringify({
     ...project,
+    operations: project.operations.map(({ prompt, ...op }) => op),
+    assistant: undefined,
     transcript: undefined,
     versions: undefined,
-    assets: project.assets.map(({ poster, peaks, imageUrl, ...asset }) => asset),
+    assets: project.assets.map(({ poster, peaks, imageUrl, visual, url, ...asset }) => asset),
   })
   let bytes = Buffer.byteLength(data)
   const images: Record<string, string> = Object.create(null)
@@ -65,38 +76,44 @@ type Job = {
   snapshot?: ReturnType<typeof snapshot>
   revision: string
   canonical: string
+  batch?: BatchCheckpoint
+  sources: string[]
+  batchNames: string[]
+  restored?: boolean
+  created: number
   controller?: AbortController
 }
 
 function verifyDestination(job: Job) {
   const { stamp, file } = revision(job.item.path, job.item.mode === 'batch')
-  if (stamp !== job.revision) throw Error('排队后导出目标已变化，未覆盖文件。请选择新位置重新加入队列')
+  if (stamp !== job.revision || canonical(job.item.path) !== job.canonical)
+    throw Error('排队后导出目标已变化，未覆盖文件。请选择新位置重新加入队列')
   return file
 }
 
-// A hard link publishes a complete file only if the destination is still free.
-// Removable volumes such as exFAT may only support an exclusive copy.
-async function publishNew(source: string, target: string) {
-  try {
-    await link(source, target)
-  } catch (e) {
-    if (!['EPERM', 'ENOTSUP', 'ENOSYS', 'EXDEV'].includes((e as NodeJS.ErrnoException).code!)) throw e
-    await copyFile(source, target, constants.COPYFILE_EXCL)
-  }
-}
-
-async function execute(job: Job, signal: AbortSignal, progress: (fraction: number) => void) {
+async function execute(
+  job: Job,
+  signal: AbortSignal,
+  progress: (fraction: number) => void,
+  checkpoint: (s: BatchCheckpoint) => Promise<void>,
+) {
   const { mode, quality, platform, path, encoding } = job.item
   const { data, images } = job.snapshot!
   const { project, template } = delivery(JSON.parse(data) as Project, platform)
   signal.throwIfAborted()
   verifyDestination(job)
-  await checkSources(project, mode === 'batch', signal)
+  if (mode === 'batch')
+    return queuedBatch(
+      project,
+      job.item,
+      job.batch,
+      checkpoint,
+      () => verifyDestination(job),
+      signal,
+      progress,
+    )
+  await checkSources(project, false, signal)
   signal.throwIfAborted()
-  if (mode === 'batch') {
-    verifyDestination(job)
-    return batchExport(project, path, quality, platform, progress, signal, true, encoding)
-  }
 
   // render() protects its own output, which here is a staging file. Check the
   // user's actual destination as well, including hard links to an original.
@@ -121,7 +138,7 @@ async function execute(job: Job, signal: AbortSignal, progress: (fraction: numbe
       images,
       progress,
       signal,
-      { ...template, background: true, encoding },
+      { ...template, background: true, encoding, selection: job.item.selection },
     )
     signal.throwIfAborted()
     await checkSources(project, false, signal)
@@ -147,15 +164,197 @@ async function execute(job: Job, signal: AbortSignal, progress: (fraction: numbe
   }
 }
 
+function makeJob(
+  id: string,
+  request: QueueRequest,
+  path: string,
+  metadata?: Pick<StoredExport, 'canonical' | 'revision' | 'created'>,
+): Job {
+  const { project, mode, quality, platform, selection } = request
+  const encoding = validateEncoding(request.encoding)
+  if (
+    !isAbsolute(path) ||
+    path.includes('\0') ||
+    /^[\\/]{2}/.test(path) ||
+    (mode !== 'batch' && extname(path).toLowerCase() !== '.mp4')
+  )
+    throw Error('请选择有效的导出路径')
+  path = resolve(path)
+  const saved = snapshot(request)
+  const batchNames =
+    mode === 'batch' ? project.assets.filter((a) => a.kind === 'video').map((a) => a.name) : []
+  return {
+    item: {
+      id,
+      name: project.name.slice(0, 160),
+      path,
+      mode,
+      quality,
+      encoding,
+      platform,
+      ...(selection ? { selection: [...selection] } : {}),
+      ...(mode === 'batch' ? { total: batchNames.length, completed: 0 } : {}),
+      status: metadata ? 'paused' : 'waiting',
+      progress: 0,
+    },
+    snapshot: saved,
+    sources: project.assets.map((a) => a.path),
+    batchNames,
+    restored: !!metadata,
+    created: metadata?.created ?? Date.now(),
+    canonical: metadata?.canonical ?? canonical(path),
+    revision: metadata?.revision ?? revision(path, mode === 'batch').stamp,
+  }
+}
+
+function setBatch(job: Job, state: BatchCheckpoint) {
+  job.batch = state
+  job.item.directory = join(job.item.path, state.folder)
+  job.item.completed = state.files.length
+}
+
+function resumeProgress(item: QueueItem) {
+  return item.total ? (item.completed ?? 0) / item.total : 0
+}
+
+function recoverable(job: Job) {
+  const { canonical, revision, created } = job
+  const { path, mode, platform, quality, encoding, selection } = job.item
+  const { data, images } = job.snapshot!
+  return {
+    canonical,
+    revision,
+    created,
+    path,
+    request: {
+      mode,
+      platform,
+      quality,
+      encoding,
+      selection,
+      project: JSON.parse(data) as Project,
+      frames: images,
+    },
+  }
+}
+
+function validateStored(record: StoredExport) {
+  if (
+    !Number.isSafeInteger(record.created) ||
+    typeof record.revision !== 'string' ||
+    !/^-?\d+:-?\d+(?::-?\d+){0,5}$/.test(record.revision) ||
+    typeof record.canonical !== 'string' ||
+    !isAbsolute(record.canonical)
+  )
+    throw Error('导出记录不完整')
+  for (const a of record.request.project.assets) {
+    if (
+      !validMedia(a.path) ||
+      !a.fingerprint ||
+      !/^[a-f0-9]{64}$/.test(a.fingerprint) ||
+      typeof a.name !== 'string' ||
+      typeof a.id !== 'string' ||
+      !['audio', 'video'].includes(a.kind) ||
+      ![a.duration, a.width, a.height, a.fps].every(Number.isFinite) ||
+      a.duration <= 0
+    )
+      throw Error('原片信息不完整')
+  }
+}
+
+// Without a storage path, the headless queue remains usable for transient renders.
+// The desktop always commits the snapshot before reporting a successful enqueue.
 export class ExportQueue {
   private jobs: Job[] = []
   private worker?: Promise<void>
   private closed = false
+  private readonly archive?: ExportRecovery
+  private writes: Promise<void>
+  readonly ready: Promise<void>
+  private readonly exit = Error('应用退出')
 
-  constructor(private readonly changed: (items: QueueItem[]) => void) {}
+  constructor(
+    private readonly changed: (items: QueueItem[]) => void,
+    directory?: string,
+    private readonly confirmReplace?: (path: string) => Promise<boolean>,
+  ) {
+    if (directory) this.archive = new ExportRecovery(directory)
+    this.ready = this.archive ? this.restore(this.archive) : Promise.resolve()
+    this.writes = this.ready.catch(() => {})
+  }
+
+  private async restore(archive: ExportRecovery) {
+    const ids = await archive.ids()
+    for (const id of ids) {
+      try {
+        const entry = await archive.read(id)
+        validateStored(entry)
+        const job = makeJob(id, entry.request, entry.path, entry)
+        this.capacity(job)
+        if (job.item.mode === 'batch') {
+          const state = await archive.progress(id, job.item.total!)
+          if (state) setBatch(job, state)
+        }
+        job.item.progress = resumeProgress(job.item)
+        this.jobs.push(job)
+      } catch {
+        // Never trust a partial document enough to run it or remove an output.
+        // Keep the record visible so the user can remove only this entry.
+        this.jobs.push({
+          item: {
+            id,
+            name: '无法恢复的导出记录',
+            quality: 720,
+            mode: 'movie',
+            platform: 'current',
+            path: join(archive.directory, id + '.job'),
+            encoding: validateEncoding(),
+            status: 'failed',
+            progress: 0,
+            unreadable: true,
+            error: '记录损坏或版本不兼容。请打开原工程重新加入队列。',
+          },
+          sources: [],
+          batchNames: [],
+          canonical: '',
+          revision: '',
+          created: 0,
+        })
+      }
+    }
+    this.jobs.sort((a, b) => a.created - b.created)
+    if (ids.length) this.changed(this.list())
+  }
+
+  private serial<T>(task: () => Promise<T>) {
+    const next = this.writes.then(task)
+    this.writes = next.then(
+      () => {},
+      () => {},
+    )
+    return next
+  }
+
+  private capacity(job: Job) {
+    if (this.jobs.length >= maxJobs) throw Error('导出队列最多保留 32 项，请清理已结束的任务')
+    if (this.jobs.reduce((n, j) => n + (j.snapshot?.bytes ?? 0), job.snapshot?.bytes ?? 0) > maxBytes)
+      throw Error('队列快照总量超过 128 MB，请清理已结束的任务或使用立即导出')
+  }
 
   list(): QueueItem[] {
-    return this.jobs.map(({ item }) => ({ ...item, encoding: { ...item.encoding } }))
+    return this.jobs.map(({ item }) => ({
+      ...item,
+      encoding: { ...item.encoding },
+      ...(item.selection ? { selection: [...item.selection] } : {}),
+    }))
+  }
+
+  protectedMedia(): string[] {
+    return this.jobs.flatMap(({ item, sources, batchNames }) => [
+      ...sources,
+      item.path,
+      ...(item.directory ? batchNames.map((name, i) => batchFile(item.directory!, i, name)) : []),
+    ])
   }
 
   isReserved(path: string) {
@@ -169,42 +368,62 @@ export class ExportQueue {
 
   async enqueue(request: QueueRequest, destination: string): Promise<string> {
     if (this.closed) throw Error('导出队列已关闭')
-    if (this.jobs.length >= maxJobs) throw Error('导出队列最多保留 32 项，请清理已结束的任务')
-    const { mode, quality, platform } = request
-    const encoding = validateEncoding(request.encoding)
-    if (!isAbsolute(destination) || (mode !== 'batch' && extname(destination).toLowerCase() !== '.mp4'))
-      throw Error('请选择有效的导出路径')
-    const path = resolve(destination)
-    if (this.isReserved(path)) throw Error('导出路径已被队列占用，请选择其他位置')
-    const expected = revision(path, mode === 'batch')
-    const saved = snapshot(request)
-    if (this.jobs.reduce((n, job) => n + (job.snapshot?.bytes ?? 0), saved.bytes) > maxBytes)
-      throw Error('队列快照总量超过 128 MB，请清理已结束的任务或使用立即导出')
+    if (this.isReserved(destination)) throw Error('导出路径已被队列占用，请选择其他位置')
     const id = randomUUID()
-    this.jobs.push({
-      item: {
-        id,
-        name: request.project.name.slice(0, 160),
-        path,
-        mode,
-        quality,
-        encoding,
-        platform,
-        status: 'waiting',
-        progress: 0,
-      },
-      snapshot: saved,
-      canonical: canonical(path),
-      revision: expected.stamp,
-    })
-    this.schedule()
-    return id
+    const job = makeJob(id, request, destination)
+    const commit = async () => {
+      if (this.closed) throw Error('导出队列已关闭')
+      if (this.archive && this.isReserved(job.item.path)) throw Error('导出路径已被队列占用，请选择其他位置')
+      this.capacity(job)
+      if (this.archive) {
+        await this.ready
+        job.created = Math.max(job.created, ...this.jobs.map((j) => j.created + 1))
+        const record = recoverable(job)
+        validateStored(record)
+        await this.archive.save(id, record)
+      }
+      this.jobs.push(job)
+      this.schedule()
+      return id
+    }
+    return this.archive ? this.serial(commit) : commit()
   }
 
   action(action: QueueAction, id?: string) {
+    if (!this.archive) return this.transition(action, id)
+    const archive = this.archive
+    return this.serial(async () => {
+      if (this.closed) throw Error('导出队列已关闭')
+      const job = this.jobs.find((j) => j.item.id === id)
+      if (action === 'clear' || (action === 'remove' && job && !active(job.item))) {
+        const records = action === 'clear' ? this.jobs.filter((j) => ended(j.item)) : [job!]
+        // Do not hide a paused snapshot from the user if deleting its record fails.
+        for (const entry of records) {
+          await archive.discard(entry.item.id)
+          this.transition('remove', entry.item.id)
+        }
+        return
+      }
+      if (job?.snapshot && canRestart(job.item, action)) {
+        if (job.restored && verifyDestination(job)) {
+          if (!this.confirmReplace) throw Error('恢复需要再次确认替换目标，请选择新位置重新加入队列')
+          if (!(await this.confirmReplace(job.item.path))) return
+        }
+        if (action === 'retry' && job.item.status === 'cancelled') {
+          if (this.isReserved(job.item.path)) throw Error('导出路径已被队列占用，请稍后重试')
+          if (job.batch) await archive.checkpoint(job.item.id, job.batch)
+          await archive.save(job.item.id, recoverable(job))
+        }
+      }
+      this.transition(action, id)
+      if (action === 'cancel' && job?.item.status === 'cancelled') await archive.discard(job.item.id)
+    })
+  }
+
+  private transition(action: QueueAction, id?: string) {
     if (this.closed) throw Error('导出队列已关闭')
     if (action === 'clear') {
-      this.jobs = this.jobs.filter(({ item }) => active(item))
+      this.jobs = this.jobs.filter(({ item }) => !ended(item))
     } else {
       const job = this.jobs.find(({ item }) => item.id === id)
       if (!job) throw Error('找不到该导出任务')
@@ -215,10 +434,10 @@ export class ExportQueue {
           return
         }
         item.status = 'cancelled'
-      } else if (action === 'retry' && (item.status === 'cancelled' || item.status === 'failed')) {
+      } else if (job.snapshot && canRestart(item, action)) {
         if (this.isReserved(item.path)) throw Error('导出路径已被队列占用，请稍后重试')
         item.status = 'waiting'
-        item.progress = 0
+        item.progress = resumeProgress(item)
         delete item.error
         this.jobs.splice(this.jobs.indexOf(job), 1)
         this.jobs.push(job)
@@ -259,19 +478,38 @@ export class ExportQueue {
         percent = next
         this.changed(this.list())
       }
+      const checkpoint = async (s: BatchCheckpoint) => {
+        if (this.archive) await this.archive.checkpoint(item.id, s)
+        setBatch(job, s)
+        this.changed(this.list())
+      }
+      let status: QueueItem['status']
+      let result = item.path
       try {
-        item.path = await execute(job, controller.signal, progress)
-        item.progress = 1
-        item.status = 'done'
-        delete job.snapshot
+        result = await execute(job, controller.signal, progress, checkpoint)
+        status = 'done'
       } catch (e) {
-        if (controller.signal.aborted) item.status = 'cancelled'
+        if (controller.signal.aborted)
+          status = this.archive && controller.signal.reason === this.exit ? 'paused' : 'cancelled'
         else {
-          item.status = 'failed'
+          status = 'failed'
           item.error = (e instanceof Error ? e.message : String(e)).slice(0, 2048)
         }
       }
+      // Keep ownership until cleanup finishes. A retry must never race a late
+      // unlink from the preceding run of that same job.
+      if (this.archive && (status === 'done' || status === 'cancelled')) {
+        await this.archive.discard(item.id).catch(() => {
+          item.error = '未能清除本地导出记录。请检查磁盘权限。'
+        })
+      }
       delete job.controller
+      item.status = status
+      if (status === 'done') {
+        item.path = result
+        item.progress = 1
+        delete job.snapshot
+      }
       this.changed(this.list())
     }
     this.worker = undefined
@@ -280,9 +518,10 @@ export class ExportQueue {
   async shutdown() {
     this.closed = true
     for (const job of this.jobs) {
-      job.controller?.abort()
-      if (job.item.status === 'waiting') job.item.status = 'cancelled'
+      job.controller?.abort(this.exit)
+      if (job.item.status === 'waiting') job.item.status = this.archive ? 'paused' : 'cancelled'
     }
+    await this.writes
     await this.worker
     for (const job of this.jobs) delete job.snapshot
   }

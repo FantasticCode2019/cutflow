@@ -73,7 +73,15 @@ const edit = {
 const project = fields({ ...edit, assets: list(fields({ id }), maxAssets) })
 const steps = list(fields({ action: text, assetIds: list(id, maxAssets), edit: fields(edit) }), 10)
 const mode = oneOf('movie', 'flat', 'batch')
-const queueRequest = fields({ project, mode, quality, encoding: optional(encoding), platform, frames })
+const queueRequest = fields({
+  project,
+  mode,
+  quality,
+  encoding: optional(encoding),
+  platform,
+  frames,
+  selection: optional(selection),
+})
 const queue = list(
   fields({
     id,
@@ -83,7 +91,8 @@ const queue = list(
     quality,
     encoding,
     platform,
-    status: oneOf('waiting', 'running', 'done', 'failed', 'cancelled'),
+    status: oneOf('waiting', 'running', 'done', 'failed', 'cancelled', 'paused'),
+    selection: optional(selection),
     progress: fraction,
   }),
 )
@@ -199,7 +208,7 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   ],
   enqueueExport: [[queueRequest], nullable(id)],
   exportQueue: [[], queue],
-  queueAction: [[oneOf('cancel', 'retry', 'remove', 'clear'), optional(id)], none],
+  queueAction: [[oneOf('cancel', 'retry', 'remove', 'clear', 'resume'), optional(id)], none],
 }
 
 export const messageChecks: { [K in MessageName]: Checks<WireArgs<K>> } = {

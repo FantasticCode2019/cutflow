@@ -13,6 +13,14 @@ import { graphicCues } from '../core/graphics'
 import { joinProofs } from './proofMux'
 import { checkSources } from './projectMedia'
 
+export function batchFile(dir: string, i: number, title: string) {
+  const name = title
+    .replace(/\.[^.]+$/, '')
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .slice(0, 80)
+  return join(dir, String(i + 1).padStart(3, '0') + '-' + name + '.mp4')
+}
+
 export async function batchExport(
   p: Project,
   folder: string,
@@ -30,11 +38,7 @@ export async function batchExport(
   const dir = await mkdtemp(join(folder, 'Cutflow-'))
   for (const [i, doc] of jobs.entries()) {
     signal.throwIfAborted()
-    const name = doc.name
-      .replace(/\.[^.]+$/, '')
-      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
-      .slice(0, 80)
-    const file = join(dir, String(i + 1).padStart(3, '0') + '-' + name + '.mp4')
+    const file = batchFile(dir, i, doc.name)
     try {
       await render(
         doc,

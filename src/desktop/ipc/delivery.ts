@@ -95,9 +95,12 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
     })
     return filePaths[0]
   }
-  handle('exportQueue', () => queue.list())
+  handle('exportQueue', async () => {
+    await queue.ready
+    return queue.list()
+  })
   handle('queueAction', (action: QueueAction, id?: string) => {
-    if (action === 'retry') {
+    if (action === 'retry' || action === 'resume') {
       const item = queue.list().find((item) => item.id === id)
       if (item && item.mode !== 'batch') {
         checkDestination(registry, item.path, '.mp4')
