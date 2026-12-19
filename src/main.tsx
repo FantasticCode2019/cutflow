@@ -17,6 +17,7 @@ import { priorSteps, type Entry } from './core/history'
 import { captionOps } from './core/transcript'
 import { insertClip, moveClip, type Arrangement } from './core/rearrange'
 import { checkDetach, detachAudio } from './core/detach'
+import { isLayer, layerSpan, newLayer, placeLayer, splitLayer, type LayerOp } from './core/layerEditing'
 import { appendMedia } from './core/sequence'
 import { blank, sample, checkProject, checkAssetCount, editSnapshot } from './core/document'
 import {
@@ -40,6 +41,7 @@ import { parseBrief, roughCut, type Brief } from './core/roughCut'
 import { finishingOps } from './core/finishing'
 import { Recent } from './ui/Recent'
 import { Library } from './ui/Library'
+import { LayerInspector } from './ui/LayerInspector'
 import { Preview } from './ui/Preview'
 import { Tracks, type Range } from './ui/Tracks'
 import { EffectPanel } from './ui/EffectPanel'
@@ -93,6 +95,7 @@ function App() {
   const [range, mark] = useState<Range>()
   const [selected, select] = useState<Clip>()
   const [op, highlight] = useState<Operation>()
+  const layer = !original && !candidate && isLayer(op) ? op : undefined
   const [dialog, show] = useState<'export' | 'recent' | 'help' | 'proof' | Operation>()
   const [exporting, setExporting] = useState(false)
   const [running, run] = useState(false)
@@ -265,6 +268,7 @@ function App() {
     const prev = index < history.length ? history[index] : future[0]
     if (!prev) return
     position(prev.project)
+    if (layer) highlight(prev.project.operations.find((o) => o.id === layer.id && o.layer))
     if (index < history.length) {
       setFuture([...history.slice(index + 1), ...future])
       setHistory(history.slice(0, index + 1))
@@ -472,7 +476,57 @@ function App() {
       clock.tick(time)
       compare(false)
     } else clock.seek(time)
-    if (edit) show(target)
+    if (edit && !target.layer) show(target)
+  }
+  function saveLayer(next: LayerOp, seek?: number, pieces: LayerOp[] = [next], previousId = next.id) {
+    if (loading || dialog || original || candidate) return
+    pause()
+    clock.pause()
+    try {
+      pieces.forEach((piece) => validate(piece, p))
+      const operations = p.operations.slice()
+      const index = operations.findIndex((o) => o.id === previousId)
+      if (index < 0) operations.push(next)
+      else operations.splice(index, 1, ...pieces)
+      if (!commit({ operations }, pieces.length > 1 ? '分割叠加画面' : describe(next))) return
+      if (seek !== undefined) clock.tick(seek)
+      highlight(next)
+    } catch (e) {
+      report(e)
+    }
+  }
+  function overlayAsset(asset: Asset) {
+    try {
+      const start = range?.[0] ?? (clock.time >= edited.duration - 1 / 30 ? 0 : clock.time)
+      saveLayer(newLayer(edited, asset, start, range?.[1]), start)
+    } catch (e) {
+      report(e)
+    }
+  }
+  function moveLayer(target: Operation, start: number, track: number) {
+    if (!isLayer(target)) return
+    try {
+      const asset = p.assets.find((a) => a.id === target.assetId)!
+      const { offset, length } = layerSpan(edited, target, asset)
+      saveLayer(placeLayer(edited, target, asset, start, length, offset, track), start)
+    } catch (e) {
+      report(e)
+    }
+  }
+  function divideLayer() {
+    if (!layer || layer.status !== 'applied') return
+    try {
+      const asset = p.assets.find((a) => a.id === layer.assetId)!
+      const pieces = splitLayer(edited, layer, asset, clock.time)
+      saveLayer(pieces[1], clock.time, pieces, layer.id)
+    } catch (e) {
+      report(e)
+    }
+  }
+  function removeLayer() {
+    if (!layer) return
+    clock.pause()
+    commit({ operations: p.operations.filter((o) => o.id !== layer.id) }, '删除叠加画面')
   }
   function apply(o: Operation) {
     try {
@@ -514,6 +568,8 @@ function App() {
   }
   function modify(kind: Operation['kind']) {
     if (original || !t.duration) return
+    if (layer && kind === 'split') return divideLayer()
+    if (layer && kind === 'cut') return removeLayer()
     if (kind === 'cut' && range) return trimRange(range)
     const current = selected ?? t.clips[clipAt(t, clock.time)]
     const [a, b] =
@@ -532,7 +588,7 @@ function App() {
       const transition = effectDraft('transition', p, range ? start : 0, range ? end : t.sourceDuration)
       // A trial crossfade can be incompatible with an existing audio edit.
       // Keep the effect picker available with a neutral color adjustment.
-      if (!edited.music.some((m) => m.detached)) {
+      if (!edited.music.some((m) => m.detached) && !edited.overlays?.some((o) => o.layer)) {
         const test = compile({ ...p, operations: [...p.operations, transition] })
         if (test.transitions?.some((x) => x.id === transition.id)) return show(transition)
       }
@@ -791,7 +847,7 @@ function App() {
       if (id !== epoch.current) return
       if (!ops.length) return notify('没有找到需要移除的静音段')
       validateAll(ops, p)
-      if (edited.music.some((m) => m.detached)) {
+      if (edited.music.some((m) => m.detached) || edited.overlays?.some((o) => o.layer)) {
         // Fail incompatible requests before inserting them into the undo history or assistant queue.
         compile({
           ...p,
@@ -1022,6 +1078,7 @@ function App() {
           pick={() => importMedia('pick')}
           demo={() => importMedia('demo')}
           add={add}
+          overlay={!original && !candidate && t.duration ? overlayAsset : undefined}
           locate={locate}
           insert={
             original
@@ -1036,7 +1093,7 @@ function App() {
           page={page}
           speech={() => importMedia('speech')}
           extra={() => importMedia('extra')}
-          currentId={selected?.assetId}
+          currentId={layer?.assetId ?? selected?.assetId}
         >
           {page === 'script' ? (
             <Transcript
@@ -1066,6 +1123,19 @@ function App() {
           )}
         </Library>
         <Preview
+          activeLayer={layer?.id}
+          pickLayer={(id) => {
+            const target = p.operations.find((o) => o.id === id)
+            if (!isLayer(target) || loading || dialog || original || candidate) return
+            pause()
+            clock.pause()
+            clear()
+            highlight(target)
+          }}
+          transformLayer={(id, pose) => {
+            const target = p.operations.find((o) => o.id === id)
+            if (isLayer(target)) saveLayer({ ...target, layer: pose })
+          }}
           proof={() => {
             clock.pause()
             pause()
@@ -1082,6 +1152,20 @@ function App() {
           demo={() => importMedia('demo')}
           error={report}
         />
+        {layer && (
+          <LayerInspector
+            key={layer.id}
+            op={layer}
+            asset={p.assets.find((a) => a.id === layer.assetId)!}
+            timeline={edited}
+            clock={clock}
+            change={saveLayer}
+            close={clear}
+            remove={removeLayer}
+            split={divideLayer}
+            error={report}
+          />
+        )}
         <Assistant
           operations={displayed.operations}
           readOnly={!!candidate}
@@ -1161,6 +1245,7 @@ function App() {
         modify={modify}
         trimRange={trimRange}
         detach={separate}
+        moveLayer={moveLayer}
         moveClip={(from, before) => rearrange('移动片段', () => moveClip(p, from, before))}
         insertClip={(id, before) => rearrange('插入素材', () => insertClip(p, id, { before }))}
         batchId={op?.batchId}

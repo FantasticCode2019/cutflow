@@ -1296,6 +1296,18 @@ dialog .emphasis-field input[type='checkbox'] {
 .asset .insert-asset {
   right: 28px;
 }
+.asset .overlay-asset {
+  top: auto;
+  bottom: 24px;
+  left: 3px;
+  right: auto;
+  color: var(--accent);
+}
+.list .asset .overlay-asset {
+  top: 3px;
+  right: 53px;
+  left: auto;
+}
 .asset button[draggable='true'] {
   cursor: grab;
 }

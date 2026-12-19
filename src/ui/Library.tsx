@@ -11,6 +11,7 @@ import {
   List,
   Plus,
   PanelLeftOpen,
+  PictureInPicture2,
   Search,
   Upload,
   X,
@@ -24,6 +25,7 @@ interface Props {
   pick: () => void
   add: (a: Asset) => void
   insert?: (a: Asset) => void
+  overlay?: (a: Asset) => void
   locate: (a: Asset) => void
   remove: (a: Asset) => void
   demo: () => void
@@ -39,6 +41,7 @@ export function Library({
   pick,
   add,
   insert,
+  overlay,
   locate,
   remove,
   demo,
@@ -159,6 +162,11 @@ export function Library({
                     onClick={() => insert(a)}
                   >
                     <PanelLeftOpen />
+                  </Icon>
+                )}
+                {a.kind === 'video' && overlay && (
+                  <Icon className="overlay-asset" title="叠加到视频轨" onClick={() => overlay(a)}>
+                    <PictureInPicture2 />
                   </Icon>
                 )}
                 {!used.has(a.id) && (
