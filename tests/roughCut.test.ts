@@ -254,3 +254,16 @@ test('unrecognized rough-cut requirements stop the entire request before analysi
     assert.throws(() => parseBrief(text), /粗剪未识别.*未执行/, text)
   }
 })
+
+test('effect options are shared by standalone and rough-cut commands', () => {
+  const p = project([line('a', 1, 3, '演示第一步'), line('b', 7, 9, '演示第二步')])
+  const brief = parseBrief('剪成四秒，溶解转场时长0.8秒，马赛克，宽度40%，高度20%，音频降噪18分贝')!
+  const { operations } = roughCut(p, brief)
+  const result = applied(p, operations)
+  assert.equal(result.transitions?.[0].duration, 0.8)
+  assert.deepEqual(
+    result.effects?.map((o) => o.params),
+    [{ x: 50, y: 50, width: 40, height: 20, block: 18 }, { reduction: 18 }],
+  )
+  assert.throws(() => parseBrief('剪成4秒，加马赛克宽度150%，加字幕'), /宽度/)
+})

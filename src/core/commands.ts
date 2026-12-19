@@ -1,4 +1,4 @@
-import { checkAppliedEffects, definition, effectPrompt } from './effects'
+import { checkAppliedEffects, definition, effectMatch, effectPrompt, parameterFragment } from './effects'
 import { matchesMood } from './finishing'
 import { clipAt, compile, outputSpan, toOutput, toSource, validate } from './timeline'
 import type { Clip, Operation, Project, Timeline } from './types'
@@ -19,14 +19,16 @@ function numberOf(word: string) {
   return sum + current + (fraction ? Number('0.' + [...fraction].map((c) => digits.indexOf(c)).join('')) : 0)
 }
 
-function normalize(command: string) {
+export function normalizeCommand(command: string) {
   return command
     .normalize('NFKC')
     .toLowerCase()
     .replace(/\s/g, '')
+    .replace(/分贝/g, 'db')
+    .replace(/负(?=[\d零〇一二两三四五六七八九十百])/g, '-')
     .replace(/百分之([\d.零〇一二两三四五六七八九十百点]+)/g, (_, n) => numberOf(n) + '%')
     .replace(
-      /[零〇一二两三四五六七八九十百千点]+(?=分|秒|倍|%|成|[到至]第?[\d零一二两三四五六七八九十])/g,
+      /[零〇一二两三四五六七八九十百千点]+(?=分|毫秒|秒|倍|%|成|db|lufs|[到至]第?[\d零一二两三四五六七八九十])/g,
       (n) => (n === '点' ? n : String(numberOf(n))),
     )
     .replace(/半秒/g, '0.5秒')
@@ -64,6 +66,12 @@ function phrases(prompt: string) {
       raw += parts[++i]
     if (parts[i + 1] && /^(?:持续|显示|时长)/.test(parts[i + 1])) raw += parts[++i]
     if (parts[i + 1] && /音乐|配乐|bgm/i.test(raw) && /^音量/.test(parts[i + 1])) raw += parts[++i]
+    while (
+      parts[i + 1] &&
+      parameterFragment(normalizeCommand(parts[i + 1])) &&
+      effectMatch(normalizeCommand(raw))
+    )
+      raw += parts[++i]
     let literal: string | undefined
     if (raw.includes('\uE000')) {
       if (raw.indexOf('\uE000') !== raw.lastIndexOf('\uE000')) throw new Error('请把不同的字幕分成多条指令')
@@ -75,7 +83,7 @@ function phrases(prompt: string) {
         raw = raw.slice(0, raw.indexOf('字幕') + 2)
       }
     }
-    const command = normalize(raw)
+    const command = normalizeCommand(raw)
     if (/删|剪掉|去掉/.test(command) && !/不要|不删|别删|字幕|音乐/.test(command)) {
       const ends = command.match(
         /(?:开头|片头|前)(\d+(?:\.\d+)?秒)?(?:和|及|与)(?:结尾|片尾|后|最后)各?(\d+(?:\.\d+)?秒)/,
@@ -90,7 +98,9 @@ function phrases(prompt: string) {
   return result
 }
 
-type Action = Pick<Operation, 'kind' | 'text' | 'assetId' | 'value' | 'effect' | 'params'>
+type Action = Pick<Operation, 'kind' | 'text' | 'assetId' | 'value' | 'effect' | 'params'> & {
+  scope?: string
+}
 
 function volume(command: string) {
   if (/静音|关闭原声|去掉原声|去掉声音|消音/.test(command)) return 0
@@ -104,8 +114,8 @@ function volume(command: string) {
 
 function action(command: string, project: Project, literal?: string): Action {
   if (/不要|不需要|别删|不删|取消|恢复/.test(command)) throw new Error('请在指令列表中调整或停用对应的操作')
-  if (/(?:^|[^\d秒])-[\d.]/.test(command)) throw new Error('时间、音量和倍数不能为负数')
   const fx = effectPrompt(command, project, literal)
+  if (/(?:^|[^\d秒])-[\d.]/.test(fx?.scope ?? command)) throw new Error('时间、音量和倍数不能为负数')
   if (fx) return fx
   if (/字幕/.test(command)) {
     if (!literal?.trim() || /删除|去掉|放大|取消/.test(command))
@@ -190,8 +200,8 @@ export function parseCommands(prompt: string, project: Project, time: number, se
   const now = Math.max(0, Math.min(time, t.duration))
   const clip = selected ?? t.clips[clipAt(t, now)]
   const ops: Operation[] = []
-  for (const { command, literal } of phrases(prompt)) {
-    const act = action(command, project, literal)
+  for (const { command: raw, literal } of phrases(prompt)) {
+    const { scope: command = raw, ...act } = action(raw, project, literal)
     // An unanchored caption follows the playhead after preceding edits. For
     // example, trimming the intro must not erase the next command's title.
     const follow =
@@ -217,7 +227,7 @@ export function parseCommands(prompt: string, project: Project, time: number, se
           at,
           clip,
         )
-    if (act.effect === 'camera' && act.params) act.params.offset = a
+    if (act.effect === 'camera' && act.params && !/入点|偏移|offset/.test(raw)) act.params.offset = a
 
     if (a < 0 || b > view.duration + 1e-8 || a >= view.duration || b < a) {
       throw new Error('请在当前成片时长内指定有效的时间范围')

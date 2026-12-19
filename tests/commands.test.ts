@@ -95,9 +95,12 @@ test('captions preserve literal text and follow an intro trim', () => {
   ])
 })
 
-test('color grading shares the edit queue with trims',()=>{
-  assert.equal(parse('调色')[0].effect,'color')
-  assert.deepEqual(parse('剪掉开头 3 秒，然后调色').map(o=>o.kind),['cut','effect'])
+test('color grading shares the edit queue with trims', () => {
+  assert.equal(parse('调色')[0].effect, 'color')
+  assert.deepEqual(
+    parse('剪掉开头 3 秒，然后调色').map((o) => o.kind),
+    ['cut', 'effect'],
+  )
 })
 
 test('unsupported, ambiguous, or destructive requests fail as a whole', () => {
@@ -152,4 +155,62 @@ test('takeover restores a named pause, changes the music and disables transition
   assert.equal(correctPlan('恢复第八段静音，背景音乐换成动感的', p)?.changed, false)
   assert.equal(correctPlan('把这段删掉', p), undefined)
   assert.throws(() => correctPlan('保留第二处停顿，修改所有其他内容', p), /保持不变/)
+})
+
+test('effect dimensions, coordinates and signed audio controls survive local parsing', () => {
+  const [masked, noise, voice] = parse(
+    '开头 3 秒加马赛克，宽度百分之四十，高度 20%，水平位置 0%，垂直位置100%，像素块 32，然后全片音频降噪十八分贝，然后人声增强增益 -3 dB',
+  )
+  assert.equal(masked.effect, 'mosaic')
+  assert.deepEqual([masked.start, masked.end], [0, 3])
+  assert.deepEqual(masked.params, { x: 0, y: 100, width: 40, height: 20, block: 32 })
+  assert.deepEqual(noise.params, { reduction: 18 })
+  assert.deepEqual([noise.start, noise.end], [0, 30])
+  assert.deepEqual(voice.params, { gain: -3 })
+  assert.deepEqual(parse('右上角局部模糊，宽45%，高30%，强度20')[0].params, {
+    x: 100,
+    y: 0,
+    width: 45,
+    height: 30,
+    sigma: 20,
+  })
+  assert.deepEqual(parse('基础调色，亮度 -0.15，对比度 1.5，饱和度 1.25')[0].params, {
+    brightness: -0.15,
+    contrast: 1.5,
+    saturation: 1.25,
+  })
+})
+
+test('transition durations do not replace the output range or consume the playhead', () => {
+  for (const s of [
+    '全片加溶解转场，时长 0.8 秒',
+    '加 0.8 秒的溶解转场',
+    '溶解转场800毫秒',
+    '使用零点八秒溶解转场',
+    '全片添加溶解转场持续0.8秒',
+  ]) {
+    const [item] = parse(s, 8)
+    assert.deepEqual(item.params, { style: 'dissolve', duration: 0.8 }, s)
+    assert.deepEqual([item.start, item.end], [0, 30], s)
+  }
+  const [range] = parse('第10秒到第18秒加入向左擦除转场，时长0.5秒')
+  assert.deepEqual([range.start, range.end], [10, 18])
+  assert.deepEqual(range.params, { style: 'wipeleft', duration: 0.5 })
+})
+
+test('invalid or unrecognized numeric effect parameters never fall back to defaults', () => {
+  for (const s of [
+    '马赛克宽度120%',
+    '马赛克宽度0%',
+    '马赛克宽度三十像素',
+    '马赛克面积40%',
+    '马赛克宽度20%宽度40%',
+    '马赛克宽度-20%',
+    '溶解转场时长8秒',
+    '全片音频降噪38dB',
+    '马赛克宽度很小',
+    '剪掉前2秒，然后视频降噪强度18',
+  ]) {
+    assert.throws(() => parse(s), Error, s)
+  }
 })

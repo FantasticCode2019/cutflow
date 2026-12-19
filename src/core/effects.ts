@@ -280,9 +280,137 @@ export function effectDraft(id: string, p: Project, start: number, end: number) 
   }
   return item
 }
-export function effectPrompt(command: string, p: Project, literal?: string) {
-  if (/删除|移除|去掉/.test(command) && /字幕|转场|画中画|马赛克|滤镜|调色|效果|抠像/.test(command))
-    throw Error('请在指令列表中移除对应效果')
+// Use only registry fields. Never pass a user-provided filter or parameter
+// name to the renderer. Ambiguous units fail before a plan is queued.
+const aliases: Record<string, string[]> = {
+  width: ['区域宽度', '画面宽度', '宽度', '宽'],
+  height: ['区域高度', '高度', '高'],
+  x: ['水平位置', '横向位置', '水平', '横向'],
+  y: ['垂直位置', '纵向位置', '垂直', '纵向'],
+  block: ['像素块大小', '像素块', '块大小'],
+  sigma: ['模糊强度', '强度'],
+  duration: ['时长', '持续时间', '持续', '长度'],
+  offset: ['素材入点', '入点', '偏移'],
+  opacity: ['不透明度'],
+  similarity: ['相似度'],
+  blend: ['边缘柔化', '柔化'],
+  brightness: ['亮度'],
+  contrast: ['对比度'],
+  saturation: ['饱和度'],
+  strength: ['强度'],
+  radius: ['搜索半径', '半径'],
+  gain: ['增益'],
+  bass: ['低频'],
+  mid: ['中频'],
+  treble: ['高频'],
+  reduction: ['降噪量', '强度'],
+  threshold: ['阈值'],
+  ratio: ['压缩比'],
+  lufs: ['目标响度', '目标lufs', '响度目标'],
+  tp: ['真峰值'],
+}
+const paramToken = new RegExp(
+  '^(' +
+    Object.keys(aliases)
+      .concat(...Object.values(aliases))
+      .join('|') +
+    ')',
+)
+export function parameterFragment(command: string) {
+  return paramToken.test(command) && /[\d零〇一二两三四五六七八九十百]/.test(command)
+}
+const decimal = String.raw`([+-]?(?:\d+(?:\.\d+)?|\.\d+))`
+const assign = '(?:设置为|设置成|调到|调成|设为|调整为|调整到|改为|改成|为|是|到|=|:)?'
+const fieldUnits: Record<string, string[]> = {
+  width: ['%'],
+  height: ['%'],
+  x: ['%'],
+  y: ['%'],
+  opacity: ['%'],
+  duration: ['秒', '毫秒'],
+  offset: ['秒', '毫秒'],
+  block: ['px', '像素'],
+  radius: ['px', '像素'],
+  lufs: ['lufs'],
+  tp: ['dbtp', 'db'],
+  bass: ['db'],
+  mid: ['db'],
+  treble: ['db'],
+  gain: ['db'],
+  threshold: ['db'],
+  reduction: ['db'],
+}
+export function effectOptions(command: string, id: string) {
+  const d = definition(id)
+  const params: NonNullable<Operation['params']> = {}
+  function set(key: string, value: number) {
+    const field = d.fields[key]
+    if (!field || 'choices' in field) return
+    if (Object.hasOwn(params, key)) throw Error('请只指定一次' + field.label)
+    if (!Number.isFinite(value) || value < field.min || value > field.max)
+      throw Error(field.label + ' 应在 ' + field.min + ' 到 ' + field.max + ' 之间')
+    params[key] = value
+  }
+  let scope = command
+  for (const key of Object.keys(d.fields)) {
+    if (!aliases[key]) continue
+    const names = [...aliases[key], key].join('|')
+    const pattern = new RegExp(
+      '(?:' + names + ')' + assign + decimal + '(%|秒|毫秒|dbtp|db|lufs|px|像素)?',
+      'g',
+    )
+    scope = scope.replace(pattern, (token: string, number: string, unit?: string) => {
+      if (unit && !fieldUnits[key]?.includes(unit)) throw Error('请检查' + d.fields[key].label + '的单位')
+      set(key, Number(number) / (unit === '毫秒' ? 1000 : 1))
+      return token.startsWith('降噪量') ? '降噪' : ''
+    })
+  }
+  if (id === 'transition') {
+    // A transition length is a property of each join, not the first part of
+    // the clip. Leave explicit ranges and the likes of "开头3秒" untouched.
+    const styles = [...Object.keys(transitionStyles), ...Object.values(transitionStyles), '交叠', ''].join(
+      '|',
+    )
+    const length = new RegExp(
+      '(^|全片|全程|添加|加|加入|用|做|设为)' + decimal + '(毫秒|秒)的?(?=(?:' + styles + ')转场)',
+    )
+    scope = scope
+      .replace(length, (_, prefix: string, n: string, unit: string) => {
+        set('duration', Number(n) / (unit === '毫秒' ? 1000 : 1))
+        return prefix
+      })
+      .replace(new RegExp('转场' + assign + decimal + '(毫秒|秒)'), (_, n: string, unit: string) => {
+        set('duration', Number(n) / (unit === '毫秒' ? 1000 : 1))
+        return '转场'
+      })
+  }
+  if (id === 'noise' || id === 'voice' || id === 'loudness') {
+    const key = { noise: 'reduction', voice: 'gain', loudness: 'lufs' }[id]
+    const unit = id === 'loudness' ? 'lufs' : 'db'
+    scope = scope.replace(new RegExp(assign + decimal + unit + '(?![.0-9秒%])'), (_, n: string) => {
+      set(key, Number(n))
+      return ''
+    })
+  }
+  if (d.fields.x && d.fields.y)
+    scope = scope.replace(/(左|右)(上|下)角/g, (_, side: string, vertical: string) => {
+      set('x', side === '左' ? 0 : 100)
+      set('y', vertical === '上' ? 0 : 100)
+      return ''
+    })
+  if (id === 'key' && scope.includes('蓝幕')) params.color = 'blue'
+  const leftover = scope
+    .replace(/\d+(?:\.\d+)?秒?(?:到|至|~|-|–|—)第?\d+(?:\.\d+)?秒/g, '')
+    .replace(/\d+(?:\.\d+)?秒/g, '')
+  if (
+    /[\d%]/.test(leftover) ||
+    /宽度|高度|强度|像素块|亮度|对比度|饱和度|不透明度|阈值|压缩比|增益|转场时长/.test(leftover)
+  )
+    throw Error('未识别' + d.title + '的参数，请检查数值和单位')
+  return { scope, params }
+}
+
+export function effectMatch(command: string) {
   const matches = (styles: Record<string, string>) =>
     Object.keys(styles)
       .sort((a, b) => styles[b].length - styles[a].length)
@@ -311,7 +439,7 @@ export function effectPrompt(command: string, p: Project, literal?: string) {
       : graphic
         ? 'graphic'
         : (Object.keys(effects).find((k) => command.includes(effects[k].title)) ??
-          (/抠像|绿幕/.test(command)
+          (/抠像|绿幕|蓝幕/.test(command)
             ? 'key'
             : /自动闪避|压低配乐/.test(command)
               ? 'duck'
@@ -323,17 +451,30 @@ export function effectPrompt(command: string, p: Project, literal?: string) {
                     ? 'stabilize'
                     : /切换机位/.test(command)
                       ? 'camera'
-                      : /调色/.test(command)
-                        ? 'color'
-                        : undefined))
+                      : /转场/.test(command)
+                        ? 'transition'
+                        : /调色/.test(command)
+                          ? 'color'
+                          : undefined))
   if (!id) return
+  return { id, style: tr || sub || graphic }
+}
+export function effectPrompt(command: string, p: Project, literal?: string) {
+  if (/删除|移除|去掉/.test(command) && /字幕|转场|画中画|马赛克|滤镜|调色|效果|抠像/.test(command))
+    throw Error('请在指令列表中移除对应效果')
+  const match = effectMatch(command)
+  if (!match) return
+  const { id, style } = match
   if (id === 'lut' || command.includes('lut')) throw Error('请在效果面板中导入 .cube 文件')
+  const { scope, params } = effectOptions(command, id)
   const draft = effectDraft(id, p, 0, 0)
-  if (tr || sub || graphic) draft.params!.style = (tr || sub || graphic)!
+  Object.assign(draft.params!, params)
+  if (style) draft.params!.style = style
   if (definition(id).text) draft.text = literal
   if (definition(id).video && literal)
     draft.assetId = p.assets.find((a) => a.kind === 'video' && a.name.includes(literal))?.id
   return {
+    scope,
     kind: 'effect' as const,
     effect: id,
     params: draft.params,

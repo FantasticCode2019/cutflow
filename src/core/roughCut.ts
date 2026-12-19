@@ -1,6 +1,6 @@
 import { finishingOps } from './finishing'
-import { parseCommands } from './commands'
-import { effects } from './effects'
+import { normalizeCommand, parseCommands } from './commands'
+import { effectMatch, effectOptions, effects, parameterFragment } from './effects'
 import { transitionStyles } from './transitions'
 import { selectLines } from './scriptEdits'
 import { compile, outputSpan } from './timeline'
@@ -50,17 +50,27 @@ const effectNames = [
 function briefClauses(clean: string, target: string) {
   const finishes: string[] = []
   const base: string[] = []
-  const clauses = clean.replace(target, '').split(/[,。;!？?]|但是|但要|然后|接着/)
+  const clauses: string[] = []
+  for (const raw of clean.replace(target, '').split(/[,。;!？?、]|但是|但要|然后|接着|并且|并/)) {
+    if (clauses.length && parameterFragment(normalizeCommand(raw)) && effectMatch(clauses.at(-1)!))
+      clauses[clauses.length - 1] += raw
+    else clauses.push(raw)
+  }
   for (const clause of clauses) {
     const positive = clause
       .split(/不需要|不要|无需|不用|别加|不加|不配|不想|取消/)[0]
       .replace(/(?:删除|去掉|移除|去除)(?:背景)?(?:音乐|配乐|字幕|转场|推镜|补充画面|b-?roll)/g, '')
-    for (const part of positive.split(/、|以及|同时|并且|并|(?<!柔)和|再(?=加|做|给|去|删)/)) {
+    for (const part of positive.split(/以及|同时|(?<!柔)和(?!宽|高|水平|垂直|强度)|再(?=加|做|给|去|删)/)) {
       if (!part) continue
-      const name = effectNames.find((n) => part.includes(n))
+      const name =
+        effectNames.find((n) => part.includes(n)) ??
+        (/转场/.test(part) && /秒/.test(part) ? '转场' : undefined)
+      const match = name && effectMatch(part)
+      const scope = match ? effectOptions(normalizeCommand(part), match.id).scope : part
       const unknown = name
-        ? part
+        ? scope
             .replace(name, '')
+            .replace(/和/g, '')
             .replace(/(?:开头|片头|结尾|片尾|前|后|第)?\d+(?:\.\d+)?秒(?:到第?\d+(?:\.\d+)?秒)?/g, '')
         : part
             .replace(
@@ -99,6 +109,7 @@ export function parseBrief(text: string): Brief | null {
     .normalize('NFKC')
     .toLowerCase()
     .replace(/“[^”]*”|「[^」]*」|"[^"]*"/g, '…')
+    .replace(/分贝/g, 'db')
     .replace(/\s+/g, '')
     .replace(/[零〇一二两三四五六七八九十百]+(?=分|秒)/g, spokenNumber)
     .replace(/(\d+(?:\.\d+)?)分(?:钟)?(?:(\d+)秒)?/g, (_, m, s) => Number(m) * 60 + Number(s ?? 0) + '秒')
