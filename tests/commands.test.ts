@@ -214,3 +214,64 @@ test('invalid or unrecognized numeric effect parameters never fall back to defau
     assert.throws(() => parse(s), Error, s)
   }
 })
+
+test('takeover uses the most recent silence batch even before an older pending tail', () => {
+  const gap = (
+    batchId: string,
+    slot: number,
+    start: number,
+    status: 'applied' | 'pending' | 'disabled' = 'applied',
+  ) => ({
+    kind: 'cut' as const,
+    prompt: '删除静音',
+    id: batchId + slot,
+    batchId,
+    start,
+    end: start + 0.4,
+    status,
+  })
+  const p = {
+    ...project,
+    operations: [
+      gap('old', 1, 1),
+      gap('old', 2, 2),
+      gap('old', 3, 3),
+      gap('new', 1, 5),
+      gap('new', 2, 6, 'disabled'),
+      gap('new', 3, 7),
+      gap('old', 4, 8, 'pending'),
+    ],
+  }
+  const change = correctPlan('停一下，刚才删除的第三段停顿保留', p)!
+  assert.deepEqual(
+    change.operations.map((o) => o.status),
+    ['applied', 'applied', 'applied', 'applied', 'disabled', 'disabled', 'pending'],
+  )
+  assert.equal(p.operations[5].status, 'applied')
+  const updated = { ...p, operations: change.operations }
+  assert.equal(correctPlan('保留刚才第三段停顿', updated)?.changed, false)
+  assert.equal(correctPlan('恢复第四处静音', updated)?.changed, false)
+  const next = correctPlan('恢复第一段停顿', updated)!
+  assert.equal(next.operations[3].status, 'disabled')
+  assert.equal(next.operations[0].status, 'applied')
+})
+
+test('legacy silence numbering follows the most recent contiguous source-ordered pass', () => {
+  const old = Array.from({ length: 6 }, (_, i) => ({
+    kind: 'cut' as const,
+    prompt: '删除静音',
+    id: 's' + i,
+    start: (i % 3) * 2 + 1,
+    end: (i % 3) * 2 + 1.3,
+    status: 'applied' as const,
+  }))
+  const result = correctPlan('刚才第三段停顿保留', { ...project, operations: old })!
+  assert.equal(result.operations[5].status, 'disabled')
+  assert.equal(result.operations[2].status, 'applied')
+  const split = { kind: 'split' as const, id: 'split', start: 8, end: 8, status: 'applied' as const }
+  const last = { ...old[0], id: 'last', start: 9, end: 9.2 }
+  assert.equal(
+    correctPlan('恢复第二个停顿', { ...project, operations: [...old, split, last] })?.changed,
+    false,
+  )
+})

@@ -265,6 +265,26 @@ export function parseCommands(prompt: string, project: Project, time: number, se
   return ops
 }
 
+function latestSilenceBatch(operations: Operation[]) {
+  const silence = (op: Operation) => op.kind === 'cut' && op.prompt === '删除静音'
+  // A newer batch can be inserted before the pending tail of a paused one.
+  // Keep disabled entries in the numbering so a second correction is stable.
+  let at = operations.findLastIndex((op) => silence(op) && op.status !== 'pending')
+  if (at < 0) at = operations.findIndex(silence)
+  if (at < 0) return []
+  const { batchId } = operations[at]
+  if (batchId) return operations.filter((op) => silence(op) && op.batchId === batchId)
+  // Older projects lack batch IDs. Detection used to append source-ordered
+  // blocks, with a restart or another operation separating successive runs.
+  const adjacent = (a: Operation, b: Operation) =>
+    silence(a) && silence(b) && !a.batchId && !b.batchId && a.start < b.start
+  let start = at,
+    end = at + 1
+  while (start > 0 && adjacent(operations[start - 1], operations[start])) start--
+  while (end < operations.length && adjacent(operations[end - 1], operations[end])) end++
+  return operations.slice(start, end)
+}
+
 // Corrections change the existing instructions as a single undoable edit.
 // Never reinterpret a partially recognized correction as a new trim.
 export function correctPlan(prompt: string, project: Project) {
@@ -284,21 +304,21 @@ export function correctPlan(prompt: string, project: Project) {
     )
     if (music) return { type: 'music', mood: music[1] } as const
     const gap = phrase.match(
-      /^(?:把)?(保留|恢复)?(?:刚才)?(?:删掉的|删除的)?第([\d零一二两三四五六七八九十百]+)(?:个|段|处)(?:停顿|静音)(?:片段)?(保留|恢复|不要删)?$/,
+      /^(?:把)?(?:刚才)?(保留|恢复)?(?:刚才)?(?:删掉的|删除的)?第([\d零一二两三四五六七八九十百]+)(?:个|段|处)(?:停顿|静音)(?:片段)?(保留|恢复|不要删)?$/,
     )
     if (gap && (gap[1] || gap[3])) return { type: 'restore', n: numberOf(gap[2]) } as const
   })
   if (corrections.every((c) => !c || c.type === 'pause')) return
   if (corrections.includes(undefined)) throw Error('未识别全部修改要求，请分别调整，当前指令保持不变')
   const operations = project.operations.slice()
-  const gaps = operations.filter((o) => o.kind === 'cut' && o.prompt === '删除静音')
+  const gaps = latestSilenceBatch(operations)
   const messages: string[] = []
   let changed = false
   for (const c of corrections) {
     if (c?.type === 'restore') {
       const target = gaps[c.n - 1]
       if (!target || target.status === 'disabled') {
-        messages.push('没有可恢复的第 ' + c.n + ' 处停顿')
+        messages.push('最近一批没有可恢复的第 ' + c.n + ' 处停顿')
         continue
       }
       const restored = { ...target, status: 'disabled' as const }
