@@ -82,3 +82,12 @@ dialog:has(.delivery) {
   width: auto;
   accent-color: var(--accent);
 }
+.delivery .delivery-scope {
+  display: block;
+  margin-top: 10px;
+}
+.delivery-scope small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+}

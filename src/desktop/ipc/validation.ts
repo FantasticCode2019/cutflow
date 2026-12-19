@@ -203,7 +203,7 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   saveRecipe: [[project], nullable(id)],
   batch: [[project, quality, platform, optional(encoding)], nullable(id)],
   exportVideo: [
-    [project, quality, frames, optional(platform), optional(flag), optional(encoding)],
+    [project, quality, frames, optional(platform), optional(flag), optional(encoding), optional(selection)],
     nullable(id),
   ],
   enqueueExport: [[queueRequest], nullable(id)],

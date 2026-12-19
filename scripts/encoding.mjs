@@ -1,3 +1,4 @@
+import { waitForQueue } from './wait-for-queue.mjs'
 import { _electron as electron } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -229,6 +230,41 @@ try {
   await render()
   const folder = (await readdir(dir)).find((name) => name.startsWith('Cutflow-'))
   verify(join(dir, folder, '001-片头.mp4'), 'h264', 1280, 720, '60000/1001', 24)
+  // Verify that both delivery paths use the same half-open output range.
+  const clip = page.locator('.video-lane .clip').first()
+  const bounds = await clip.boundingBox()
+  await page.keyboard.down('Alt')
+  await page.mouse.move(bounds.x + bounds.width * 0.22, bounds.y + bounds.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width * 0.69, bounds.y + bounds.height / 2, { steps: 6 })
+  await page.mouse.up()
+  await page.keyboard.up('Alt')
+  await page.locator('.selection').first().waitFor()
+  for (const [rate, scale, action] of [
+    ['29.97', '30000/1001', '选择位置并导出'],
+    ['59.94', '60000/1001', '加入后台队列'],
+  ]) {
+    const file = join(dir, '选区' + rate + '.mp4')
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ filePath })
+    }, file)
+    await click('导出')
+    await choose('画面尺寸', '720')
+    await choose('帧率', rate)
+    const scope = page.locator('.delivery-scope select')
+    assert.equal(await scope.inputValue(), 'all')
+    await scope.selectOption('range')
+    const count = Number((await page.locator('.delivery-scope small').innerText()).match(/(\d+) 帧/)[1])
+    assert(count >= 5 && count <= 12)
+    await render(action)
+    if (action === '加入后台队列') {
+      await waitForQueue(page, (jobs) =>
+        jobs.some((item) => item.path === file && item.status === 'done' && item.selection?.length === 2),
+      )
+    }
+    verify(file, 'h264', 1280, 720, scale, count)
+  }
+  console.log('Desktop selected interval at 29.97 and queued 59.94 fps passed')
   assert.deepEqual(errors, [])
   console.log('Desktop 4K reference preview, export validation, custom fps, HEVC queue and NTSC batch passed')
 } finally {

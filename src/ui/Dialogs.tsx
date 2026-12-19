@@ -7,6 +7,7 @@ import type { Capability } from '../core/bridge'
 import { frameSize, type Quality } from '../core/frameSize'
 import { Modal, labels, stamp } from './common'
 import { captionFrames } from './Preview'
+import { exportWindow } from '../core/exportRange'
 import { proofPlan, type ProofInfo } from '../core/proof'
 import { defaultEncoding, validateEncoding, type Encoding } from '../core/encoding'
 import { encodingLabel, qualityLabels } from './encoding'
@@ -212,6 +213,7 @@ export function Delivery({
   queued,
   busy,
   initialTool,
+  selection,
   locate,
 }: {
   project: Project
@@ -220,6 +222,7 @@ export function Delivery({
   done: (path: string) => void
   queued: () => void
   initialTool?: string
+  selection?: [number, number]
   locate: (op: Operation) => void
   busy: (v: boolean) => void
 }) {
@@ -243,11 +246,14 @@ export function Delivery({
     portable = mode === 'portable',
     recipe = mode === 'recipe'
   const video = !portable && !recipe
+  const [onlyRange, setOnlyRange] = useState(false)
+  const selectedRange = video && !batch && onlyRange ? selection : undefined
   const converting = recipe || mode === 'flat'
   const status = useRecipeReview(project, converting)
   const blocked =
     converting &&
     (!status.review || status.review.missing.length > 0 || (recipe && status.review.conflicts.length > 0))
+  let frameRange: ReturnType<typeof exportWindow> | undefined
   let encoding: Encoding | undefined
   let invalid = ''
   if (video) {
@@ -259,6 +265,7 @@ export function Delivery({
         macHardware,
         bitrate: targetBitrate ? Number(bitrate) : undefined,
       })
+      if (selectedRange) frameRange = exportWindow(timeline.duration, encoding.fps, selectedRange, mode)
     } catch (e) {
       invalid = (e as Error).message
     }
@@ -282,7 +289,15 @@ export function Delivery({
       const frames = recipe || batch || portable ? {} : await captionFrames(timeline, size, ctrl.signal)
       ctrl.signal.throwIfAborted()
       if (background && (mode === 'movie' || mode === 'flat' || mode === 'batch')) {
-        const id = await window.cutflow.enqueueExport({ project, quality, platform, frames, mode, encoding })
+        const id = await window.cutflow.enqueueExport({
+          project,
+          quality,
+          platform,
+          frames,
+          mode,
+          encoding,
+          selection: selectedRange,
+        })
         if (id) queued()
         return
       }
@@ -292,7 +307,15 @@ export function Delivery({
           ? await window.cutflow.saveRecipe(project)
           : batch
             ? await window.cutflow.batch(project, quality, platform, encoding)
-            : await window.cutflow.exportVideo(project, quality, frames, platform, mode === 'flat', encoding)
+            : await window.cutflow.exportVideo(
+                project,
+                quality,
+                frames,
+                platform,
+                mode === 'flat',
+                encoding,
+                selectedRange,
+              )
       if (path) done(path)
     } catch (e) {
       setError(String(e).includes('AbortError') ? '已取消导出' : (e as Error).message)
@@ -309,6 +332,7 @@ export function Delivery({
         <div className="delivery-body" onChange={() => setError('')}>
           <p className="delivery-name">
             <span title={project.name}>{project.name}</span> · {stamp(timeline.duration)}
+            {video && !batch && !selection && <span>· 可在时间线上拖出选区再导出</span>}
           </p>
           <label>
             导出内容
@@ -320,6 +344,29 @@ export function Delivery({
               <option value="flat">合成工程 · MP4 与引用成片的 JSON</option>
             </select>
           </label>
+          {video && !batch && selection && (
+            <label className="delivery-scope">
+              导出范围
+              <select
+                value={selectedRange ? 'range' : 'all'}
+                disabled={running}
+                onChange={(e) => setOnlyRange(e.target.value === 'range')}
+              >
+                <option value="all">全片 · {stamp(timeline.duration)}</option>
+                {selection && (
+                  <option value="range">
+                    仅选区 · {stamp(selection[0])} – {stamp(selection[1])}
+                  </option>
+                )}
+              </select>
+              {frameRange && (
+                <small>
+                  按成片时间导出 {frameRange.toFrame - frameRange.fromFrame}{' '}
+                  帧，不含出点帧，保留跨边界的转场与混音。
+                </small>
+              )}
+            </label>
+          )}
           {converting && (
             <RecipeChecklist
               key={mode}
@@ -481,7 +528,11 @@ export function Delivery({
         {progress !== null && (
           <>
             <progress max="1" value={progress} />
-            <small>正在导出 {Math.round(progress * 100)}%</small>
+            <small>
+              {selectedRange && !progress
+                ? '正在合成选区前的画面与混音…'
+                : '正在导出 ' + Math.round(progress * 100) + '%'}
+            </small>
           </>
         )}
         <footer>

@@ -54,6 +54,7 @@ export interface Bridge {
     platform?: string,
     flatten?: boolean,
     encoding?: Encoding,
+    selection?: [number, number],
   ): Promise<string | null>
   align(main: string, other: string): Promise<number>
   proof(

@@ -907,6 +907,7 @@ function App() {
         {dialog === 'export' && (
           <Delivery
             initialTool={deliveryTool}
+            selection={original ? undefined : range}
             locate={(op) => {
               close()
               focus(op)

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { Project } from '../../core/types'
 import type { ProofStats } from '../../core/proof'
 import type { QueueAction, QueueRequest } from '../../core/exportQueue'
+import { exportWindow } from '../../core/exportRange'
 import { delivery } from '../../core/delivery'
 import { validateEncoding, type Encoding } from '../../core/encoding'
 import { checkQuality, frameSize, type Quality } from '../../core/frameSize'
@@ -80,9 +81,13 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
       writing.delete(key)
     }
   }
-  async function chooseVideo(p: Project, platform: string) {
+  async function chooseVideo(p: Project, platform: string, selection?: [number, number]) {
     const { filePath } = await dialog.showSaveDialog(win, {
-      defaultPath: safeName(p.name) + (platform === 'current' ? '' : '-' + platform) + '.mp4',
+      defaultPath:
+        safeName(p.name) +
+        (platform === 'current' ? '' : '-' + platform) +
+        (selection ? '-选区' : '') +
+        '.mp4',
       filters: [{ name: 'MP4', extensions: ['mp4'] }],
     })
     if (filePath) checkDestination(registry, filePath, '.mp4')
@@ -114,10 +119,13 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
       const { project, mode, quality, platform } = request
       const timeline = registry.hydrate(project)
       checkQuality(quality)
-      validateEncoding(request.encoding)
+      const encoding = validateEncoding(request.encoding)
+      if (request.selection !== undefined)
+        exportWindow(timeline.duration, encoding.fps, request.selection, mode)
       if (!timeline.duration || !['movie', 'batch', 'flat'].includes(mode)) throw Error('无效的导出设置')
       delivery(project, platform)
-      const path = mode === 'batch' ? await chooseBatch() : await chooseVideo(project, platform)
+      const path =
+        mode === 'batch' ? await chooseBatch() : await chooseVideo(project, platform, request.selection)
       signal.throwIfAborted()
       if (!path) return null
       return mode === 'batch'
@@ -145,14 +153,16 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
       platform: string = 'current',
       flatten: boolean = false,
       encoding?: Encoding,
+      selection?: [number, number],
     ) =>
       job('export', async (signal, send) => {
         const timeline = registry.hydrate(p)
         const { template, project } = delivery(p, platform)
         checkQuality(quality)
-        validateEncoding(encoding)
+        const settings = validateEncoding(encoding)
+        if (selection !== undefined) exportWindow(timeline.duration, settings.fps, selection)
         if (!timeline.duration) throw Error('无效的导出设置')
-        const filePath = await chooseVideo(p, platform)
+        const filePath = await chooseVideo(p, platform, selection)
         if (!filePath) return null
         signal.throwIfAborted()
         return withDestination(filePath, async () => {
@@ -165,7 +175,7 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
             captions,
             (v) => send('progress', v),
             signal,
-            { ...template, encoding },
+            { ...template, encoding, selection },
           )
           if (flatten) {
             const path = filePath + '.' + randomUUID().slice(0, 8) + '.json'
