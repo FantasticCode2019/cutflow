@@ -1,4 +1,6 @@
 import { trackingOperations, trackingSession, type TrackingSession } from './core/trackingEdit'
+import { gradeRanges, gradeTargets } from './core/gradeEdit'
+import type { GradeSession } from './ui/GradeStudio'
 import { reframeRange, setClipReframe } from './core/reframe'
 import { applyMix } from './core/mixEdit'
 import { useHandsFree } from './ui/useHandsFree'
@@ -86,6 +88,7 @@ const StickerPanel = lazy(() => import('./ui/StickerPanel'))
 const CreativeStudio = lazy(() => import('./ui/CreativeStudio').then((m) => ({ default: m.CreativeStudio })))
 const SettingsCenter = lazy(() => import('./ui/SettingsCenter').then((m) => ({ default: m.SettingsCenter })))
 const MixerPanel = lazy(() => import('./ui/Mixer').then((m) => ({ default: m.MixerPanel })))
+const GradeStudio = lazy(() => import('./ui/GradeStudio').then((m) => ({ default: m.GradeStudio })))
 const EffectPanel = lazy(() => import('./ui/EffectPanel').then((m) => ({ default: m.EffectPanel })))
 
 function App() {
@@ -100,6 +103,7 @@ function App() {
     | 'proof'
     | 'nearby'
     | 'mix'
+    | 'grade'
     | 'reframe'
     | 'tracking'
     | 'queue'
@@ -111,6 +115,7 @@ function App() {
     | Operation
   >()
   const [tracking, setTracking] = useState<TrackingSession>()
+  const [grading, setGrading] = useState<GradeSession>()
   const [reframeShot, setReframeShot] = useState<Clip>()
   const [skill, setSkill] = useState<SkillLaunch>({ tool: 'freeze' })
   const [deliveryTool, setDeliveryTool] = useState<string>()
@@ -383,6 +388,39 @@ function App() {
       report(e)
     }
   }
+  function openGrade(op?: Operation) {
+    if (loading || candidate || !edited.duration) return
+    try {
+      const target = op && p.operations.find((o) => o.id === op.id)
+      if (op && !target) throw Error('调色效果已改变，请重新选择')
+      const scope = !original && !target ? range : undefined
+      const group = !original && !target ? playback.group?.clips : undefined
+      const index = target
+        ? edited.clips.findIndex((c) => c.sourceStart < target.end && c.sourceEnd > target.start)
+        : scope
+          ? clipAt(edited, scope[0])
+          : (group?.[0] ??
+            (selected && !original ? edited.clips.indexOf(selected) : clipAt(edited, clock.time)))
+      if (!edited.clips[index]) throw Error('请先选择保留在成片中的片段')
+      const ranges = target
+        ? [{ start: target.start, end: target.end }]
+        : scope
+          ? [{ start: toSource(edited, scope[0]), end: toSource(edited, scope[1], 'left') }]
+          : gradeRanges(edited, [index])
+      const [primary] = gradeTargets(editor.lockedProject, edited, ranges, target)
+      pause()
+      clock.pause()
+      setGrading({
+        primary,
+        index,
+        indices: !scope && group?.length ? group : [index],
+        fixed: !!target || !!scope,
+      })
+      show('grade')
+    } catch (e) {
+      report(e)
+    }
+  }
   function openReframe(target?: Operation) {
     if (loading || dialog || candidate || !edited.duration) return
     if (playback.group) return notify('请退出多选后调整单个片段')
@@ -408,6 +446,7 @@ function App() {
     show('reframe')
   }
   function focus(target: Operation, edit = false, at?: number) {
+    if (edit && target.effect === 'grade') return openGrade(target)
     if (edit && target.tracking) return openTracking(target, at)
     if (edit && target.kind === 'reframe') return openReframe(target)
     playback.focusStep(target)
@@ -933,6 +972,7 @@ function App() {
         </Library>
         <Preview
           track={() => openTracking()}
+          grade={() => openGrade()}
           reframe={() => openReframe()}
           placeSticker={placeSticker}
           activeLayer={layer?.id}
@@ -1290,6 +1330,22 @@ function App() {
             }}
           />
         )}
+        {dialog === 'grade' && grading && (
+          <GradeStudio
+            {...grading}
+            project={editor.lockedProject}
+            timeline={edited}
+            time={clock.time}
+            close={close}
+            save={(operations, item) => {
+              if (commit({ operations }, item ? '专业调色' : '移除调色')) {
+                close()
+                highlight(item)
+                notify(item ? '调色已保存，可在「合成预览」中查看动态效果' : '已移除调色')
+              }
+            }}
+          />
+        )}
         {dialog === 'reframe' && reframeShot && (
           <ReframeEditor
             project={p}
@@ -1310,6 +1366,7 @@ function App() {
         )}
         {typeof dialog === 'object' && dialog.kind === 'effect' && (
           <EffectPanel
+            openGrade={() => openGrade()}
             track={openTracking}
             project={p}
             op={dialog}

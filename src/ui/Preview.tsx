@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  Palette,
   Crop,
   ScanFace,
   ChevronLeft,
@@ -53,6 +54,7 @@ type Props = LayerControls & {
   busy: boolean
   toggle: () => void
   setRate: (rate: number) => void
+  grade: () => void
   reframe: () => void
   track: () => void
   setRatio: (r: Project['ratio']) => void
@@ -410,6 +412,7 @@ export function Preview({
   busy,
   onBands,
   setRate,
+  grade,
   reframe,
   track,
   setRatio,
@@ -497,6 +500,17 @@ export function Preview({
           </div>
         )}
         <div className="preview-selects">
+          <button
+            type="button"
+            className="grade-button"
+            aria-label="专业调色"
+            title="专业调色 · 白平衡、曲线、HSL 与镜头匹配"
+            disabled={!t.duration || original || !!compared || busy}
+            onClick={grade}
+          >
+            <Palette />
+            <span>调色</span>
+          </button>
           <button
             type="button"
             className="reframe-button"

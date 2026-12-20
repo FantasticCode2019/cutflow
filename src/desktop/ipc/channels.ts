@@ -67,6 +67,7 @@ export const requests = {
 
   exportVideo: 'export',
   proof: 'proof',
+  gradeFrame: 'grade-frame',
   warmProof: 'warm-proof',
   packageProject: 'package',
   inspectRecipe: 'inspect-recipe',

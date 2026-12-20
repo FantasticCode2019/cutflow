@@ -233,6 +233,10 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   speechSample: [[], list(asset)],
   extractAudio: [[id, count], nullable(asset)],
   align: [[id, id], number],
+  gradeFrame: [
+    [project, count, oneOf('grade-source', 'grade-preview', 'grade-reference')],
+    fields({ width: count, height: count, data: recording }),
+  ],
   storyboard: [
     [id, count],
     fields({

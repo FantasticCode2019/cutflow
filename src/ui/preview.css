@@ -81,7 +81,7 @@
   }
 }
 
-.preview-selects :is(.tracking-button, .reframe-button) {
+.preview-selects :is(.tracking-button, .reframe-button, .grade-button) {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -90,16 +90,16 @@
   border-radius: 6px;
   padding: 3px 6px;
 }
-:is(.tracking-button, .reframe-button) svg {
+:is(.tracking-button, .reframe-button, .grade-button) svg {
   width: 15px;
   height: 15px;
 }
-.preview-selects :is(.tracking-button, .reframe-button):enabled:hover {
+.preview-selects :is(.tracking-button, .reframe-button, .grade-button):enabled:hover {
   background: var(--hover);
   color: var(--accent);
 }
 @media (max-width: 1180px) {
-  .preview-selects :is(.tracking-button, .reframe-button) span {
+  .preview-selects :is(.tracking-button, .reframe-button, .grade-button) span {
     display: none;
   }
   .preview-title .seg button {
@@ -126,7 +126,7 @@
   background: #25272b;
 }
 @media (max-width: 1100px) {
-  .preview-selects :is(.tracking-button, .reframe-button) {
+  .preview-selects :is(.tracking-button, .reframe-button, .grade-button) {
     padding-inline: 4px;
   }
   .preview-title .seg button {

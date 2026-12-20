@@ -18,6 +18,7 @@ export function EffectPanel({
   time,
   apply,
   track,
+  openGrade,
   close,
 }: {
   project: Project
@@ -25,6 +26,7 @@ export function EffectPanel({
   selection?: [number, number]
   time: number
   apply: (o: Operation) => void
+  openGrade?: () => void
   track?: (o: Operation) => void
   close: () => void
 }) {
@@ -80,6 +82,7 @@ export function EffectPanel({
   }
   const set = (key: string, v: number | string) => patch({ params: { ...draft.params, [key]: v } })
   const choose = (id: string) => {
+    if (id === 'grade' && !exists && openGrade) return openGrade()
     if (id === draft.effect) return
     cancelSync()
     const e = definition(id)

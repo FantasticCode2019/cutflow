@@ -31,6 +31,9 @@ export const jobChannels = [
   'sync',
   'proof',
   'warmProof',
+  'grade-source',
+  'grade-preview',
+  'grade-reference',
   'voice-preview',
   'dictation',
   'scenes',
@@ -102,6 +105,11 @@ export interface Bridge {
     selection?: [number, number],
   ): Promise<string | null>
   align(main: string, other: string): Promise<number>
+  gradeFrame(
+    project: Project,
+    frame: number,
+    channel: 'grade-source' | 'grade-preview' | 'grade-reference',
+  ): Promise<{ width: number; height: number; data: Uint8Array }>
   warmProof(
     project: Project,
     frames: Record<string, string>,

@@ -5,6 +5,7 @@ import { stickerExtensions } from '../../core/stickerCatalog'
 import { builtinStickerPath, readGif } from '../stickerFiles'
 import { extensions } from '../assetRegistry'
 import { mediaFingerprint } from '../projectMedia'
+import { gradeFrame } from '../media/gradeFrame'
 import { alignCamera } from '../sync'
 import { extractAudio } from '../detach'
 import { sceneIndex, storyboard, musicBeats } from '../creativeMedia'
@@ -93,6 +94,12 @@ export function registerMedia(ctx: DesktopContext) {
     if (!asset) throw Error('请重新导入素材')
     return asset
   }
+  handle('gradeFrame', (p, frame, channel) =>
+    job(channel, (signal) => {
+      const timeline = registry.hydrate(p, true)
+      return gradeFrame(p, timeline, frame, signal)
+    }),
+  )
   handle('storyboard', (id, part) => job('scenes', (signal) => storyboard(registered(id), part, signal)))
   handle('sceneIndex', (id, part, update) =>
     job('scenes', (signal) => sceneIndex(ctx.analysisDir, registered(id), part, signal, update)),
