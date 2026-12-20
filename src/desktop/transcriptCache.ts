@@ -10,13 +10,14 @@ type Result = {
   whisper: Span & { text: string; speaker?: string }
   silence: Span
   scenes: Span & { text: string }
+  speech: Span & { text: string; speaker?: string }
 }
 type Kind = keyof Result
 const maxAge = 7 * 24 * 60 * 60 * 1000
 const maxFile = 512 * 1024
 const maxBytes = 16 * 1024 * 1024
 const maxEntries = 512
-const owned = /^cutflow-(whisper|silence|scenes)-v1-[a-f0-9]{64}\.json(?:\.[a-f0-9-]{36}\.tmp)?$/
+const owned = /^cutflow-(whisper|silence|scenes|speech)-v1-[a-f0-9]{64}\.json(?:\.[a-f0-9-]{36}\.tmp)?$/
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const regular = (info: Stats) => info.isFile() && info.nlink === 1
 
@@ -137,9 +138,9 @@ function valid(kind: Kind, entries: unknown, start: number, end: number) {
         entry.text.includes('\0')
       )
         return false
-    } else if (kind === 'whisper') {
+    } else if (kind === 'whisper' || kind === 'speech') {
       const labelled = Object.hasOwn(entry, 'speaker')
-      const timed = Object.hasOwn(entry, 'words')
+      const timed = kind === 'whisper' && Object.hasOwn(entry, 'words')
       if (fields !== 3 + Number(labelled) + Number(timed)) return false
       if (
         timed &&
@@ -179,6 +180,10 @@ export class AnalysisCache<K extends Kind> {
     private readonly kind: K,
   ) {}
 
+  get current() {
+    return this.generation === generation
+  }
+
   private async prepare() {
     if (this.generation !== generation || !(await directory(this.dir, true))) return false
     if (!this.initialized) {
@@ -188,13 +193,26 @@ export class AnalysisCache<K extends Kind> {
     return true
   }
 
+  async requireWritable() {
+    await serial(async () => {
+      if (!(await this.prepare())) throw Error()
+      await access(this.dir, constants.W_OK)
+    }).catch(() => {
+      throw Error('分析缓存目录不可写，请检查目录权限')
+    })
+  }
+
   private filename(identity: unknown, start: number, end: number) {
     return 'cutflow-' + this.kind + '-v1-' + digest([identity, start, end]) + '.json'
   }
 
-  get(identity: unknown, start: number, end: number): Promise<Result[K][] | undefined> {
+  get(identity: unknown, start: number, end: number, mode?: 'read-only'): Promise<Result[K][] | undefined> {
     return serial(async () => {
-      if (!(await this.prepare())) return
+      // Library searches can span hundreds of assets. Do not create a
+      // cache or rescan every unrelated file for each source on lookup.
+      if (mode === 'read-only') {
+        if (!this.current || !(await directory(this.dir, false))) return
+      } else if (!(await this.prepare())) return
       const name = this.filename(identity, start, end)
       const value = await read(join(this.dir, name))
       const now = Date.now()

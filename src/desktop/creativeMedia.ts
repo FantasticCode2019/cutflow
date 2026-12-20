@@ -6,22 +6,30 @@ import { input, run } from './media/runtime'
 import { mediaFingerprint } from './projectMedia'
 import { AnalysisCache, fileSignature } from './transcriptCache'
 
-async function identify(asset: Asset) {
-  const [fingerprint, signature] = await Promise.all([
-    mediaFingerprint(asset.path),
-    fileSignature(asset.path),
-  ])
-  if (!signature || fingerprint !== asset.fingerprint) throw Error('素材已变化，请重新导入并重建索引')
-  return createHash('sha256')
+// One fingerprint for every window of the source. Recheck only file
+// metadata after a scan or a user prompt, keeping existing tokens readable.
+export async function mediaIdentity(asset: Asset) {
+  const signature = await fileSignature(asset.path)
+  if (!signature) throw Error('未找到原片，请重新连接素材')
+  const fingerprint = await mediaFingerprint(asset.path)
+  if (fingerprint !== asset.fingerprint) throw Error('素材已变化，请重新导入并重建索引')
+  const token = createHash('sha256')
     .update(JSON.stringify([fingerprint, signature]))
     .digest('hex')
+  async function verify() {
+    if (JSON.stringify(await fileSignature(asset.path)) !== JSON.stringify(signature))
+      throw Error('素材已变化，请重新导入并重建索引')
+  }
+  await verify()
+  return { token, verify }
 }
-function bounds(asset: Asset, part: number) {
+export function mediaPart(asset: Asset, part: number) {
   const start = part * scenePartSeconds,
     end = Math.min(asset.duration, start + scenePartSeconds)
   if (
     asset.kind !== 'video' ||
     asset.still ||
+    !Number.isFinite(asset.duration) ||
     !Number.isSafeInteger(part) ||
     part < 0 ||
     !(end - start > 1e-8)
@@ -42,8 +50,8 @@ export async function sceneIndex(
 ): Promise<IndexedWindow> {
   signal.throwIfAborted()
   const cache = new AnalysisCache(dir, 'scenes')
-  const { start, end } = bounds(asset, part)
-  const token = await identify(asset)
+  const { start, end } = mediaPart(asset, part)
+  const { token, verify } = await mediaIdentity(asset)
   signal.throwIfAborted()
   if (update) {
     const shots = update.shots
@@ -73,6 +81,8 @@ export async function sceneIndex(
     )
   }
   const shots = await cache.get(token, start, end)
+  await verify()
+  signal.throwIfAborted()
   if (
     update &&
     (!shots || shots.length !== update.shots.length || shots.some((s, i) => s.text !== update.shots[i].text))
@@ -85,8 +95,8 @@ export async function sceneIndex(
 // periodic anchors, retaining at most 40 RGBA thumbnails in the main process.
 export async function storyboard(asset: Asset, part: number, signal: AbortSignal): Promise<FrameWindow> {
   signal.throwIfAborted()
-  const { start, end } = bounds(asset, part)
-  const token = await identify(asset)
+  const { start, end } = mediaPart(asset, part)
+  const { token } = await mediaIdentity(asset)
   const width = keyWidth,
     height = keyHeight
   const limit = Math.ceil((end - start) * 2)
@@ -171,7 +181,7 @@ export async function storyboard(asset: Asset, part: number, signal: AbortSignal
     },
   )
   if (!picks.length || used) throw Error('未能读取视频画面')
-  if ((await identify(asset)) !== token) throw Error('素材内容发生变化，请重新导入')
+  if ((await mediaIdentity(asset)).token !== token) throw Error('素材内容发生变化，请重新导入')
   const frames: KeyFrame[] = picks.map(({ at, pixels }, i) => ({
     time: at,
     start: at,
@@ -225,7 +235,7 @@ export async function musicBeats(asset: Asset, offset: number, length: number, s
     )
   )
     throw Error('请选择有效的配乐片段')
-  await identify(asset)
+  await mediaIdentity(asset)
   const output: number[] = []
   const read = async (start: number, duration: number) => {
     const pcm = await run(
