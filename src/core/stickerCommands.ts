@@ -18,6 +18,8 @@ const labels = new Map([
   ['打勾', 'check'],
   ['定位标记', 'pin'],
   ['五角星', 'star'],
+  ['星形', 'star'],
+  ['星型', 'star'],
   ['气泡', 'bubble'],
   ['圆圈', 'ring'],
   ['王冠', 'crown'],

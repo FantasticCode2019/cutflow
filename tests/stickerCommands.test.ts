@@ -45,6 +45,7 @@ test('a beating heart resolves to the animated catalog sticker at the requested 
   for (const prompt of [
     '第 2 到 5 秒右上角放一个跳动的爱心',
     '第 2 到 5 秒在右上角放一个跳动的爱心',
+    '第二到五秒,右上角放一个跳动的爱心。',
     '请在第二秒至第五秒，画面右上角加一张心跳贴纸',
     '从第2秒开始，右上角贴一个红心，持续3秒',
     '00:02~00:05在右上方插入一枚“爱心”',
@@ -227,4 +228,18 @@ test('automatic placement respects later retained and explicit tracks without re
     () => stickerPlan(edited, checkProject(edited), [{ ...stock, track: 1 }, edit], ''),
     /已有画面/,
   )
+})
+
+test('Mandarin speech recognition variants of 星星 still target the existing star for motion', () => {
+  const star = { ...leaf, id: 'star', name: '星星.png' }
+  const item = newSticker(timeline, star, 2, 5)
+  const p = { ...project, assets: [...project.assets, star], operations: [item] }
+  for (const word of ['星星', '星形', '星型']) {
+    const step = parse('让' + word + '从左下角移到右上角。', p)![0]
+    assert.equal(step.target, item.id)
+    assert.deepEqual(step.keys, [
+      { time: 0, x: 18, y: 82 },
+      { time: 3, x: 82, y: 18 },
+    ])
+  }
 })
