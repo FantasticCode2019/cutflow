@@ -1,18 +1,9 @@
-import { mixGain, silenced, type AudioBus, type Mixer } from '../../core/mixer'
+import { mixGain, type AudioBus, type Mixer } from '../../core/mixer'
 import { HZ, stereo } from './format'
 
 type Point = { sample: number; gain: number }
 
-// Skip decoding only when the entire channel is silent. A single zero key
-// can be the beginning of a fade and still needs the underlying source.
-export function audibleBus(mixer: Mixer | undefined, bus: AudioBus) {
-  const channel = mixer?.[bus]
-  return (
-    !silenced(mixer, bus) &&
-    channel?.gain !== 0 &&
-    (!channel?.keys.length || channel.keys.some((key) => key.gain > 0))
-  )
-}
+export { audibleBus } from '../../core/mixer'
 
 // aeval's n counts individual samples, independent of decoder packet sizes.
 // A balanced expression evaluates only one ramp and has logarithmic depth.

@@ -1,9 +1,11 @@
+import { isAbsolute } from 'node:path'
 import { isBrandCommand, isBrandItems } from '../../core/brandLibrary'
 import { jobId, jobStates } from '../../core/automation'
 import { validateWorkflow } from '../../core/folderWorkflow'
 import { jobChannels } from '../../core/bridge'
 import { isTranscriptionScope } from '../../core/transcriptionScope'
 import { templates } from '../../core/delivery'
+import { scanKinds, maxIssuesPerKind, type QualityReport } from '../../core/quality'
 import { maxAssets } from '../../core/document'
 import { validateEncoding, type Encoding } from '../../core/encoding'
 import type { MessageName, Payloads, RequestName, WireArgs } from './channels'
@@ -107,8 +109,69 @@ const queueRequest = fields({
   platform,
   frames,
   batchInputs: optional(list(id, maxAssets)),
+  inspect: optional(flag),
   selection: optional(selection),
 })
+// The asset registry and the quality desk both issue fresh session UUIDs.
+// Paths only travel back in list rows for display, never as scan/preview requests.
+const qualityId: Check = (v) =>
+  typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v)
+const qualityIds = list(qualityId, maxAssets)
+const qualityPrefix = 'cutmedia://local/qc-'
+const qualityUrl: Check = (v) =>
+  typeof v === 'string' && v.startsWith(qualityPrefix) && qualityId(v.slice(qualityPrefix.length))
+const maxQualityIssues = scanKinds.length * maxIssuesPerKind
+const qualityCount = (v: unknown): v is number => number(v) && count(v) && v <= maxQualityIssues
+
+function exactFields(rules: Record<string, Check>): Check {
+  const check = fields(rules)
+  return (v) => record(v) && check(v) && Object.keys(v).every((k) => Object.hasOwn(rules, k))
+}
+
+const qualityIssue = exactFields({
+  kind: oneOf(...scanKinds),
+  start: number,
+  end: number,
+  peakDb: optional(number),
+  intentional: optional(flag),
+})
+const qualityShape = exactFields({
+  duration: number,
+  hasAudio: flag,
+  truncated: optional(flag),
+  issues: list(qualityIssue, maxQualityIssues),
+})
+const qualityReport: Check = (v) => {
+  if (!qualityShape(v)) return false
+  const { duration, hasAudio, issues } = v as QualityReport
+  if (duration <= 0) return false
+  const counts = { black: 0, freeze: 0, silence: 0, peak: 0 }
+  for (const item of issues) {
+    if (
+      ++counts[item.kind] > maxIssuesPerKind ||
+      item.start < 0 ||
+      item.end <= item.start ||
+      item.end > duration
+    )
+      return false
+    if (!hasAudio && (item.kind === 'peak' || item.kind === 'silence')) return false
+    if ((item.kind === 'peak') !== (item.peakDb !== undefined)) return false
+    if (item.intentional !== undefined && item.kind !== 'black' && item.kind !== 'silence') return false
+  }
+  return true
+}
+const qualityRows = list(
+  exactFields({
+    id: qualityId,
+    name: id,
+    path: (v) => typeof v === 'string' && isAbsolute(v) && !v.includes('\0') && /\.mp4$/i.test(v),
+    status: oneOf('waiting', 'running', 'done', 'failed', 'cancelled'),
+    progress: fraction,
+    pending: qualityCount,
+    review: flag,
+    error: optional(text),
+  }),
+)
 const queue = list(
   fields({
     id,
@@ -118,6 +181,7 @@ const queue = list(
     quality,
     encoding,
     platform,
+    inspect: optional(flag),
     status: oneOf('waiting', 'running', 'done', 'failed', 'cancelled', 'paused'),
     selection: optional(selection),
     progress: fraction,
@@ -323,9 +387,21 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     }),
   ],
   saveRecipe: [[project], nullable(id)],
-  batch: [[project, quality, platform, optional(encoding), optional(list(id, maxAssets))], nullable(id)],
+  batch: [
+    [project, quality, platform, optional(encoding), optional(list(id, maxAssets)), optional(flag)],
+    nullable(id),
+  ],
   exportVideo: [
-    [project, quality, frames, optional(platform), optional(flag), optional(encoding), optional(selection)],
+    [
+      project,
+      quality,
+      frames,
+      optional(platform),
+      optional(flag),
+      optional(encoding),
+      optional(selection),
+      optional(flag),
+    ],
     nullable(id),
   ],
   enqueueExport: [[queueRequest], nullable(id)],
@@ -368,6 +444,12 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     [oneOf('cancel', 'retry', 'remove'), (v: unknown) => typeof v === 'string' && jobId(v)],
     none,
   ],
+  qualitySources: [[qualityIds], qualityIds],
+  qualityList: [[], qualityRows],
+  qualityPick: [[], qualityIds],
+  qualityDetail: [[qualityId], exactFields({ url: qualityUrl, report: qualityReport })],
+  qualityMark: [[qualityId, (v) => qualityCount(v) && v < maxQualityIssues, flag], qualityReport],
+  qualityAction: [[oneOf('clear', 'cancel', 'remove', 'retry'), optional(qualityId)], none],
   exportQueue: [[], queue],
   queueAction: [[oneOf('cancel', 'retry', 'remove', 'clear', 'resume'), optional(id)], none],
 }
@@ -394,7 +476,8 @@ export function validArgs(args: unknown[], checks: Check[]) {
 }
 
 export function checkRequest(name: RequestName, args: unknown[]) {
-  if (!validArgs(args, calls[name][0])) throw Error('无效的请求参数 · ' + name)
+  const wrongTarget = name === 'qualityAction' && (args[0] === 'clear') !== (args[1] === undefined)
+  if (wrongTarget || !validArgs(args, calls[name][0])) throw Error('无效的请求参数 · ' + name)
 }
 
 export function checkReply(name: RequestName, value: unknown) {

@@ -13,6 +13,7 @@ import { Modal, labels, stamp } from './common'
 import { captionFrames } from './Preview'
 import type { CaptionScope } from '../core/captionStyle'
 import { CaptionStyleEditor } from './CaptionStyleEditor'
+import { Preflight, usePreflight } from './Preflight'
 import { exportWindow } from '../core/exportRange'
 import { proofPlan, type ProofInfo } from '../core/proof'
 import { defaultEncoding, validateEncoding, type Encoding } from '../core/encoding'
@@ -226,12 +227,14 @@ export function Delivery({
   busy,
   initialTool,
   selection,
+  seek,
   locate,
 }: {
   project: Project
   timeline: Timeline
   close: () => void
-  done: (path: string) => void
+  done: (path: string, inspect: boolean) => void
+  seek: (time: number) => void
   queued: () => void
   initialTool?: string
   selection?: [number, number]
@@ -269,7 +272,7 @@ export function Delivery({
   const selectedRange = video && !batch && onlyRange ? selection : undefined
   const converting = recipe || mode === 'flat'
   const status = useRecipeReview(project, converting)
-  const blocked =
+  const recipeBlocked =
     converting &&
     (!status.review || status.review.missing.length > 0 || (recipe && status.review.conflicts.length > 0))
   let frameRange: ReturnType<typeof exportWindow> | undefined
@@ -289,6 +292,17 @@ export function Delivery({
       invalid = (e as Error).message
     }
   }
+  const [inspect, setInspect] = useState(false)
+  const checks = usePreflight(
+    project,
+    timeline,
+    platform,
+    quality,
+    video && !invalid ? encoding?.fps : undefined,
+    selectedRange,
+    batch ? inputs : undefined,
+  )
+  const blocked = recipeBlocked || checks.blocked
   const running = progress !== null
   const job = useRef<AbortController | null>(null)
   const cancel = () => {
@@ -317,6 +331,7 @@ export function Delivery({
           encoding,
           selection: selectedRange,
           batchInputs: batch ? [...inputs] : undefined,
+          inspect,
         })
         if (id) queued()
         return
@@ -326,7 +341,7 @@ export function Delivery({
         : recipe
           ? await window.cutflow.saveRecipe(project)
           : batch
-            ? await window.cutflow.batch(project, quality, platform, encoding, [...inputs])
+            ? await window.cutflow.batch(project, quality, platform, encoding, [...inputs], inspect)
             : await window.cutflow.exportVideo(
                 project,
                 quality,
@@ -335,8 +350,9 @@ export function Delivery({
                 mode === 'flat',
                 encoding,
                 selectedRange,
+                inspect,
               )
-      if (path) done(path)
+      if (path) done(path, video && inspect)
     } catch (e) {
       setError(String(e).includes('AbortError') ? '已取消导出' : (e as Error).message)
     } finally {
@@ -607,6 +623,15 @@ export function Delivery({
                 </p>
               )}
             </>
+          )}
+          {video && !invalid && (
+            <Preflight
+              checks={checks}
+              inspect={inspect}
+              setInspect={setInspect}
+              seek={seek}
+              disabled={running}
+            />
           )}
           {!portable && project.operations.some((o) => o.status === 'pending') && (
             <p>未执行的指令不会包含在本次导出中。</p>

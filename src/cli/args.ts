@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util'
 import { invalid, text } from './io'
 
 const change = 'out dry-run if-revision'
-const encode = 'out height fps codec quality hardware bitrate template'
+const encode = 'height fps codec quality hardware bitrate template if-revision'
 const commands: Record<string, [string, string, string?]> = {
   schema: ['[step|task|creative|effect] [名称]', '查询命令、字段约束、单位、工程格式版本和示例'],
   review: [
@@ -38,8 +38,18 @@ const commands: Record<string, [string, string, string?]> = {
     'find、index、shorts、reframe、tracking、grade、scenes、search、montage、beats、animation、speakers。默认只审阅，index 写本机索引缓存。',
     'out if-revision params apply allow-remote select',
   ],
-  export: ['<工程>', '-o 新文件.mp4，可设 --start / --end 成片秒数', encode + ' start end'],
-  batch: ['<工程>', '-o 已有目录，默认跳过贴纸，可用 --only @1,@2 选择画面', encode + ' only'],
+  preflight: ['<工程>', '只读检查导出选区、素材、遮挡和字幕', encode + ' start end'],
+  inspect: ['<成片...>', '只读检查黑场、长静音、冻结与音频峰值，按文件列出待复核项', 'intentional'],
+  export: [
+    '<工程>',
+    '-o 新文件.mp4，可设 --start / --end 成片秒数，--inspect 检查成片',
+    'out ' + encode + ' start end inspect',
+  ],
+  batch: [
+    '<工程>',
+    '-o 已有目录，默认跳过贴纸，可用 --only @1,@2 选择画面，--inspect 检查成片',
+    'out ' + encode + ' only inspect',
+  ],
   package: ['<工程>', '-o 已有目录，复制原片与可迁移工程', 'out scope'],
   recipe: ['<工程>', '-o 新文件.json，转换为 ffmpeg-skill 工程', 'out'],
   jobs: [
@@ -134,6 +144,16 @@ export function usage(cmd?: string) {
     'Cutflow  ·  命令行剪辑',
     '',
     ...rows,
+    ...(cmd === 'preflight' || cmd === 'inspect' || cmd === 'export' || cmd === 'batch'
+      ? [
+          '  cutflow preflight demo.cutflow --template shorts --start 0 --end 3 --json',
+          '  cutflow export demo.cutflow -o clip.mp4 --template shorts --start 0 --end 3 --inspect --json',
+          '  cutflow inspect clip.mp4 other.mp4 --progress --json',
+          `  cutflow inspect clip.mp4 --intentional '[{"kind":"black","start":0,"end":1.2}]' --json`,
+          'preflight 检查 canExport 和 issues。inspect 查看 reports 和 reviewFiles，随导出执行时查看 inspection。',
+          '--intentional 接受 JSON 数组、@文件或 -。从报告原样复制 black 或 silence 的起止秒，多文件时每项还需 file。',
+        ]
+      : []),
     ...(cmd === 'schema'
       ? [
           '  cutflow schema step --json',
@@ -203,7 +223,7 @@ export function usage(cmd?: string) {
   ].join('\n')
 }
 const booleans = new Set(
-  'help version json progress dry-run verify-edits workflow background allow-write allow-export full library hardware apply local include-text allow-remote'.split(
+  'help version json progress dry-run verify-edits workflow background allow-write allow-export full library hardware inspect apply local include-text allow-remote'.split(
     ' ',
   ),
 )

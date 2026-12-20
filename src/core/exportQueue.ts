@@ -8,6 +8,7 @@ export type QueueRequest = {
   quality: Quality
   encoding?: Encoding
   platform: string
+  inspect?: boolean
   selection?: [number, number]
   batchInputs?: string[]
   frames: Record<string, string>
@@ -21,6 +22,7 @@ export type QueueItem = {
   quality: Quality
   encoding: Encoding
   platform: string
+  inspect?: boolean
   selection?: [number, number]
   completed?: number
   total?: number

@@ -2,7 +2,7 @@
 
 面向 macOS 和 Windows 的非破坏性视频剪辑工作台。手动剪辑、中文指令和语音操作共用一条时间线。你可以随时暂停助手，修改或撤销其中一步，再继续执行。原始素材保持不变。
 
-[命令行剪辑](docs/cli.md) · [安装 CLI Skill](skills/README.md) · [交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [Mac 性能实测](docs/mac-layer-playback.md) · [技能矩阵](docs/mac-skill-matrix.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
+[命令行剪辑](docs/cli.md) · [成片质检](docs/quality.md) · [安装 CLI Skill](skills/README.md) · [交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [Mac 性能实测](docs/mac-layer-playback.md) · [技能矩阵](docs/mac-skill-matrix.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
 
 ## 打开应用
 
@@ -84,6 +84,8 @@ npm run build:cli
 | 码率模式 | 恒定画质可选高画质、标准画质或较小文件。需要控制体积时切换到目标码率，填写 1 至 200 Mbps，最多一位小数。目标值只用于视频，单次编码的实际平均码率可能有偏差。 |
 
 Mac 的硬件编码使用 VideoToolbox，适用于直接导出、批量处理和后台队列。每种编码首次使用前会试编码两帧，失败或超过 2.5 秒就直接使用软件编码。正式编码时若硬件会话失败、连续 30 秒没有编码帧进度或成片未通过轨道校验，应用会改用软件编码重试一次。发生回退后，同种编码 5 分钟内优先使用软件。不同编码器的画质与体积可能有差异。实测方法和耗时见[本版验证记录](docs/verification-0.12.md)。
+
+勾选「导出后自动质检」可在本机扫描黑场、冻结、静音和音频峰值。打开「队列 → [成片质检](docs/quality.md)」可选择已有的 MP4，按时间码定位问题、确认刻意的黑场或静音，并筛出待复核文件。
 
 设置只用于本次导出。加入后台队列后，任务保留入队时的设置，重试也会沿用。在播放器右上角修改工程帧率，逐帧步进、关键帧编辑、转场和 360p 合成预览会使用该帧率。精确检查帧率和画质请查看导出的 MP4。
 
@@ -311,6 +313,7 @@ npm start
 | `npm run test:translation` | 模拟翻译服务，覆盖拒绝、取消、异常响应和保留手改译文 |
 | `npm run test:scenes` | 检查切镜、相似场景、预览定位、追加和工程保存 |
 | `npm run test:render` | 十分钟素材尾部叠加四轨导出，用 `npm run test:render -- --full` 测量 4K 编码 |
+| `npm run test:quality` | 验证导出预检、缺失素材恢复、直接和后台批量质检、成片跳转及确认标记 |
 | `npm run test:encoding` | 验证 4K 导出、自定义帧率、HEVC 后台队列、批量成片和预览尺寸 |
 | `npm run test:mac-offline` | [检查 Mac 包内文件与离线流程](docs/mac-offline.md)，先运行 `npm run pack` |
 | `npm run test:stickers` | 在 Mac 上验证贴纸导入、播放与透明度、拖放、保存重开和选区导出 |

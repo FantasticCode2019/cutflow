@@ -37,8 +37,9 @@ async function setup(t: TestContext) {
   const launch = async (
     confirm?: (path: string) => Promise<boolean>,
     listener: (items: QueueItem[]) => void = () => {},
+    inspect?: (path: string) => void,
   ) => {
-    const q = new ExportQueue(listener, state, confirm)
+    const q = new ExportQueue(listener, state, confirm, inspect)
     queues.push(q)
     await q.ready
     return q
@@ -78,6 +79,7 @@ test('a saved queue restores a fixed selection, rendered text and settings only 
   ])
   req.selection = [0.2, 0.7]
   req.mode = 'flat'
+  req.inspect = true
   req.project.transcript = [{ id: 'line', start: 0, end: 0.9, text: '未使用的私人逐字稿' }]
   req.project.operations.push({
     id: 'title',
@@ -90,17 +92,23 @@ test('a saved queue restores a fixed selection, rendered text and settings only 
   })
   req.frames.title = 'data:image/png;base64,' + png.toString('base64')
   const id = await interrupt()
+  assert.equal((await new ExportRecovery(state).read(id)).request.inspect, true)
   const snapshot = await readFile(join(state, id + '.job'), 'utf8')
   assert.doesNotMatch(snapshot, /私人/)
   assert.match(snapshot, /白色字幕/)
   req.selection[1] = 0.3
   req.project.name = '后续修改'
   req.frames.title = 'bad'
-  const reopened = await launch()
+  req.inspect = false
+  const reviews: string[] = []
+  const reopened = await launch(undefined, undefined, (path) => reviews.push(path))
   await reopened.action('clear')
   const [saved] = reopened.list()
   assert.equal(saved.name, '队列快照')
   assert.equal(saved.status, 'paused')
+  assert.equal(saved.inspect, true)
+  saved.inspect = false
+  assert.deepEqual(reviews, [])
   assert.deepEqual(saved.selection, [0.2, 0.7])
   assert.deepEqual(saved.encoding, req.encoding)
   saved.selection![1] = 0.8
@@ -111,6 +119,7 @@ test('a saved queue restores a fixed selection, rendered text and settings only 
   const item = await settle(reopened)
   assert.equal(item.status, 'done', item.error)
   assert.match(item.path, /\.json$/)
+  assert.deepEqual(reviews, [output])
   assert.equal(JSON.parse(await readFile(item.path, 'utf8')).clips[0].src, '导出.mp4')
   const result = await probe(output)
   assert(Math.abs(result.fps - 29.97) < 0.001)
@@ -189,6 +198,7 @@ async function interruptedBatch(t: TestContext) {
   const a = req.project.assets[0]
   req.project.assets.push({ ...a, id: 'duplicate', name: '第二个.mp4' })
   req.mode = 'batch'
+  req.inspect = true
   await assert.rejects((await launch()).enqueue({ ...req, selection: [0, 0.5] }, root), /选区/)
   let stopped: Promise<void> | undefined
   const q = await launch(undefined, (items) => {
@@ -208,8 +218,11 @@ async function interruptedBatch(t: TestContext) {
 
 test('resumed batch verifies completed files, skips only matching outputs, and protects later collisions', async (t) => {
   const { state, launch, id, dir, first, second } = await interruptedBatch(t)
-  const q = await launch()
+  const reviews: string[] = []
+  const q = await launch(undefined, undefined, (path) => reviews.push(path))
   const item = q.list()[0]
+  assert.equal(item.inspect, true)
+  assert.deepEqual(reviews, [])
   assert.equal(item.completed, 1)
   assert.equal(item.total, 2)
   assert.equal(item.directory, dir)
@@ -219,11 +232,13 @@ test('resumed batch verifies completed files, skips only matching outputs, and p
   await writeFile(first, 'different')
   await q.action('resume', id)
   assert.match((await settle(q)).error!, /已完成文件/)
+  assert.deepEqual(reviews, [])
   await writeFile(first, bytes)
   const saved = await stat(first, { bigint: true })
   await writeFile(second, 'new file')
   await q.action('retry', id)
   assert.match((await settle(q)).error!, /占用/)
+  assert.deepEqual(reviews, [first])
   assert.equal(await readFile(second, 'utf8'), 'new file')
   await rename(second, second + '.bak')
   await q.action('retry', id)
@@ -231,6 +246,7 @@ test('resumed batch verifies completed files, skips only matching outputs, and p
   assert.equal(finished.status, 'done', finished.error)
   assert.equal(finished.completed, 2)
   assert.equal(finished.path, dir)
+  assert.deepEqual(reviews, [first, second])
   const now = await stat(first, { bigint: true })
   assert.equal(saved.ino, now.ino)
   assert.equal(saved.mtimeNs, now.mtimeNs)
@@ -245,12 +261,14 @@ test('batch reconciles an interruption between exclusive publication and its pro
   const record = (await store.progress(id, 2))!
   await store.checkpoint(id, { ...record, files: [], pending: record.files[0] })
   const saved = await stat(first, { bigint: true })
-  const q = await launch()
+  const reviews: string[] = []
+  const q = await launch(undefined, undefined, (path) => reviews.push(path))
   await q.action('resume', id)
   const finished = await settle(q)
   assert.equal(finished.status, 'done', finished.error)
   assert.equal((await stat(first, { bigint: true })).mtimeNs, saved.mtimeNs)
   assert((await probe(second)).hasAudio)
+  assert.deepEqual(reviews, [first, second])
 })
 
 test('queue refuses a substituted batch folder and declines unrecorded export on a failed snapshot write', async (t) => {
@@ -285,13 +303,16 @@ test('enqueue acknowledgement survives abrupt process termination without gracef
     { encoding: 'utf8', timeout: 20000 },
   )
   assert.equal(child.signal, 'SIGKILL', child.stderr)
-  const restored = await launch()
+  const reviews: string[] = []
+  const restored = await launch(undefined, undefined, (path) => reviews.push(path))
   const [item] = restored.list()
+  assert.equal(item.inspect, undefined)
   assert.equal(item.status, 'paused')
   assert.equal(item.path, output)
   await assert.rejects(stat(output), { code: 'ENOENT' })
   await restored.action('resume', item.id)
   assert.equal((await settle(restored)).status, 'done')
+  assert.deepEqual(reviews, [])
   assert((await probe(output)).hasAudio)
 })
 
@@ -331,4 +352,61 @@ test('selected batch sources keep exact IDs and numbering through restart', asyn
   const job = await settle(restarted)
   assert.equal(job.status, 'done', job.error)
   assert.deepEqual(await readdir(job.directory!), ['001-选中.mp4'])
+})
+
+test('a replaced batch member with matching media is inspected again on retry', async (t) => {
+  const { launch, id, first, second } = await interruptedBatch(t)
+  const reviews: string[] = []
+  const q = await launch(undefined, undefined, (path) => reviews.push(path))
+  await writeFile(second, 'taken')
+  await q.action('resume', id)
+  assert.match((await settle(q)).error!, /占用/)
+  assert.deepEqual(reviews, [first])
+  await rename(first, first + '.previous')
+  await writeFile(first, await readFile(first + '.previous'))
+  await rename(second, second + '.previous')
+  await q.action('retry', id)
+  const finished = await settle(q)
+  assert.equal(finished.status, 'done', finished.error)
+  assert.deepEqual(reviews, [first, first, second])
+})
+
+test('inspection scheduling errors leave published movies, recipes and batch checkpoints intact', async (t) => {
+  const { req, launch, root, output } = await setup(t)
+  const reviews: string[] = []
+  const q = await launch(undefined, undefined, (path) => {
+    reviews.push(path)
+    throw Error('cannot start inspection')
+  })
+  await q.enqueue({ ...req, mode: 'flat', inspect: true }, output)
+  const flat = await settle(q)
+  assert.equal(flat.status, 'done', flat.error)
+  assert.match(flat.error!, /质检/)
+  assert.equal(JSON.parse(await readFile(flat.path, 'utf8')).clips[0].src, '导出.mp4')
+  assert((await probe(output)).hasAudio)
+  await q.action('clear')
+  await q.enqueue({ ...req, mode: 'batch', inspect: true }, root)
+  const batch = await settle(q)
+  assert.equal(batch.status, 'done', batch.error)
+  assert.match(batch.error!, /质检/)
+  assert.equal(batch.completed, 1)
+  assert.deepEqual(reviews, [output, join(batch.path, '001-原片.mp4')])
+})
+
+test('invalid inspection flags are rejected on enqueue and isolated on restore', async (t) => {
+  const { req, launch, output, interrupt, state } = await setup(t)
+  const invalid = { ...req, inspect: 'true' as unknown as boolean }
+  const q = await launch()
+  await assert.rejects(q.enqueue(invalid, output), /质检/)
+  await q.shutdown()
+  const id = await interrupt()
+  const store = new ExportRecovery(state)
+  const record = await store.read(id)
+  assert.equal(record.request.inspect, undefined)
+  record.request.inspect = invalid.inspect
+  await store.save(id, record)
+  const restored = await launch()
+  assert.equal(restored.list()[0].unreadable, true)
+  await assert.rejects(async () => restored.action('resume', id))
+  await assert.rejects(stat(output), { code: 'ENOENT' })
 })

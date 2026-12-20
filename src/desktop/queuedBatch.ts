@@ -46,6 +46,7 @@ export async function queuedBatch(
   signal: AbortSignal,
   progress: (fraction: number) => void,
   inputs?: string[],
+  onMovie?: (path: string) => Promise<void>,
 ) {
   const docs = batchProjects(project, inputs)
   requireOnline(
@@ -84,6 +85,7 @@ export async function queuedBatch(
     if (i < batch.files.length) {
       if (!(await exists(path)) || (await mediaFingerprint(path)) !== batch.files[i])
         throw Error('已完成文件缺失或变化，请还原后重试。未覆盖 ' + path)
+      await onMovie?.(path)
     } else {
       if (await exists(path)) throw Error('批量目标已被占用，未覆盖 ' + path)
       await checkSources(docs[i], true, signal)
@@ -114,6 +116,7 @@ export async function queuedBatch(
       batch.files.push(batch.pending)
       delete batch.pending
       await save(batch)
+      await onMovie?.(file(i))
     } catch (e) {
       signal.throwIfAborted()
       throw Error(

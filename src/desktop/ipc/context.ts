@@ -12,6 +12,7 @@ export interface DesktopContext {
   win: BrowserWindow
   registry: AssetRegistry
   queue: ExportQueue
+  review: import('../qualityDesk').QualityDesk
   store: ProjectStore
   analysisDir: string
   proofDir: string

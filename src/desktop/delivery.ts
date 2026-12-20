@@ -33,6 +33,7 @@ export async function batchExport(
   background = false,
   encoding?: Encoding,
   batchInputs?: string[],
+  onMovie?: (path: string) => void,
 ) {
   checkQuality(quality)
   const settings = projectEncoding(p, encoding)
@@ -57,6 +58,7 @@ export async function batchExport(
         signal,
         { ...delivery(doc, id).template, background, encoding: settings },
       )
+      onMovie?.(file)
     } catch (e) {
       signal.throwIfAborted()
       throw Error(

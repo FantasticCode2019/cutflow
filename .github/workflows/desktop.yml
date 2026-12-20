@@ -104,6 +104,7 @@ jobs:
           npm run test:arrange
           npm run test:proof
           npm run test:queue
+          npm run test:quality
           npm run test:shutdown
           npm run test:conversation
           npm run test:resume

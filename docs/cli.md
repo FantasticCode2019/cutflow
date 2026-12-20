@@ -149,6 +149,30 @@ cutflow recipe demo.cutflow -o editable.json
 
 batch 按原始视频逐份导出，只带可共享的全片处理，已完成的成员在中断后保留。package 可选 all、current、referenced、variant:方案ID。它会复制完整引用素材，包括剪掉的内容。recipe 对无法无损表示的效果会报告冲突。
 
+### 导出前检查与成片质检
+
+```sh
+cutflow preflight demo.cutflow --template shorts --start 2 --end 5 --height 720 --fps 30 --json
+cutflow export demo.cutflow -o clip.mp4 --template shorts --start 2 --end 5 --height 720 --fps 30 --inspect --json
+cutflow batch demo.cutflow -o . --only @1,@2 --inspect --json
+cutflow inspect clip.mp4 other.mp4 --progress --json
+```
+
+`preflight` 只读检查当前时间线，接受与 `export` 相同的模板、编码和选区参数。可在导出时用 `--if-revision` 指定预检返回的工程修订号，以防误用更新后的工程。按实际导出帧率检查选区是否有画面，并检查需要的原片、贴纸、配乐等素材是否离线。带可靠指纹和元数据的工程即使有部分素材缺失，也能检查并导出不依赖这些素材的选区。老工程缺少可信信息时仍需先重新关联。预检不创建文件，也不检查输出目录及磁盘余量。
+
+- `result.duration` 是全片时长，`selection` 是请求的成片选区。`issues` 中的 `start` 和 `end` 是整条成片时间线上的秒数。`blocking: true` 会使 `canExport` 为假。遮挡、字幕安全区等为估算提示，可根据实际构图决定是否调整。
+- `inspect` 在本机逐个扫描 1 至 500 份既有成片，只读首条视频和音轨。`result.reports` 按输入顺序返回文件路径、时长、是否有音轨和问题时段。这里的秒数从每份成片文件开头开始计时。查看 `thresholds` 可获取当前阈值，包括黑场 0.5 秒、冻结 2 秒、静音 2 秒（−50 dB）及音频采样峰值 −1 dBFS。无音轨时 `hasAudio` 为假。
+- `reviewFiles` 单列仍需人工复核的文件。扫描单个文件失败时命令报错。多文件扫描时，个别文件读取失败会记录 `error` 并继续下一份。`truncated` 表示问题列表达到上限。失败和截断的文件都需要复核。命令成功仅表示取得报告，自动交付还应判断 `canExport`、`needsReview` 和 `reviewFiles`。
+- `export`、`batch` 仅在加 `--inspect` 时扫描新成片。查看 `result.inspection.reports` 和 `result.inspection.reviewFiles`，检查发现问题或扫描失败时保留成片。已有任务清单可在导出后对目标文件执行 `inspect`。
+
+核对后，可用 `--intentional` 把刻意安排的黑场或静音标成已确认。参数为 JSON 数组，支持 `@文件` 和标准输入 `-`。从报告原样复制 `kind`、`start`、`end`，多文件时每项加 `file` 指定对应路径。以下示例仅适用于确实检测到 0 至 1.2 秒黑场的文件。
+
+```sh
+cutflow inspect clip.mp4 other.mp4 --intentional '[{"file":"clip.mp4","kind":"black","start":0,"end":1.2}]' --json
+```
+
+每次都重新扫描，标记只影响本次报告。已确认项仍会显示 `intentional: true`。若文件、种类或起止时间不匹配，会提示检查具体标记。冻结和峰值不能标为刻意片段。
+
 ## 服务配置和数据边界
 
 CLI 默认不读取桌面端钥匙串，也不自动读取当前目录的配置。使用进程环境变量或 `--config /path/to/cli.env`。配置文件为明文，请限制读取权限，切勿提交真实密钥。同名环境变量优先，服务地址和密钥建议放在同一来源。额外的本机工具路径通过环境变量 CUTFLOW_FFMPEG、CUTFLOW_FFPROBE 和 CUTFLOW_WHISPER_BIN 设置。

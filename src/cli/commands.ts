@@ -27,7 +27,8 @@ import {
   updated,
 } from './projects'
 import { fileName, fresh, invalid, object, readJson, readText, text } from './io'
-import { movie, recipe } from './delivery'
+import { movie, preflight, recipe } from './delivery'
+import { inspectMovies, inspectionTargets } from './inspection'
 import { editProject, resolveAsset } from './edit'
 import { runJob, settings, type Execution } from './run'
 import { parameterCatalog } from './parameterCatalog'
@@ -50,6 +51,13 @@ export async function execute(a: Args, ctx: Execution) {
     case 'probe':
       count(1, 1000)
       return (await ingest(args, signal)).map(describeAsset)
+    case 'inspect': {
+      count(1, 500)
+      const marks = optional('intentional')
+      return inspectMovies(inspectionTargets(args), signal, progress, {
+        intentional: marks === undefined ? undefined : await readJson(marks, signal),
+      })
+    }
     case 'templates':
       count(0)
       return templates
@@ -114,38 +122,37 @@ export async function execute(a: Args, ctx: Execution) {
     invalid('--if-revision 应为非负整数')
   if (cmd === 'create') await fresh(fileName(file, '.cutflow'))
   const doc =
-    cmd === 'create' ? create(optional('name') ?? projectName(file)) : await load(file, signal, revision)
+    cmd === 'create'
+      ? create(optional('name') ?? projectName(file))
+      : await load(file, signal, revision, undefined, ['preflight', 'export', 'batch'].includes(cmd))
   const p = doc.project
   const path = optional('out')
   switch (cmd) {
     case 'info':
       return { file: doc.source, ...describe(p, flag('full')), undo: doc.history.length }
+    case 'preflight':
     case 'export':
-    case 'batch':
-      return movie(
-        p,
-        required('out'),
-        {
-          height: number('height'),
-          fps: number('fps'),
-          codec: optional('codec'),
-          quality: optional('quality'),
-          hardware: flag('hardware'),
-          bitrate: number('bitrate'),
-          template: optional('template'),
-          start: number('start'),
-          end: number('end'),
-        },
-        out,
-        signal,
-        progress,
-        cmd === 'batch',
-        cmd === 'batch'
-          ? optional('only')
-              ?.split(',')
-              .map((v) => resolveAsset(p, v.trim()).id)
-          : undefined,
-      )
+    case 'batch': {
+      const options = {
+        height: number('height'),
+        fps: number('fps'),
+        codec: optional('codec'),
+        quality: optional('quality'),
+        hardware: flag('hardware'),
+        bitrate: number('bitrate'),
+        template: optional('template'),
+        start: number('start'),
+        end: number('end'),
+      }
+      if (cmd === 'preflight') return preflight(p, options)
+      return movie(p, required('out'), options, out, signal, progress, {
+        batch: cmd === 'batch',
+        inspect: flag('inspect'),
+        inputs: optional('only')
+          ?.split(',')
+          .map((v) => resolveAsset(p, v.trim()).id),
+      })
+    }
     case 'recipe':
       return recipe(p, required('out'), out)
     case 'package': {

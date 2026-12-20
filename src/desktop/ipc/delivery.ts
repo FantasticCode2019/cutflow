@@ -16,11 +16,20 @@ import { movieSources, requireOnline } from '../media/renderInputs'
 import { packageProject } from '../portable'
 import { batchExport, proof } from '../delivery'
 import { deliveryJobs } from '../warmProof'
-import { checkSources } from '../projectMedia'
+import { checkSources, mediaFingerprint } from '../projectMedia'
 import { safeName, checkDestination } from './context'
 import type { DesktopContext } from './context'
 
-export function registerDelivery({ router, jobs, win, registry, proofDir, store, queue }: DesktopContext) {
+export function registerDelivery({
+  router,
+  jobs,
+  win,
+  registry,
+  proofDir,
+  store,
+  queue,
+  review,
+}: DesktopContext) {
   const { handle } = router
   const { paths } = registry
   let proofId: string | undefined
@@ -137,6 +146,36 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
       if (!response) return
     }
   }
+  handle('qualitySources', (ids) =>
+    jobs.run('quality-sources', async (signal) => {
+      const missing: string[] = []
+      for (const id of new Set(ids)) {
+        signal.throwIfAborted()
+        const asset = registry.assets.get(id)
+        if (!asset) {
+          missing.push(id)
+          continue
+        }
+        const actual = await mediaFingerprint(asset.path).catch(() => null)
+        if (!actual || (asset.fingerprint && actual !== asset.fingerprint)) missing.push(id)
+      }
+      return missing
+    }),
+  )
+  handle('qualityList', () => review.list())
+  handle('qualityPick', async () => {
+    const response = await dialog.showOpenDialog(win, {
+      title: '选择要质检的 MP4 成片',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'MP4 视频', extensions: ['mp4'] }],
+    })
+    if (response.canceled) return []
+    if (response.filePaths.length > 1000) throw Error('一次最多检查 1000 个视频')
+    return review.add(response.filePaths) ?? []
+  })
+  handle('qualityDetail', (id) => review.detail(id))
+  handle('qualityMark', (id, index, intentional) => review.mark(id, index, intentional))
+  handle('qualityAction', (action, id) => review.action(action, id))
   handle('exportQueue', async () => {
     await queue.ready
     return queue.list()
@@ -181,18 +220,31 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
         : withDestination(path, () => queue.enqueue(request, path))
     }),
   )
-  handle('batch', (p: Project, q: Quality, id: string, encoding?: Encoding, inputs?: string[]) =>
-    job('export', async (signal, send) => {
-      registry.hydrate(p, true)
-      checkQuality(q)
-      encoding = projectEncoding(p, encoding)
-      const assets = batchAssets(p, inputs)
-      requireOnline(assets, '批量导出')
-      const dir = await location(p, q, id, encoding, true, signal, undefined, inputs)
-      if (!dir) return null
-      await checkSources({ ...p, assets }, true, signal)
-      return batchExport(p, dir, q, id, (v) => send('progress', v), signal, false, encoding, inputs)
-    }),
+  handle(
+    'batch',
+    (p: Project, q: Quality, id: string, encoding?: Encoding, inputs?: string[], inspect?: boolean) =>
+      job('export', async (signal, send) => {
+        registry.hydrate(p, true)
+        checkQuality(q)
+        encoding = projectEncoding(p, encoding)
+        const assets = batchAssets(p, inputs)
+        requireOnline(assets, '批量导出')
+        const dir = await location(p, q, id, encoding, true, signal, undefined, inputs)
+        if (!dir) return null
+        await checkSources({ ...p, assets }, true, signal)
+        return batchExport(
+          p,
+          dir,
+          q,
+          id,
+          (v) => send('progress', v),
+          signal,
+          false,
+          encoding,
+          inputs,
+          inspect ? (file) => review.add([file]) : undefined,
+        )
+      }),
   )
   handle(
     'exportVideo',
@@ -204,6 +256,7 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
       flatten: boolean = false,
       encoding?: Encoding,
       selection?: [number, number],
+      inspect?: boolean,
     ) =>
       job('export', async (signal, send) => {
         const timeline = registry.hydrate(p, true)
@@ -227,6 +280,7 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
             signal,
             { ...template, encoding: settings, selection },
           )
+          if (inspect) review.add([filePath])
           if (flatten) {
             const path = filePath + '.' + randomUUID().slice(0, 8) + '.json'
             await writeFile(

@@ -2,6 +2,7 @@ import { basename, resolve } from 'node:path'
 import { batchAssets } from '../core/mediaRoles'
 import { delivery } from '../core/delivery'
 import { exportWindow } from '../core/exportRange'
+import { exportPreflight } from '../core/exportPreflight'
 import { defaultEncoding, validateEncoding, type Encoding } from '../core/encoding'
 import { frameSize, checkQuality, type Quality } from '../core/frameSize'
 import { checkProject } from '../core/document'
@@ -11,8 +12,11 @@ import { batchExport } from '../desktop/delivery'
 import { checkSources } from '../desktop/projectMedia'
 import { exportWarning } from '../desktop/exportSpace'
 import { render } from '../desktop/media/render'
+import { movieSources } from '../desktop/media/renderInputs'
+import { qualityVersion } from '../desktop/qualityScan'
+import { inspectMovies, type InspectionTarget } from './inspection'
 import { cliFrames } from './frames'
-import { fileName, invalid, object, text, type Outputs } from './io'
+import { CliError, fileName, invalid, object, text, type Outputs } from './io'
 
 export const exportKeys = [
   'height',
@@ -25,7 +29,7 @@ export const exportKeys = [
   'start',
   'end',
 ]
-export function exportOptions(p: Project, input: unknown) {
+function deliveryOptions(p: Project, input: unknown) {
   const o = object(input, 'export', exportKeys)
   for (const k of ['height', 'fps', 'bitrate', 'start', 'end'])
     if (o[k] !== undefined && !Number.isFinite(o[k])) invalid(k + ' 应为数值')
@@ -41,23 +45,49 @@ export function exportOptions(p: Project, input: unknown) {
     macHardware: o.hardware,
   } as Encoding)
   const id = o.template === undefined ? 'current' : text(o.template, 'template')
+  return { id, ...delivery(p, id), quality, encoding, o }
+}
+export function exportOptions(p: Project, input: unknown) {
+  const settings = deliveryOptions(p, input)
+  const { o } = settings
   if (
     (typeof o.start === 'number' && o.start < 0) ||
     (typeof o.end === 'number' && o.end <= Number(o.start ?? 0))
   )
     invalid('导出时间范围无效')
-  return { id, ...delivery(p, id), quality, encoding, o }
+  return settings
 }
-export function renderSettings(p: Project, input: unknown) {
-  const { id, template, project, quality, encoding, o } = exportOptions(p, input)
-  const timeline = checkProject(p)
+function planned(settings: ReturnType<typeof deliveryOptions>) {
+  const { id, template, project, quality, encoding, o } = settings
+  const timeline = checkProject(project)
   const size = frameSize(project, quality)
   const selection =
     o.start !== undefined || o.end !== undefined
       ? ([o.start ?? 0, o.end ?? timeline.duration] as [number, number])
       : undefined
-  if (selection) exportWindow(timeline.duration, encoding.fps, selection)
   return { id, template, project, timeline, quality, encoding, size, selection }
+}
+export function renderSettings(p: Project, input: unknown) {
+  const settings = planned(exportOptions(p, input))
+  if (settings.selection) exportWindow(settings.timeline.duration, settings.encoding.fps, settings.selection)
+  return settings
+}
+export function preflight(p: Project, input: unknown) {
+  // Bad ranges belong in the checklist too, including a valid time interval
+  // that contains no frames at the selected export rate.
+  const { id, project, timeline, encoding, size, selection } = planned(deliveryOptions(p, input))
+  const issues = exportPreflight(project, timeline, size, encoding.fps, selection)
+  return {
+    revision: p.revision,
+    template: id,
+    size,
+    encoding,
+    duration: timeline.duration,
+    selection,
+    issues,
+    canExport: !issues.some((issue) => issue.blocking),
+    needsReview: issues.length > 0,
+  }
 }
 export async function movie(
   p: Project,
@@ -66,28 +96,58 @@ export async function movie(
   out: Outputs,
   signal: AbortSignal,
   progress: (v: number) => void,
-  batch = false,
-  inputs?: string[],
+  { batch = false, inputs, inspect = false }: { batch?: boolean; inputs?: string[]; inspect?: boolean } = {},
 ) {
   const { id, template, project, timeline, quality, encoding, size, selection } = renderSettings(p, options)
   if (!batch && !timeline.duration) throw Error('没有可导出的画面')
   if (batch && selection) invalid('批量导出不能使用选区')
   const file = batch ? resolve(path) : fileName(path, '.mp4')
-  await checkSources(batch ? { ...project, assets: batchAssets(project, inputs) } : project, batch, signal)
+  // The CLI renderer sees only a staging path. An unused offline original
+  // must not become the target of the final publication in its absence.
+  const key = (path: string) => resolve(path).normalize('NFC').toLowerCase()
+  if (!batch && project.assets.some((asset) => asset.offline && key(file) === key(asset.path)))
+    throw new CliError('CONFLICT', '导出位置与离线原片路径相同，请选择新文件', 3)
+  const assets = batch
+    ? batchAssets(project, inputs)
+    : movieSources(project.assets, timeline, encoding.fps, selection)
+  await checkSources({ ...project, assets }, true, signal)
   const warning = await exportWarning(file, batch, project, quality, encoding, selection, inputs)
   if (warning) throw Error('请检查导出位置和磁盘余量 · ' + warning)
+  const rendered = (v: number) => progress(inspect ? v * 0.8 : v)
+  const inspected = async (targets: InspectionTarget[]) =>
+    inspect
+      ? {
+          inspection: await inspectMovies(targets, signal, (v) => progress(0.8 + 0.2 * v), {
+            afterExport: true,
+          }),
+        }
+      : {}
   if (batch) {
-    const dir = await batchExport(p, file, quality, id, progress, signal, false, encoding, inputs)
-    return { directory: dir, encoding }
+    const files: InspectionTarget[] = []
+    // Capture each movie at publication. A later render may take hours.
+    const dir = await batchExport(
+      p,
+      file,
+      quality,
+      id,
+      rendered,
+      signal,
+      false,
+      encoding,
+      inputs,
+      inspect ? (path) => files.push({ file: path, published: qualityVersion(path) }) : undefined,
+    )
+    return { directory: dir, encoding, ...(await inspected(files)) }
   }
   const temp = await out.stage(file)
   const frames = await cliFrames(timeline, size, signal)
-  const encoder = await render(project, timeline, temp, size, frames, progress, signal, {
+  const encoder = await render(project, timeline, temp, size, frames, rendered, signal, {
     ...template,
     encoding,
     selection,
   })
-  await checkSources(project, false, signal)
+  const inspection = await inspected([{ file, staged: temp }])
+  await checkSources({ ...project, assets }, true, signal)
   return {
     file,
     size,
@@ -95,6 +155,7 @@ export async function movie(
     encoder,
     selection,
     duration: selection ? selection[1] - selection[0] : timeline.duration,
+    ...inspection,
   }
 }
 export async function recipe(p: Project, destination: string, out: Outputs) {

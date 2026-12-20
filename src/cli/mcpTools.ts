@@ -4,7 +4,8 @@ import { cancelJob, jobStatus } from '../desktop/automation'
 import { assist } from './assistant'
 import { submit } from './jobs'
 import { editProject } from './edit'
-import { renderSettings } from './delivery'
+import { inspectMovies } from './inspection'
+import { preflight, renderSettings } from './delivery'
 import { create, addInputs, describe, load, save, updated, type Session } from './projects'
 import { fileName, invalid, object, Outputs, text } from './io'
 import { parameterCatalog, parameterSections, stepKinds } from './parameterCatalog'
@@ -81,6 +82,15 @@ export async function mcpTools(a: Args) {
       { project, detail: { type: 'boolean' } },
       ['project'],
     ),
+    tool(
+      'cutflow_preflight',
+      '只读检查指定导出设置下的选区、素材、字幕与遮挡。请查看 canExport 及 issues。',
+      { project, revision, options: movieOptions },
+      ['project', 'revision'],
+    ),
+    tool('cutflow_inspect', '在本机检查工作目录中的 MP4 成片，报告黑场、冻结、长静音和采样峰值的时间码。', {
+      file: { type: 'string', description: '工作区内 MP4 文件的相对路径' },
+    }),
     tool('cutflow_preview', '预演剪辑并返回变更和临时提案编号，不写入工程。', { project, revision, steps }),
   ]
   if (a.flag('allow-remote'))
@@ -121,6 +131,12 @@ export async function mcpTools(a: Args) {
     for (const key of def.inputSchema.required)
       if (!Object.hasOwn(input, key)) invalid('缺少参数 ' + key, key)
     if (name === 'cutflow_schema') return parameterCatalog(input.section, input.name)
+    if (name === 'cutflow_inspect') {
+      const file = fileName(await workspace.input(input.file), '.mp4')
+      const { thresholds, reports } = await inspectMovies([{ file }], signal, () => {})
+      const { file: _, ...report } = reports[0]
+      return { file: input.file, thresholds, ...report }
+    }
     if (name === 'cutflow_job_status' || name === 'cutflow_job_cancel') {
       const id = text(input.id, 'id')
       if (!ownJobs.has(id)) invalid('未知任务')
@@ -177,6 +193,8 @@ export async function mcpTools(a: Args) {
       const timeline = describe(p, true).timeline!
       return { ...summary(p), steps: p.operations, segments: timeline.clips }
     }
+    if (name === 'cutflow_preflight')
+      return preflight(p, object(input.options ?? {}, 'options', Object.keys(movieOptions.properties)))
     if (name === 'cutflow_export') {
       const output = fileName(await workspace.output(input.destination), '.mp4')
       const options = object(input.options ?? {}, 'options', Object.keys(movieOptions.properties))

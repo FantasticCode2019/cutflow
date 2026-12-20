@@ -138,6 +138,20 @@ cutflow jobs wait "$JOB_ID" --progress --json
 
 导出成片第 2 到 5 秒用 `cutflow export demo.cutflow --start 2 --end 5 --height 720 -o preview.mp4 --json`。查看画幅模板用 `cutflow templates --json`。工程迁移用 `cutflow package demo.cutflow -o . --scope current --json`。该目录包含被引用的完整原片及已剪掉的内容，分享前核对数据范围。
 
+## 交付质检
+
+先在 `schema --json` 中核实当前 CLI 支持 `preflight` 和 `inspect`。预检时使用准备导出的模板、尺寸、帧率与选区。下面的命令假设工程至少长 5 秒。
+
+```sh
+cutflow preflight demo.cutflow --template shorts --height 720 --start 2 --end 5 --json
+cutflow export demo.cutflow --template shorts --height 720 --start 2 --end 5 --inspect -o preview.mp4 --json
+cutflow inspect preview.mp4 other.mp4 --progress --json
+```
+
+1. 读取 `result.canExport` 和 `issues`。有阻断项时先处理缺失素材或选区问题。复核字幕安全区与遮挡提示，时间码为整条成片时间线上的秒数。
+2. 需要成片质检时给 `export` 或 `batch` 加 `--inspect`，读取 `result.inspection`。已有视频用只读命令 `inspect`，直接读取 `result`。单列 `reviewFiles`，从 `reports` 报告黑场、长静音、冻结和采样峰值的时段。文件内时间从 0 开始，选区导出后要用对应成片时间定位。检查有无音轨、报告截断和扫描错误。
+3. 仅在用户明确指定某段黑场或静音是刻意安排时，将检测到的 `kind`、`start`、`end` 原样放入数组，多文件还需 `file`。用 `cutflow inspect preview.mp4 --intentional @confirmed.json --json` 重新扫描。仅本次报告会标为 `intentional`，保留其他问题供用户复核。
+
 ## 匹配参考镜头
 
 先用 `info --full` 确认主轨顺序及效果轨状态。下面将第 1 段作为参考，为第 2 和第 3 段分别估计白平衡、明暗和饱和度，全程在本机取样。所选镜头不应包含参考镜头。

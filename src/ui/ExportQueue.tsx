@@ -14,10 +14,12 @@ function percent(item: QueueItem) {
 // Keep progress notifications out of the main editor and timeline render path.
 export function QueueControls({
   visible,
+  quality,
   open,
   close,
 }: {
   visible: boolean
+  quality?: string
   open: () => void
   close: () => void
 }) {
@@ -60,7 +62,13 @@ export function QueueControls({
       {visible &&
         createPortal(
           <Suspense fallback={null}>
-            <QueuePanel workflow={workflow} items={queue} close={close} issue={issue} />
+            <QueuePanel
+              initialQuality={quality}
+              workflow={workflow}
+              items={queue}
+              close={close}
+              issue={issue}
+            />
           </Suspense>,
           document.body,
         )}

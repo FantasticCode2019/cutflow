@@ -14,6 +14,7 @@ import { validMedia } from '../desktop/assetRegistry'
 import { probe } from '../desktop/media/assets'
 import { mediaFingerprint, checkSources } from '../desktop/projectMedia'
 import { openProject } from '../desktop/openProject'
+import { canOpenOffline } from '../desktop/offlineMedia'
 import { projectText } from '../desktop/projectStore'
 import { CliError, fileName, invalid, object, readText, stamp, text, type Outputs } from './io'
 
@@ -87,6 +88,7 @@ export async function load(
   signal: AbortSignal,
   revision?: number,
   workspace?: import('./workspace').Workspace,
+  allowOffline = false,
 ): Promise<Session> {
   source = resolve(source)
   if (!['.cutflow', '.json'].includes(extname(source).toLowerCase()))
@@ -96,6 +98,9 @@ export async function load(
   let portable = false
   if (workspace) fileName(source, '.cutflow')
   const registry = {
+    // Offline placeholders carry metadata only. Render input selection still
+    // requires every decoded asset to be online before an output is staged.
+    registerOffline: allowOffline ? () => {} : undefined,
     validatePaths: workspace ? (files: string[]) => workspace.media(files) : undefined,
     async ingest(files: string[], s: AbortSignal, saved?: Asset[]) {
       if (saved)
@@ -108,7 +113,8 @@ export async function load(
   const doc = await openProject(
     source,
     registry,
-    async (path, changed) => {
+    async (path, changed, _required, ref) => {
+      if (allowOffline && canOpenOffline(ref)) return 'offline'
       throw new CliError(
         'MEDIA_MISSING',
         (changed ? '素材已变化，请先在客户端重新关联 · ' : '找不到工程素材 · ') + path,

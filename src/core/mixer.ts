@@ -1,6 +1,7 @@
 import { ParameterError } from './parameters'
 import type { Music } from './types'
 
+export const HZ = 48_000
 export const busNames = { sound: '原声', recording: '分离音频', music: '音乐' }
 export type AudioBus = keyof typeof busNames
 export type VolumeKey = { time: number; gain: number }
@@ -30,7 +31,7 @@ export function validateMixer(m: unknown): asserts m is Mixer {
       if (
         !key ||
         Object.keys(key).some((k) => k !== 'time' && k !== 'gain') ||
-        !Number.isSafeInteger(Math.round(key.time * 48000)) ||
+        !Number.isSafeInteger(Math.round(key.time * HZ)) ||
         !Number.isFinite(key.time) ||
         key.time < 0 ||
         key.time <= previous ||
@@ -62,6 +63,17 @@ export function envelope(keys: VolumeKey[], time: number) {
 export function silenced(m: Mixer | undefined, bus: AudioBus) {
   return !!m && (!!m[bus]?.muted || (!m[bus]?.solo && buses.some((b) => m[b]?.solo)))
 }
+// Skip decoding only when the entire channel is silent. A single zero key
+// can be the beginning of a fade and still needs the underlying source.
+export function audibleBus(mixer: Mixer | undefined, bus: AudioBus) {
+  const channel = mixer?.[bus]
+  return (
+    !silenced(mixer, bus) &&
+    channel?.gain !== 0 &&
+    (!channel?.keys.length || channel.keys.some((key) => key.gain > 0))
+  )
+}
+
 export function mixGain(m: Mixer | undefined, bus: AudioBus, time: number) {
   if (!m) return 1
   if (silenced(m, bus)) return 0
@@ -95,7 +107,7 @@ export function shiftedRecording(take: Music, seconds: number, duration: number)
   if (!seconds) return [take]
   const start = Math.max(0, take.start + seconds),
     end = Math.min(duration, take.end + seconds)
-  if (end - start < 1 / 48000) return []
+  if (end - start < 1 / HZ) return []
   const lead = Math.max(0, -(take.start + seconds)) * (take.speed ?? 1)
   return [
     {

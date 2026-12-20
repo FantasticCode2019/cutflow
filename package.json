@@ -49,6 +49,7 @@
     "test:recovery": "node scripts/recovery.mjs",
     "test:arrange": "node scripts/arrange.mjs",
     "test:proof": "node scripts/proof.mjs",
+    "test:quality": "node scripts/quality.mjs",
     "test:queue": "node scripts/queue.mjs",
     "test:queue-recovery": "node scripts/queue-recovery.mjs",
     "test:timeline-tools": "node scripts/timeline-tools.mjs",

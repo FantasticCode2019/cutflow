@@ -2,6 +2,8 @@
 
 外部客户端可以启动 Mac 包内的 `cutflow mcp serve`，通过标准输入输出读取、预演、另存和导出工程。桌面端设置里的 [MCP 客户端](ai-services.md) 则用于调用外部 HTTP 工具。两个入口相互独立。
 
+建议在导出前调用 `cutflow_preflight`，在导出完成后调用 `cutflow_inspect`。两者仅在本机读取文件。预检需要工程引用的素材已在工作区内且可读取。目录外或缺失的引用会在载入阶段被拒绝。具体阈值和复核方法见[成片质检](quality.md)。
+
 ## 准备一个专用目录
 
 先把已保存的工程和素材放在同一工作目录下。若素材散落在各处，用 `cutflow package demo.cutflow -o /已存在的目录 --scope current --json` 打包。将新生成的含 `project.cutflow` 和媒体的子目录作为下文的工作目录。
@@ -27,6 +29,8 @@
 
 | 启动参数 | 工具 | 用途 |
 | --- | --- | --- |
+| 默认 | cutflow_preflight | 通过工程相对路径、revision 和可选导出 options 预检选区、素材、字幕及遮挡 |
+| 默认 | cutflow_inspect | 只读扫描工作区内的 MP4 成片，返回秒级问题区间及 needsReview |
 | 默认 | cutflow_schema | 查询本机版本支持的剪辑步骤、任务、创作能力和特效参数。无需打开工程 |
 | 默认 | cutflow_info | 取得 revision、素材编号和工程摘要。可选 detail 为 true 时返回片段与操作，可能含台词 |
 | 默认 | cutflow_preview | 用 [steps](cli-editing.md) 本地预演，返回前后摘要、变化、移除项及临时提案编号 |

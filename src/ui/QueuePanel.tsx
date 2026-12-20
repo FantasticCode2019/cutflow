@@ -5,6 +5,7 @@ import type { QueueAction, QueueItem } from '../core/exportQueue'
 import { Icon, Modal, stamp } from './common'
 import { WorkflowEditor, type WorkflowSession } from './WorkflowEditor'
 import { AutomationJobs } from './AutomationJobs'
+import { QualityPanel } from './QualityPanel'
 import { encodingLabel } from './encoding'
 
 const modes = { movie: '成片视频', flat: '合成工程', batch: '批量处理' }
@@ -23,16 +24,21 @@ function percent(item: QueueItem) {
 
 export default function QueuePanel({
   workflow,
+  initialQuality,
   items,
   close,
   issue,
 }: {
   workflow: RefObject<WorkflowSession | null>
+  initialQuality?: string
   items: QueueItem[]
   close: () => void
   issue: string
 }) {
-  const [tab, show] = useState<'exports' | 'workflow' | 'cli'>('exports')
+  const [tab, show] = useState<'exports' | 'workflow' | 'cli' | 'quality'>(
+    initialQuality ? 'quality' : 'exports',
+  )
+  const [target, setTarget] = useState(initialQuality)
   const [locked, lock] = useState(false)
   const workflowOpen = tab === 'workflow'
   const [pending, setPending] = useState<QueueAction>()
@@ -67,7 +73,9 @@ export default function QueuePanel({
         if (!locked) close()
       }}
     >
-      <section className={workflowOpen ? 'workflow-panel' : 'export-queue'}>
+      <section
+        className={workflowOpen ? 'workflow-panel' : tab === 'quality' ? 'quality-panel' : 'export-queue'}
+      >
         <div className="queue-tabs" role="group" aria-label="任务类型">
           <button
             type="button"
@@ -88,8 +96,21 @@ export default function QueuePanel({
           <button type="button" disabled={locked} aria-pressed={tab === 'cli'} onClick={() => show('cli')}>
             命令行任务
           </button>
+          <button
+            type="button"
+            disabled={locked}
+            aria-pressed={tab === 'quality'}
+            onClick={() => {
+              setTarget(undefined)
+              show('quality')
+            }}
+          >
+            成片质检
+          </button>
         </div>
-        {workflowOpen ? (
+        {tab === 'quality' ? (
+          <QualityPanel target={target} reset={() => setTarget(undefined)} />
+        ) : workflowOpen ? (
           <WorkflowEditor session={workflow} lock={lock} tasks={() => show('cli')} />
         ) : tab === 'cli' ? (
           <AutomationJobs close={close} />
@@ -152,7 +173,10 @@ export default function QueuePanel({
                           {item.total && ' · 已完成 ' + item.completed + ' / ' + item.total} · {item.quality}p
                           · {templates[item.platform]?.label ?? item.platform}
                         </small>
-                        <small>{encodingLabel(item.encoding)}</small>
+                        <small>
+                          {encodingLabel(item.encoding)}
+                          {item.inspect && ' · 导出后自动质检'}
+                        </small>
                         <small className="queue-path" title={item.directory ?? path}>
                           <bdi dir="ltr">{item.directory ?? path}</bdi>
                         </small>
@@ -195,6 +219,17 @@ export default function QueuePanel({
                                   重试
                                 </button>
                               )
+                            )}
+                            {item.inspect && status === 'done' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTarget(item.directory ?? path)
+                                  show('quality')
+                                }}
+                              >
+                                查看质检
+                              </button>
                             )}
                             <Icon
                               title="移除记录"

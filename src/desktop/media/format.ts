@@ -1,3 +1,5 @@
+import { HZ } from '../../core/mixer'
+
 // Keep filters and track validation on the same units for proxies and exports.
 export const seconds = (value: number) => value.toFixed(7)
 export const even = (value: number) => Math.max(2, 2 * Math.round(value / 2))
@@ -27,5 +29,5 @@ export function ratio(value?: string) {
   return a > 0 && b > 0 ? a / b : 0
 }
 
-export const HZ = 48_000
+export { HZ }
 export const stereo = `aformat=sample_fmts=fltp:sample_rates=${HZ}:channel_layouts=stereo`

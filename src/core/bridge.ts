@@ -13,6 +13,7 @@ import type { QueueAction, QueueItem, QueueRequest } from './exportQueue'
 import type { ProofInfo, ProofStats } from './proof'
 import type { Asset, Clip, Operation, Project, Cue } from './types'
 import type { Quality } from './frameSize'
+import type { QualityRow, QualityReport, QualityAction, QualityDetail } from './quality'
 
 // Keep existing script and extension imports working.
 export { checkQuality, frameSize, type Quality } from './frameSize'
@@ -25,6 +26,7 @@ export const jobChannels = [
   'assistant',
   'export',
   'recipe-check',
+  'quality-sources',
   'import',
   'brand',
   'reconnect',
@@ -105,6 +107,7 @@ export interface Bridge {
     flatten?: boolean,
     encoding?: Encoding,
     selection?: [number, number],
+    inspect?: boolean,
   ): Promise<string | null>
   align(main: string, other: string): Promise<number>
   gradeFrame(
@@ -134,6 +137,7 @@ export interface Bridge {
     platform: string,
     encoding?: Encoding,
     batchInputs?: string[],
+    inspect?: boolean,
   ): Promise<string | null>
   enqueueExport(request: QueueRequest): Promise<string | null>
   chooseWorkflowFolder(role: 'folder' | 'destination'): Promise<string | null>
@@ -151,6 +155,12 @@ export interface Bridge {
   revealWorkflowFolder(path: string): Promise<void>
   automationJobs(): Promise<import('./automation').AutomationRow[]>
   automationAction(action: 'cancel' | 'retry' | 'remove', id: string): Promise<void>
+  qualitySources(ids: string[]): Promise<string[]>
+  qualityList(): Promise<QualityRow[]>
+  qualityPick(): Promise<string[]>
+  qualityDetail(id: string): Promise<QualityDetail>
+  qualityMark(id: string, index: number, intentional: boolean): Promise<QualityReport>
+  qualityAction(action: QualityAction, id?: string): Promise<void>
   exportQueue(): Promise<QueueItem[]>
   queueAction(action: QueueAction, id?: string): Promise<void>
   onQueue(callback: (items: QueueItem[]) => void): () => void

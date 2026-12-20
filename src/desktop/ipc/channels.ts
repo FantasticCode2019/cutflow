@@ -85,6 +85,12 @@ export const requests = {
   revealWorkflowFolder: 'workflow-reveal',
   automationJobs: 'automation-jobs',
   automationAction: 'automation-action',
+  qualitySources: 'quality-sources',
+  qualityList: 'quality-list',
+  qualityPick: 'quality-pick',
+  qualityDetail: 'quality-detail',
+  qualityMark: 'quality-mark',
+  qualityAction: 'quality-action',
   exportQueue: 'export-queue',
   queueAction: 'queue-action',
 } as const satisfies Record<RequestName, string>

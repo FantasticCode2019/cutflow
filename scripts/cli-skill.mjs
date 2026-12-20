@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -141,6 +141,67 @@ async function verify(zip) {
   assert.equal(info.sequence.length, 2)
   const [overlay] = info.timeline.overlays
   assert.deepEqual([overlay.start, overlay.end, overlay.layer.sticker], [1, 5, true])
+  // Query and inspect through the installed launcher, with no dependency on a
+  // system FFmpeg, a service configuration, or the repository's working tree.
+  assert(workflows.includes('cutflow preflight') && workflows.includes('cutflow inspect'))
+  const source = await readFile(join(cwd, example.project))
+  const preflight = call([
+    'preflight',
+    example.project,
+    '--start',
+    '1',
+    '--end',
+    '4',
+    '--template',
+    'shorts',
+    '--height',
+    '720',
+  ])
+  assert.equal(preflight.revision, info.revision)
+  assert.equal(preflight.canExport, true)
+  assert.deepEqual(preflight.size, { width: 720, height: 1280 })
+  assert(preflight.issues.some((issue) => issue.kind === 'caption' && issue.start === 1))
+  const sticker = join(cwd, 'heart.gif')
+  await rename(sticker, sticker + '.away')
+  try {
+    const blocked = call(['preflight', example.project])
+    assert(!blocked.canExport && blocked.issues.some((issue) => issue.kind === 'offline' && issue.blocking))
+    assert(call(['preflight', example.project, '--start', '5', '--end', '7']).canExport)
+  } finally {
+    await rename(sticker + '.away', sticker)
+  }
+  assert.deepEqual(await readFile(join(cwd, example.project)), source)
+  call(
+    ['edit', doc, '--steps', '-', '-o', 'quiet.cutflow'],
+    JSON.stringify([{ kind: 'volume', start: 0, end: 3, value: 0 }]),
+  )
+  const { inspection } = call([
+    'export',
+    'quiet.cutflow',
+    '--end',
+    '2.5',
+    '--height',
+    '720',
+    '-o',
+    'quiet.mp4',
+    '--inspect',
+  ])
+  const [quiet] = inspection.reports
+  const silence = quiet.issues.find((issue) => issue.kind === 'silence')
+  assert(silence && silence.start === 0 && silence.end >= 2)
+  assert.deepEqual(inspection.reviewFiles, [quiet.file])
+  assert.deepEqual(call(['inspect', 'quiet.mp4', '--progress']), inspection)
+  const reviewed = call(
+    ['inspect', 'quiet.mp4', 'missing.mp4', example.output, '--intentional', '-'],
+    JSON.stringify([{ file: 'quiet.mp4', ...silence }]),
+  )
+  assert(reviewed.reports[0].issues.some((issue) => issue.kind === 'silence' && issue.intentional))
+  assert(reviewed.reports[1].error && reviewed.reviewFiles.includes(reviewed.reports[1].file))
+  assert.equal(reviewed.reports[2].duration, 7)
+  assert.deepEqual(
+    reviewed.reviewFiles,
+    reviewed.reports.filter((row) => row.needsReview).map((row) => row.file),
+  )
   const motion = call([
     'plan',
     example.project,
@@ -209,7 +270,7 @@ async function verify(zip) {
   assert.equal(spawnSync(installer, [], { cwd, env }).status, 1)
   assert.equal(await readFile(join(dest, 'SKILL.md'), 'utf8'), 'local edits')
   console.log(
-    'CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render, sticker keyframes, cross-media selection, shot matching and no overwrite',
+    'CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render, offline preflight, export inspection, per-file review, sticker keyframes, cross-media selection, shot matching and no overwrite',
   )
 }
 

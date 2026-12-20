@@ -144,9 +144,26 @@ try {
     assert((await stat(join(root, '片段.mp4'))).size > 500)
   })
   await session([], async (tools, call, ask, definitions) => {
-    assert.deepEqual(tools, ['cutflow_schema', 'cutflow_info', 'cutflow_preview'])
+    assert.deepEqual(tools, [
+      'cutflow_schema',
+      'cutflow_info',
+      'cutflow_preflight',
+      'cutflow_inspect',
+      'cutflow_preview',
+    ])
     assert.equal((await ask('tools/call', { name: 'cutflow_create', arguments: {} })).error.code, -32602)
     assert.equal((await call('info', { project: doc.project })).revision, 1)
+    const check = await call('preflight', { ...doc, options: { start: 0, end: 1 } })
+    assert.equal(check.canExport, true)
+    assert.equal((await call('preflight', { ...doc, options: { end: 999999 } })).canExport, false)
+    await call('preflight', { ...doc, revision: 42 }, true)
+    const scan = await call('inspect', { file: '片段.mp4' })
+    assert.equal(scan.file, '片段.mp4')
+    assert(Math.abs(scan.duration - 1) < 0.1)
+    assert(Array.isArray(scan.issues))
+    assert(!JSON.stringify(scan).includes(root))
+    await call('inspect', { file: '../片段.mp4' }, true)
+    await call('inspect', { file: doc.project }, true)
     const catalog = await call('schema')
     assert.equal(catalog.protocol, 1)
     const schema = definitions.find((tool) => tool.name === 'cutflow_schema').inputSchema

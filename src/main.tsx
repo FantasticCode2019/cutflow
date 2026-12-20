@@ -108,6 +108,7 @@ function App() {
     | 'reframe'
     | 'tracking'
     | 'queue'
+    | 'quality'
     | 'speakers'
     | 'proposal'
     | 'bilingual'
@@ -121,6 +122,7 @@ function App() {
   const [grading, setGrading] = useState<GradeSession>()
   const [reframeShot, setReframeShot] = useState<Clip>()
   const [skill, setSkill] = useState<SkillLaunch>({ tool: 'freeze' })
+  const [reviewTarget, setReviewTarget] = useState<string>()
   const [deliveryTool, setDeliveryTool] = useState<string>()
   const [speakerSelection, setSpeakerSelection] = useState<string[]>([])
   const [proofBands, setProofBands] = useState<import('./core/nearby').ReadyBand[]>([])
@@ -829,7 +831,8 @@ function App() {
           <AudioLines />
         </Icon>
         <QueueControls
-          visible={dialog === 'queue'}
+          visible={dialog === 'queue' || dialog === 'quality'}
+          quality={dialog === 'quality' ? reviewTarget : undefined}
           close={close}
           open={() => {
             pause()
@@ -1339,12 +1342,21 @@ function App() {
             timeline={edited}
             close={close}
             busy={setExporting}
+            seek={(time) => {
+              close()
+              playback.clear()
+              if (original) playback.toggle()
+              clock.seek(time)
+            }}
             queued={() => {
               close()
               notify('已加入后台导出队列，可继续剪辑')
             }}
-            done={(path) => {
-              close()
+            done={(path, inspect) => {
+              if (inspect) {
+                setReviewTarget(path)
+                show('quality')
+              } else close()
               notify('已导出至 ' + path)
             }}
           />

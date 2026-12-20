@@ -24,9 +24,14 @@ const formats: Record<string, string> = {
 }
 
 // Only opaque, main-process-issued ids are resolvable. A seek never reads the full file.
-export async function mediaResponse(request: Request, map: Map<string, string>) {
+export async function mediaResponse(
+  request: Request,
+  map: Map<string, string>,
+  review?: (id: string) => Promise<string | undefined>,
+) {
   const url = new URL(request.url)
-  const file = map.get(url.pathname.slice(1))
+  const id = url.pathname.slice(1)
+  const file = id.startsWith('qc-') && review ? await review(id.slice(3)) : map.get(id)
   if (!file || url.hostname !== 'local' || !['GET', 'HEAD'].includes(request.method))
     return new Response(null, { status: 404 })
   const size = await stat(file).then(

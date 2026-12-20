@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { AssetRegistry } from './assetRegistry'
 import { shutdownChildren } from './childProcesses'
+import { QualityDesk } from './qualityDesk'
 import { ExportQueue } from './exportQueue'
 import { IpcRouter, notifications } from './ipc/router'
 import { registerMedia } from './ipc/media'
@@ -33,6 +34,7 @@ function attachDesktop(win: BrowserWindow) {
   })
   const registry = new AssetRegistry(join(root, 'proxies'), send, analyzePoster)
   const jobs = new DesktopJobs(send)
+  const review = new QualityDesk(join(root, 'quality-marks-v1'))
   const queue = new ExportQueue(
     (items) => send('queue-changed', items),
     join(root, 'export-queue-v1'),
@@ -47,9 +49,10 @@ function attachDesktop(win: BrowserWindow) {
       })
       return answer.response === 1
     },
+    (file) => review.add([file]),
   )
   const store = new ProjectStore(root)
-  const context = { win, registry, store, jobs, queue, router, analysisDir, proofDir }
+  const context = { win, registry, store, jobs, queue, review, router, analysisDir, proofDir }
   router.on('cancel', (channel) => jobs.cancel(channel))
   registerApplication(context)
   registerMedia(context)
@@ -57,14 +60,14 @@ function attachDesktop(win: BrowserWindow) {
   registerAssistant(context)
   registerDelivery(context)
   router.connect(ipcMain, page, () => (win.isDestroyed() ? undefined : win.webContents.mainFrame))
-  protocol.handle('cutmedia', (request) => mediaResponse(request, registry.paths))
+  protocol.handle('cutmedia', (request) => mediaResponse(request, registry.paths, (id) => review.preview(id)))
   const pruning = pruneAnalysisCache(analysisDir).catch(() => {})
 
   return async () => {
     // Stop new requests, drain writes, then reap detached hardware probes.
     const pending = router.shutdown()
     jobs.close()
-    await Promise.allSettled([pending, queue.shutdown(), registry.shutdown(), pruning])
+    await Promise.allSettled([pending, queue.shutdown(), review.shutdown(), registry.shutdown(), pruning])
     await shutdownChildren()
   }
 }

@@ -18,6 +18,7 @@ import { ExportRecovery, maxBytes, maxJobs, type BatchCheckpoint, type StoredExp
 import { render } from './media/render'
 import { movieSources, requireOnline } from './media/renderInputs'
 import { checkSources } from './projectMedia'
+import { qualityVersion } from './qualityScan'
 
 const active = (item: QueueItem) => item.status === 'waiting' || item.status === 'running'
 const ended = (item: QueueItem) => !active(item) && item.status !== 'paused'
@@ -82,6 +83,7 @@ type Job = {
   revision: string
   canonical: string
   batch?: BatchCheckpoint
+  inspected?: Map<string, string>
   sources: string[]
   batchNames: string[]
   batchInputs?: string[]
@@ -102,6 +104,7 @@ async function execute(
   signal: AbortSignal,
   progress: (fraction: number) => void,
   checkpoint: (s: BatchCheckpoint) => Promise<void>,
+  onMovie?: (path: string) => Promise<void>,
 ) {
   const { mode, quality, platform, path, encoding } = job.item
   const { data, images } = job.snapshot!
@@ -118,6 +121,7 @@ async function execute(
       signal,
       progress,
       job.batchInputs,
+      onMovie,
     )
   const timeline = checkProject(project)
   const assets = movieSources(project.assets, timeline, encoding.fps, job.item.selection)
@@ -161,6 +165,7 @@ async function execute(
     verifyDestination(job)
     if (previous) await rename(movie, path)
     else await publishNew(movie, path)
+    await onMovie?.(path)
     return recipe ?? path
   } catch (e) {
     if (recipe) await unlink(recipe).catch(() => {})
@@ -177,6 +182,7 @@ function makeJob(
   metadata?: Pick<StoredExport, 'canonical' | 'revision' | 'created'>,
 ): Job {
   const { project, mode, quality, platform, selection } = request
+  if (request.inspect !== undefined && typeof request.inspect !== 'boolean') throw Error('无效的质检设置')
   const encoding = projectEncoding(project, request.encoding)
   if (
     !isAbsolute(path) ||
@@ -209,6 +215,7 @@ function makeJob(
       quality,
       encoding,
       platform,
+      ...(request.inspect ? { inspect: true } : {}),
       ...(selection ? { selection: [...selection] } : {}),
       ...(mode === 'batch' ? { total: batchNames.length, completed: 0 } : {}),
       status: metadata ? 'paused' : 'waiting',
@@ -252,6 +259,7 @@ function recoverable(job: Job) {
       selection,
       project: JSON.parse(data) as Project,
       batchInputs: job.batchInputs,
+      inspect: job.item.inspect,
       frames: images,
     },
   }
@@ -296,6 +304,7 @@ export class ExportQueue {
     private readonly changed: (items: QueueItem[]) => void,
     directory?: string,
     private readonly confirmReplace?: (path: string) => Promise<boolean>,
+    private readonly onMovie?: (path: string) => void,
   ) {
     if (directory) this.archive = new ExportRecovery(directory)
     this.ready = this.archive ? this.restore(this.archive) : Promise.resolve()
@@ -476,6 +485,23 @@ export class ExportQueue {
     this.changed(this.list())
   }
 
+  private async inspectMovie(job: Job, path: string) {
+    if (!job.item.inspect || !this.onMovie) return
+    try {
+      // Retries revisit completed members. Preserve the current review only
+      // for the same file version in this session. A restart needs a fresh scan.
+      const stamp = await qualityVersion(path)
+      if (!stamp) throw Error('无效的成片')
+      if (job.inspected?.get(path) === stamp) return
+      await this.onMovie(path)
+      job.inspected ??= new Map()
+      job.inspected.set(path, stamp)
+    } catch {
+      // Inspection is optional and must never roll back a published movie.
+      job.item.error = '成片已导出，但未能启动质检。请在成片质检中手动添加文件。'
+    }
+  }
+
   private async drain() {
     while (!this.closed) {
       const job = this.jobs.find(({ item }) => item.status === 'waiting')
@@ -505,7 +531,9 @@ export class ExportQueue {
       let status: QueueItem['status']
       let result = item.path
       try {
-        result = await execute(job, controller.signal, progress, checkpoint)
+        result = await execute(job, controller.signal, progress, checkpoint, (path) =>
+          this.inspectMovie(job, path),
+        )
         status = 'done'
       } catch (e) {
         if (controller.signal.aborted)
@@ -528,6 +556,7 @@ export class ExportQueue {
         item.path = result
         item.progress = 1
         delete job.snapshot
+        delete job.inspected
       }
       this.changed(this.list())
     }
