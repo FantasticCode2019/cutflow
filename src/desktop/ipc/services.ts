@@ -24,7 +24,8 @@ export function registerServices({ win, router, jobs, registry }: DesktopContext
   const ai = createIntelligence(ask)
   router.handle('intelligence', (task, input) =>
     jobs.run('intelligence', async (s) => {
-      const data = task === 'reframe' ? await reframePayload(registry.assets, input, s) : input
+      const data =
+        task === 'reframe' || task === 'tracking' ? await reframePayload(registry.assets, input, s) : input
       return ai(task, data, s)
     }),
   )

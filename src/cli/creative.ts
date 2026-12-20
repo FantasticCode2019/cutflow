@@ -19,6 +19,8 @@ import { checkProject } from '../core/document'
 import { editFps } from '../core/editClock'
 import { musicPosition } from '../core/recordingPlayback'
 import { clipReframe, setClipReframe, validateReframe, type Reframe } from '../core/reframe'
+import { trackingRequest } from '../core/trackingFollow'
+import { trackingFields, trackingInput } from './tracking'
 import { reframeRequest } from '../core/reframeFollow'
 import { reframeImages } from '../desktop/reframeFollow'
 import { scenePartSeconds } from '../core/scenes'
@@ -35,6 +37,7 @@ import { resolveAsset } from './edit'
 import { CliError, invalid, object, text } from './io'
 
 const inputs = {
+  tracking: [...trackingFields, 'subject', 'source'],
   reframe: ['clip', 'subject', 'portrait', 'frame', 'source'],
   shorts: ['count', 'seconds', 'prompt', 'shorts', 'source'],
   speakers: ['mode', 'local', 'assignments'],
@@ -141,6 +144,28 @@ export async function creative(
 
   // Reviewed proposals can be fed back as params. Recheck them against this
   // timeline without asking the model to generate a different plan.
+  if (task === 'tracking') {
+    const { session, main, source, options, apply } = trackingInput(p, t, data)
+    let keys = data.keys
+    if (keys !== undefined || data.source !== undefined) {
+      object(data, task, [...trackingFields, 'source'])
+      if (data.source !== source) throw new CliError('CONFLICT', '工程、画面或跟踪目标已变化，请重新审阅', 3)
+    } else {
+      if (!previewOnly) invalid('请先生成并检查跟踪建议，再用 result.params 离线应用')
+      const subject = data.subject === undefined ? '人脸' : text(data.subject, 'subject')
+      const request = trackingRequest(p, session.clip, session.initial.keys, subject)
+      authorize('指定片段的原画缩略图（未应用遮挡）和主体说明')
+      progress('正在提取跟踪参考画面')
+      const images = await reframeImages(main, request.times, signal, session.clip.out)
+      signal.throwIfAborted()
+      keys = request.decode(await ask('tracking', { ...request.payload, images }, signal))
+    }
+    const params = { ...options, keys, source }
+    return propose(
+      { params, review: '跟踪位置按当前画幅计算。请用合成预览复核快速移动、转场和遮挡。' },
+      { operations: apply(keys) },
+    )
+  }
   if (task === 'reframe') {
     const { clip: ordinal, portrait = false } = data
     if (

@@ -27,6 +27,11 @@ const tasks = {
     '主体描述和所选片段的原始画面缩略图',
     '{"centers":[{"id":1,"x":30,"y":45}]} 按 frames 顺序一图一条，使用原编号，在连续画面中跟随 subject 指定的同一主体。请给出原图中主体中心的百分比坐标，左上角为 (0,0)，右下角为 (100,100)。使用 0 至 100 的数字。人物优先定位面部，商品或演示区域定位其中心。主体不可见时将该帧 x 和 y 都设为 null，勿虚构。不要返回说明或其他字段。',
   ],
+  tracking: [
+    '智能跟踪',
+    '主体描述和所选片段的原始画面缩略图',
+    '{"centers":[{"id":1,"x":30,"y":45}]} 按 frames 原编号和顺序为每张图返回一条记录。请在所有图片中跟踪 subject 描述的同一目标，给出目标中心在原图上的百分比坐标。若目标为人脸，使用脸部中心。左上角为 (0,0)，右下角为 (100,100)。使用 0 至 100 的数字。目标缺失、遮挡或无法确定时，必须将该图的 x 和 y 都设为 null，不要推测、换目标或跳过图片。不要返回其他字段。',
+  ],
   scenes: [
     '镜头理解',
     '选定时间段的缩略图及时间',
@@ -71,7 +76,8 @@ export function createIntelligence(ask: Consent) {
     const { images, batchId, totalFrames, ...data } = input
     const json = JSON.stringify(data)
     if (json.length > 320000) throw Error('上下文过长，请缩小分析范围')
-    const shots = task === 'scenes' || task === 'reframe'
+    const follow = task === 'reframe' || task === 'tracking'
+    const shots = task === 'scenes' || follow
     if (
       shots &&
       (!Array.isArray(images) ||
@@ -88,7 +94,7 @@ export function createIntelligence(ask: Consent) {
     )
       throw Error('镜头缩略图无效')
     if (!shots && images !== undefined) throw Error('此任务不允许发送图片')
-    if (task === 'reframe') {
+    if (follow) {
       followSubject(data.subject)
       if (
         Object.keys(input).some((k) => !['subject', 'frames', 'images'].includes(k)) ||
@@ -102,7 +108,7 @@ export function createIntelligence(ask: Consent) {
             frame.id === i + 1,
         )
       )
-        throw Error('智能构图只接受主体描述和按序编号的缩略图')
+        throw Error(label + '只接受主体描述和按序编号的缩略图')
     }
     const count = shots ? (images as string[]).length : 0
     const batch = task === 'scenes' && typeof batchId === 'string' && batchId.length === 36 ? batchId : ''
@@ -129,7 +135,7 @@ export function createIntelligence(ask: Consent) {
         model +
         '\n将发送' +
         scope +
-        (task === 'reframe'
+        (follow
           ? '，本次共 ' + count + ' 张，未应用打码或其他效果。'
           : shots
             ? '，本次索引共 ' + total + ' 张。'

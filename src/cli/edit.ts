@@ -1,4 +1,5 @@
 import { setClipReframe, validateReframe, type Reframe } from '../core/reframe'
+import { trackingEdit } from './tracking'
 import { applyMix } from '../core/mixEdit'
 import { busNames, defaultChannel, validateMixer, type AudioBus } from '../core/mixer'
 import { parseCommands } from '../core/commands'
@@ -146,6 +147,8 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     added,
   })
   switch (kind) {
+    case 'tracking':
+      return { project: trackingEdit(p, t, step) }
     case 'reframe': {
       object(step, kind, ['kind', 'clip', 'frame', 'portrait'])
       const clip = t.clips[ordinal(step.clip, 'clip')]

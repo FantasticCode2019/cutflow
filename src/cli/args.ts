@@ -35,7 +35,7 @@ const commands: Record<string, [string, string, string?]> = {
   translate: ['<工程>', '--target 目标语言，翻译缺失字幕并保存', change + ' target layout allow-remote'],
   creative: [
     '<工程> <任务>',
-    'shorts、reframe、scenes、search、montage、beats、animation、speakers，默认只审阅',
+    'shorts、reframe、tracking、scenes、search、montage、beats、animation、speakers，默认只审阅',
     'out if-revision params apply allow-remote select',
   ],
   export: ['<工程>', '-o 新文件.mp4，可设 --start / --end 成片秒数', encode + ' start end'],
@@ -85,6 +85,18 @@ const mixerExample = {
     { time: 4, gain: 1 },
   ],
 }
+const trackingExample = {
+  kind: 'tracking',
+  clip: 1,
+  target: 'mosaic',
+  width: 25,
+  height: 30,
+  strength: 28,
+  keys: [
+    { time: 0, x: 25, y: 50 },
+    { time: 2, x: 75, y: 50 },
+  ],
+}
 const reframeExample = { kind: 'reframe', clip: 1, frame: { x: 35, y: 50 }, portrait: true }
 const captionStyleExample = {
   kind: 'caption-style',
@@ -118,6 +130,8 @@ export function usage(cmd?: string) {
     ...(cmd === 'creative'
       ? [
           '',
+          '智能跟踪会发送最多 8 张未经打码的原画缩略图和主体说明，需先审阅再离线应用。跟随贴纸传 target=sticker 和贴纸操作 id。',
+          `  cutflow creative demo.cutflow tracking --params '{"clip":1,"target":"mosaic","subject":"人脸"}' --allow-remote --json`,
           '竖版智能构图会发送跟随主体和选中片段的低清原画，最多 8 张，未应用打码或其他效果。审阅后传回 result.params 即可离线应用。',
           '  cutflow creative demo.cutflow reframe --params \'{"clip":1,"subject":"演讲者"}\' --allow-remote --json',
           '长片拆短片会向已配置的模型发送可见的完整台词、时间和要求。先审阅 result.shorts。',
@@ -135,6 +149,9 @@ export function usage(cmd?: string) {
     '素材  --role main 加入主画面，broll 和 sticker 只加入素材库。batch --only @1,@3 可显式选中贴纸。',
     '改字幕样式  通过 info --full 取得字幕 ID，可选 single、speaker 或 all，captionStyle 设为 null 可重置。',
     '样式步骤  ' + JSON.stringify(captionStyleExample),
+    '跟踪打码  ' +
+      JSON.stringify(trackingExample) +
+      '，time 是相对跟踪起点的成片秒，x/y 为画布中心百分比。可设 start/end 限定同片段成片范围。',
     '竖版构图  ' +
       JSON.stringify(reframeExample) +
       '，clip 从 1 开始，frame.keys 中 time 是原文件秒。frame 设为 null 可移除。',
@@ -176,6 +193,7 @@ export function schema() {
     },
     example,
     captionStyleExample,
+    trackingExample,
     reframeExample,
     mixerExample,
   }
