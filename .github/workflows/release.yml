@@ -1,37 +1,59 @@
-name: Signed installers
+name: Desktop Release
 
 on:
+  release:
+    types: [published]
+  push:
+    tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Build only, verify signed installers, or publish a stable release from main'
+        required: true
+        type: choice
+        options: [build, signed, publish]
+        default: build
 
 permissions:
   contents: read
 
+# GitHub's UI can create a tag and publish the release close together.
+# Never race two uploads or cancel a running build.
 concurrency:
-  group: cutflow-signed-installers
+  group: cutflow-release
   cancel-in-progress: false
 
 jobs:
   version:
-    if: github.repository == 'FantasticCode2019/cutflow' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'FantasticCode2019/cutflow' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.ref_type == 'tag' && !contains(github.ref_name, '-') && !github.event.release.prerelease))
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
+      signed: ${{ steps.read.outputs.signed }}
+      publish: ${{ steps.read.outputs.publish }}
+      complete: ${{ steps.read.outputs.complete }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - id: read
+      - name: Validate tag, lockfile and source commit
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode || 'publish' }}
+          SIGN_RELEASE: ${{ vars.CUTFLOW_SIGN_RELEASE }}
         run: |
-          node <<'NODE'
-          const {version} = require('./package.json')
-          if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
-            throw Error('Expected a stable major.minor.patch version in package.json')
-          }
-          require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + version + '\n')
-          NODE
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          node scripts/release.mjs prepare
 
   build:
     needs: version
+    if: needs.version.outputs.complete != 'true'
     environment: release
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
@@ -48,6 +70,7 @@ jobs:
     env:
       CUTFLOW_TEST_RUNTIME: '1'
       INSTALLER: Cutflow-${{ needs.version.outputs.version }}-${{ matrix.suffix }}
+      SIGNED: ${{ needs.version.outputs.signed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,23 +78,44 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Prepare the native runtime and test before signing
+          cache: npm
+      - name: Validate native platform and add runtime to PATH
         shell: bash
         run: |
-          set -euo pipefail
           test "$(node -p 'process.platform + "-" + process.arch')" = "${{ matrix.target }}"
-          npm ci
-          node node_modules/electron/install.js
-          npm run setup:ffmpeg
-          node scripts/setup-ffmpeg.mjs --verify
-          npm run setup:whisper
-          export PATH="$PWD/bin/${{ matrix.target }}:$PATH"
-          npm test
-          npm run test:asr
-          npm run build
+          node -e 'console.log(require("path").resolve("bin",process.argv[1]))' "${{ matrix.target }}" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run setup:ffmpeg
+      - run: node scripts/setup-ffmpeg.mjs --verify
+      - run: npm test
+      - run: npm run test:render
+      - run: npm run setup:whisper
+      - run: npm run test:asr
+      - run: npm run build
+
+      - name: Build macOS DMG with an ad-hoc signed app
+        if: runner.os == 'macOS' && env.SIGNED == 'false'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          node_modules/.bin/electron-builder --dir --publish never -c.electronDist=node_modules/electron/dist
+          node scripts/verify-app.mjs
+          ln -s /Applications release/mac-arm64/Applications
+          hdiutil create -volname "Cutflow ${{ needs.version.outputs.version }}" -srcfolder release/mac-arm64 \
+            -format UDZO -fs HFS+ "release/$INSTALLER"
+
+      - name: Build Windows NSIS installer
+        if: runner.os == 'Windows' && env.SIGNED == 'false'
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          & ./node_modules/.bin/electron-builder.cmd --win nsis --x64 --publish never "-c.electronDist=node_modules/electron/dist" "-c.nsis.artifactName=$env:INSTALLER"
 
       - name: Sign and notarize the app and DMG
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && env.SIGNED == 'true'
         shell: bash
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -111,7 +155,7 @@ jobs:
           spctl --assess --type open --context context:primary-signature --verbose "$dmg"
 
       - name: Sign the Windows app and NSIS installer with SHA-256
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.SIGNED == 'true'
         shell: bash
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
@@ -135,7 +179,7 @@ jobs:
           NODE
 
       - name: Verify Windows publisher, trust chain and timestamp
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.SIGNED == 'true'
         shell: pwsh
         env:
           EXPECTED: ${{ vars.WIN_CERT_THUMBPRINT }}
@@ -150,10 +194,41 @@ jobs:
             }
           }
 
+      - name: Verify final macOS image and test the bundled CLI Skill
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          dmg="release/$INSTALLER"
+          hdiutil verify "$dmg"
+          mount="$RUNNER_TEMP/cutflow-dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          codesign --verify --deep --strict "$mount/Cutflow.app"
+          export CUTFLOW_CLI="$mount/Cutflow.app/Contents/Resources/cutflow"
+          npm run pack:cli-skill
+          npm run test:cli-skill -- release/Cutflow-CLI-Skill.zip
+
+      - name: Verify installer and packaged application
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "release/$INSTALLER"
+          node scripts/verify-app.mjs
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            app=release/win-unpacked/Cutflow.exe
+          else
+            app=release/mac-arm64/Cutflow.app/Contents/MacOS/Cutflow
+          fi
+          CUTFLOW_APP=$(node -e 'console.log(require("path").resolve(process.argv[1]))' "$app")
+          export CUTFLOW_APP
+          npm run test:recovery
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signed-${{ matrix.target }}-${{ github.run_attempt }}
-          path: release/${{ env.INSTALLER }}
+          name: desktop-${{ matrix.target }}-${{ github.run_attempt }}
+          path: |
+            release/${{ env.INSTALLER }}
+            release/Cutflow-CLI-Skill.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -167,25 +242,50 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - name: Collect this attempt's signed artifacts and verify checksums
+      - name: Assemble both installers from this run attempt
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for target in darwin-arm64 win32-x64; do
             gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-              --name "signed-$target-$GITHUB_RUN_ATTEMPT" --dir installers
+              --name "desktop-$target-$GITHUB_RUN_ATTEMPT" --dir installers
           done
           cd installers
-          sha256sum "Cutflow-$VERSION-macOS-arm64.dmg" "Cutflow-$VERSION-Windows-x64.exe" > SHA256SUMS
+          sha256sum "Cutflow-$VERSION-macOS-arm64.dmg" "Cutflow-$VERSION-Windows-x64.exe" Cutflow-CLI-Skill.zip > SHA256SUMS
           sha256sum -c SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Cutflow-${{ env.VERSION }}-signed-${{ github.run_attempt }}
+          name: Cutflow-${{ env.VERSION }}-${{ github.run_attempt }}
           path: |
             installers/Cutflow-${{ env.VERSION }}-macOS-arm64.dmg
             installers/Cutflow-${{ env.VERSION }}-Windows-x64.exe
+            installers/Cutflow-CLI-Skill.zip
             installers/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  publish:
+    needs: [version, bundle]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish only after GitHub confirms every asset digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ needs.version.outputs.signed }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "Cutflow-$VERSION-$GITHUB_RUN_ATTEMPT" --dir installers
+          node scripts/release.mjs publish

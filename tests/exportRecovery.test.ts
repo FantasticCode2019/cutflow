@@ -295,6 +295,8 @@ test('enqueue acknowledgement survives abrupt process termination without gracef
     const [,state,output,request]=process.argv
     const queue=new ExportQueue(()=>{},state)
     await queue.enqueue(JSON.parse(request),output)
+    // Windows reports process termination as an exit code, not a POSIX signal.
+    if (process.platform==='win32') process.exit(99)
     process.kill(process.pid,'SIGKILL')
   `
   const child = spawnSync(
@@ -302,7 +304,9 @@ test('enqueue acknowledgement survives abrupt process termination without gracef
     ['--import', 'tsx', '--input-type=module', '-e', script, state, output, JSON.stringify(req)],
     { encoding: 'utf8', timeout: 20000 },
   )
-  assert.equal(child.signal, 'SIGKILL', child.stderr)
+  assert.ifError(child.error)
+  if (process.platform === 'win32') assert.equal(child.status, 99, child.stderr)
+  else assert.equal(child.signal, 'SIGKILL', child.stderr)
   const reviews: string[] = []
   const restored = await launch(undefined, undefined, (path) => reviews.push(path))
   const [item] = restored.list()
