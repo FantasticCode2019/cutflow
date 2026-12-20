@@ -23,6 +23,24 @@ cutflow review speech.cutflow --proposal rough.json --select 1 --apply \
   --if-revision "$BASE_REVISION" --digest "$APPROVED_DIGEST" -o short.cutflow --json
 ```
 
+## 自然语言贴纸与关键帧
+
+先检查成片时长和已有叠加轨。以下示例需要至少 5 秒。使用 `plan --local` 离线处理一张贴纸，用 `--proposal` 生成可在原工程中打开的提案。省略 `--proposal` 会直接编辑工程。也可在桌面端打开原工程，选择「审阅剪辑提案」。
+
+```sh
+cutflow plan demo.cutflow --local --prompt '第 2 到 5 秒右上角放一个跳动的爱心' --proposal heart.json --json
+cutflow review demo.cutflow --proposal heart.json --json
+cutflow review demo.cutflow --proposal heart.json --digest "$APPROVED_DIGEST" --apply -o heart.cutflow --json
+cutflow edit heart.cutflow --command '把刚才的爱心换成星星，移到左下角' --dry-run --json
+cutflow info heart.cutflow --full --json
+cutflow plan heart.cutflow --local --sticker "$STICKER_ID" --prompt '让它从左下角移到右上角' --proposal move.json --json
+```
+
+- 用审阅结果的 `result.digest` 替换 `$APPROVED_DIGEST`，用 `result.timeline.overlays` 中目标贴纸的操作 `id` 替换 `$STICKER_ID`。预演不会保存修改。图层标记 `layer.sticker` 应为真。多张同名贴纸请指定操作 ID。
+- 支持内置贴纸及已导入贴纸库的图片。自定义素材用引号注明完整文件名，例如「第 1 到 4 秒添加贴纸“树叶.png”，居中淡入」。动图自动循环。位置可用「左下角」或「X18% Y82%」，可同时说明缩放、不透明度、旋转和轨道。离线移动指令生成起止两个关键帧。
+- 经授权后可将 `--local` 换为 `--allow-remote`，用配置的模型一次规划多张贴纸及多点动画。只描述贴纸编辑，每张最多 16 个关键帧。素材用代号传给模型，指令原文也会发送。核对每项的时间和位置，再用 `review --select 1,3` 等方式采纳选定项。规划阶段不可指定新的本地文件路径。
+- CLI 的内置贴纸引用安装目录。移动应用或交接工程前，用 `cutflow package heart.cutflow --scope current -o 交付目录 --json` 连同当前素材打包。MCP 服务只允许授权工作目录内的素材。
+
 ## 服务接入
 
 CLI 读取环境变量或显式 `--config /路径/cli.env`，不会自动读取桌面钥匙串。仅在对应服务已获授权时使用下列请求。模型与密钥从同一配置来源读取，不要打印配置文件。

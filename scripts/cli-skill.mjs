@@ -103,13 +103,49 @@ async function verify(zip) {
   assert.equal(info.sequence.length, 2)
   const [overlay] = info.timeline.overlays
   assert.deepEqual([overlay.start, overlay.end, overlay.layer.sticker], [1, 5, true])
+  const motion = call([
+    'plan',
+    example.project,
+    '--local',
+    '--sticker',
+    overlay.id,
+    '--prompt',
+    '让它从左下角移到右上角',
+    '--proposal',
+    'move.json',
+  ])
+  assert.equal(motion.applied, false)
+  assert.equal(motion.steps[0].replace, true)
+  call([
+    'review',
+    example.project,
+    '--proposal',
+    'move.json',
+    '--digest',
+    motion.digest,
+    '--apply',
+    '-o',
+    'motion.cutflow',
+  ])
+  const moved = call(['info', 'motion.cutflow', '--full']).timeline.overlays
+  assert.equal(moved.length, 1)
+  assert.equal(moved[0].id, overlay.id)
+  assert.deepEqual(
+    moved[0].layer.keys.map((k) => [k.time, k.x, k.y]),
+    [
+      [0, 18, 82],
+      [4, 82, 18],
+    ],
+  )
   const [video] = call(['probe', example.output])
   assert.deepEqual([video.width, video.height, video.duration], [1280, 720, 7])
   assert.equal(call(['run', task], undefined, 3).code, 'CONFLICT')
   await writeFile(join(dest, 'SKILL.md'), 'local edits')
   assert.equal(spawnSync(installer, [], { cwd, env }).status, 1)
   assert.equal(await readFile(join(dest, 'SKILL.md'), 'utf8'), 'local edits')
-  console.log('CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render and no overwrite')
+  console.log(
+    'CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render, sticker keyframes and no overwrite',
+  )
 }
 
 try {

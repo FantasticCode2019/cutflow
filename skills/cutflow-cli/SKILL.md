@@ -25,5 +25,6 @@ description: 用 Cutflow CLI 在本机剪辑视频，创建或修改 .cutflow �
 
 ## 按需查阅
 
+- [自然语言贴纸与关键帧](references/workflows.md) 支持离线规划、替换、动画和跨端审阅。
 - [剪辑示例](references/editing.md) 涵盖拼接、字幕、GIF / PNG、已有工程和 FFmpeg 工具。
 - [字幕、AI 审阅与自动化](references/workflows.md) 涵盖转录、提案、批量任务、MCP、选区导出和打包。
