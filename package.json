@@ -28,6 +28,7 @@
     "test:caption-style": "node scripts/caption-style.mjs",
     "test:local-scope": "node scripts/local-scope.mjs",
     "test:proposal-review": "node scripts/proposal-review.mjs",
+    "test:folder-workflow": "node scripts/folder-workflow.mjs",
     "test:automation-ui": "node scripts/automation-ui.mjs",
     "test:transcription-scope": "node scripts/transcription-scope.mjs",
     "test:cli-interop": "node scripts/cli-interop.mjs",

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { Ban, CircleAlert, CircleCheck, Clock3, ListVideo, LoaderCircle, RotateCcw, X } from 'lucide-react'
 import { templates } from '../core/delivery'
 import type { QueueAction, QueueItem } from '../core/exportQueue'
 import { Icon, Modal, stamp } from './common'
+import { WorkflowEditor, type WorkflowSession } from './WorkflowEditor'
 import { AutomationJobs } from './AutomationJobs'
 import { encodingLabel } from './encoding'
 
@@ -21,15 +22,19 @@ function percent(item: QueueItem) {
 }
 
 export default function QueuePanel({
+  workflow,
   items,
   close,
   issue,
 }: {
+  workflow: RefObject<WorkflowSession | null>
   items: QueueItem[]
   close: () => void
   issue: string
 }) {
-  const [cli, showCli] = useState(false)
+  const [tab, show] = useState<'exports' | 'workflow' | 'cli'>('exports')
+  const [locked, lock] = useState(false)
+  const workflowOpen = tab === 'workflow'
   const [pending, setPending] = useState<QueueAction>()
   const [error, setError] = useState('')
   const running = items.filter((item) => item.status === 'running')
@@ -56,17 +61,37 @@ export default function QueuePanel({
   }
 
   return (
-    <Modal title="导出队列" close={close}>
-      <section className="export-queue">
+    <Modal
+      title="导出队列"
+      close={() => {
+        if (!locked) close()
+      }}
+    >
+      <section className={workflowOpen ? 'workflow-panel' : 'export-queue'}>
         <div className="queue-tabs" role="group" aria-label="任务类型">
-          <button type="button" aria-pressed={!cli} onClick={() => showCli(false)}>
+          <button
+            type="button"
+            disabled={locked}
+            aria-pressed={tab === 'exports'}
+            onClick={() => show('exports')}
+          >
             桌面导出
           </button>
-          <button type="button" aria-pressed={cli} onClick={() => showCli(true)}>
+          <button
+            type="button"
+            disabled={locked}
+            aria-pressed={workflowOpen}
+            onClick={() => show('workflow')}
+          >
+            批量工作流
+          </button>
+          <button type="button" disabled={locked} aria-pressed={tab === 'cli'} onClick={() => show('cli')}>
             命令行任务
           </button>
         </div>
-        {cli ? (
+        {workflowOpen ? (
+          <WorkflowEditor session={workflow} lock={lock} tasks={() => show('cli')} />
+        ) : tab === 'cli' ? (
           <AutomationJobs close={close} />
         ) : (
           <>

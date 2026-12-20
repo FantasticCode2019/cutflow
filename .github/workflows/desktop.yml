@@ -76,6 +76,7 @@ jobs:
             npm run test:brand-library
             npm run test:stickers
             npm run test:automation-ui
+            npm run test:folder-workflow
             npm run test:clipboard
             npm run test:caption-style
             npm run test:local-scope

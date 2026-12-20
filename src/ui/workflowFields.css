@@ -1,0 +1,189 @@
+.workflow-fields {
+  container: workflow-fields / inline-size;
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  font-size: 12px;
+  min-width: 0;
+}
+.workflow-fields .wf-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.workflow-fields h3 {
+  margin: 0;
+  flex: none;
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 14px;
+}
+.wf-title small {
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.wf-title button {
+  margin-left: auto;
+  flex: none;
+  padding: 5px 9px;
+  color: var(--accent);
+  background: var(--tint);
+}
+.workflow-fields .wf-title button:enabled:hover {
+  background: color-mix(in srgb, var(--tint), var(--accent) 10%);
+}
+.workflow-fields svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.wf-empty {
+  margin-top: 2px;
+  text-align: center;
+  color: var(--muted);
+  padding: 14px 6px;
+  border: 1px dashed var(--edge);
+  border-radius: 8px;
+}
+.wf-render-line,
+.wf-step-line {
+  display: grid;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 6px;
+}
+.wf-step-line {
+  grid-template-columns: 22px 92px 66px repeat(3, minmax(0, 1fr)) 78px;
+}
+.wf-render-line {
+  grid-template-columns: 22px minmax(0, 1.16fr) minmax(148px, 1fr) 78px 72px 26px;
+}
+.wf-columns {
+  color: var(--muted);
+  font-size: 11px;
+  padding-top: 2px;
+}
+.wf-item {
+  padding-block: 6px;
+  border-radius: 7px;
+  background: var(--raised);
+}
+.wf-order,
+.wf-empty-cell {
+  color: var(--muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.workflow-fields .wf-item:focus-within .wf-order {
+  color: var(--accent);
+}
+.workflow-fields .wf-item :is(input, select),
+.workflow-fields .wf-project :is(input, select) {
+  margin: 0;
+  border-radius: 5px;
+  height: 28px;
+  width: 100%;
+  padding: 4px 6px;
+  background-color: var(--bg);
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.workflow-fields .wf-item :is(input, select):invalid {
+  border-color: var(--danger);
+}
+.workflow-fields .wf-item select,
+.workflow-fields .wf-project select {
+  text-overflow: ellipsis;
+  padding-right: 2px;
+}
+.wf-number {
+  position: relative;
+}
+.wf-number input[type='number']::-webkit-inner-spin-button {
+  appearance: none;
+}
+.workflow-fields .wf-number:has(span) input[type='number'] {
+  padding-right: 19px;
+}
+.wf-number span {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.wf-actions {
+  display: flex;
+}
+.workflow-fields .icon {
+  width: 26px;
+  height: 28px;
+}
+.workflow-fields .wf-remove:enabled:hover {
+  color: var(--danger);
+}
+.workflow-fields label.wf-caption,
+.workflow-fields .wf-project label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  width: auto;
+  white-space: nowrap;
+}
+.workflow-fields .wf-caption {
+  grid-column: 2/-1;
+}
+.wf-project {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) 124px 113px;
+  column-gap: 12px;
+  margin-top: 5px;
+}
+.workflow-fields .wf-project input[type='checkbox'] {
+  accent-color: var(--accent);
+  padding: 0;
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+.wf-project input:disabled {
+  opacity: 0.5;
+}
+@container workflow-fields (max-width: 601px) {
+  .wf-render-line {
+    gap: 4px;
+    grid-template-columns: 16px minmax(0, 1.14fr) minmax(0, 1fr) 70px 64px 26px;
+  }
+  .workflow-fields .wf-render-line :is(input, select) {
+    padding-left: 4px;
+    font-size: 11px;
+  }
+}
+@container workflow-fields (max-width: 515px) {
+  .wf-step-line,
+  .wf-render-line {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .wf-step-line {
+    grid-template-columns: 16px 80px 58px repeat(3, minmax(0, 1fr)) 72px;
+  }
+  .wf-render-line {
+    grid-template-columns: 16px minmax(0, 1.2fr) minmax(0, 1fr) 70px 66px 24px;
+  }
+  .workflow-fields .icon {
+    width: 24px;
+  }
+  .wf-project {
+    gap: 7px;
+    grid-template-columns: auto 1fr;
+  }
+  .workflow-fields .wf-project label:has(select) {
+    grid-column: 1/-1;
+  }
+}

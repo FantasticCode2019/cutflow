@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ListVideo } from 'lucide-react'
+import type { WorkflowSession } from './WorkflowEditor'
 import type { QueueItem } from '../core/exportQueue'
 import './exportQueue.css'
 
@@ -20,6 +21,7 @@ export function QueueControls({
   open: () => void
   close: () => void
 }) {
+  const workflow = useRef<WorkflowSession | null>(null)
   const api = window.cutflow
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [issue, setIssue] = useState('')
@@ -58,7 +60,7 @@ export function QueueControls({
       {visible &&
         createPortal(
           <Suspense fallback={null}>
-            <QueuePanel items={queue} close={close} issue={issue} />
+            <QueuePanel workflow={workflow} items={queue} close={close} issue={issue} />
           </Suspense>,
           document.body,
         )}
