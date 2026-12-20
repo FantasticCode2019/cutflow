@@ -16,3 +16,5 @@ build/icon.png
 
 /examples/cutflow-demo.cutflow
 /examples/cutflow-demo.mp4
+/examples/automation-*.cutflow
+/examples/automation-*.mp4

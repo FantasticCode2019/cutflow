@@ -28,6 +28,16 @@ npm run build:cli
 
 程序可用 `cutflow run - --json` 通过标准输入提交任务，或用 `cutflow schema --json` 查询命令和选项。外部服务需单独配置并显式传入 `--allow-remote`。参阅[命令行与程序调用指南](docs/cli.md)、[剪辑步骤](docs/cli-editing.md)和[示例任务](examples/cli-quickstart.json)。
 
+可用[批量工作流](docs/automation.md)一次生成两个可编辑工程和三份成片，任务在桌面「导出队列 → 命令行任务」中可见。
+
+```sh
+./dist/cli.cjs workflow run examples/automation.json --dry-run --json
+./dist/cli.cjs workflow run examples/automation.json --background --json
+./dist/cli.cjs jobs list --json
+```
+
+[AI 提案](docs/proposals.md)支持逐步审阅、修改和采纳。[工程保护](docs/project-conflict.md)会拦截旧窗口覆盖新版本。外部助手可通过[本地 MCP 服务](docs/mcp-server.md)在指定目录预演剪辑，另存、导出和外部模型请求需分别授权。
+
 ## 接入模型和智能创作
 
 - 打开「设置中心 → 剪辑模型」，配置兼容 Chat Completions 的地址和模型。启用后，助手默认用这个模型规划剪辑。字幕翻译、智能选句、说话人校对建议和智能创作共用相同配置。
@@ -236,7 +246,7 @@ Mac 的硬件编码使用 VideoToolbox，适用于直接导出、批量处理和
 - **服务开关**　`CUTFLOW_ASR_MODE` 可设为 `local`、`remote` 或 `off`，`CUTFLOW_LLM_MODE` 可设为 `remote` 或 `off`。系统或开发环境托管的配置在设置中心只读。未显式选择模式时沿用下方自动查找顺序。
 - **媒体工具**可通过 `CUTFLOW_FFMPEG` 和 `CUTFLOW_FFPROBE` 指定绝对路径。其后依次查找资源目录下的平台子目录、旧版 `bin`、macOS 常用目录和系统 PATH。
 - **语音识别**优先使用显式设置的 `CUTFLOW_WHISPER_MODEL`，可用 `CUTFLOW_WHISPER_BIN` 指定 whisper-cli。未指定模型时，若设置了 `CUTFLOW_ASR_URL` 就使用该服务，否则自动查找内置识别器及模型。本地识别失败不会自动改用服务。
-- **可选语音服务**使用 `CUTFLOW_ASR_MODEL`（默认 `whisper-1`）和 `CUTFLOW_ASR_KEY`。语音指令会发送本次录音。视频转录要求服务支持 `verbose_json` 分段时间戳，确认后会发送当前序列的完整原声音轨，**包括已剪掉的部分**。不会附带画面、配乐或文件名。
+- **可选语音服务**使用 `CUTFLOW_ASR_MODEL`（默认 `whisper-1`）和 `CUTFLOW_ASR_KEY`。语音指令会发送本次录音。视频转录要求服务支持 `verbose_json` 分段时间戳，默认发送成片保留且未静音的主轨原声。可[限定选区](docs/transcription-scope.md)，选择原片整轨会**包括已剪掉的部分**。不会附带画面、配乐或文件名。
 - **可选模型规划**需配置 `CUTFLOW_LLM_URL`、`CUTFLOW_LLM_MODEL`，按需设置 `CUTFLOW_LLM_KEY`。服务需支持 Chat Completions 的 JSON 对象输出。启用后默认选用该模型。普通指令规划会发送指令、片段时间及参数、播放头、选区、匿名素材编号、时长、画面标签及音乐风格匹配。勾选「附带成片逐字稿节选」才会发送完整保留的语句，最多 80 条、每条最多 80 个字符。应用不会自动附加素材文件、文件名或路径。
 
 - **可选字幕翻译**　使用上述模型配置。确认框列出服务地址、模型、字幕句数和批次。请求包含目标语言及缺译的字幕原文，不含音视频、时间码、文件名、已有译文或历史对话。已发出的请求无法撤回，服务可能计费。
@@ -267,6 +277,8 @@ npm start
 | `npm run build` | 构建界面、主进程、preload、CLI 和应用图标 |
 | `npm run build:cli` / `npm run test:cli` | 单独构建命令行并验证工程、剪辑、导出与异常处理，可设置 CUTFLOW_CLI 指向包内入口 |
 | `npm run test:cli-interop` | 检查 CLI 与桌面端交替读写、撤销、重做和保存 |
+| `npm run test:automation` / `test:automation-ui` / `test:mcp-server` | 检查批量处理、重试、桌面队列与 MCP 权限 |
+| `npm run test:project-conflict` / `test:proposal-review` / `test:transcription-scope` | 检查保存冲突、AI 审阅和实际发送的选区音频 |
 | `npm run smoke` | 构建后运行桌面集成测试，验证真实解码、剪辑和导出。可设置 `CUTFLOW_APP` 指向打包后的可执行文件 |
 | `npm run test:workflow` | 构建后运行逐字稿、语音和导出桌面流程，需先准备离线识别资源 |
 | `npm run test:voice` | 用模拟麦克风检查录音中的本地草稿、取消、失焦和原始输入恢复。可指定 `CUTFLOW_COMMAND_FIXTURE` 为说「请帮我删除开头两秒」的中文 WebM 样片，验证完整指令只执行一次 |

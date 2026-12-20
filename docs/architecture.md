@@ -53,7 +53,9 @@ flowchart TD
 
 `core` 不加载 UI、React、Electron 或 Node 系统模块。编辑器与主进程共享剪辑规则。原有 [media.ts](../src/desktop/media.ts) 仍导出媒体工具，内部实现直接依赖所需模块。
 
-[CLI](cli.md) 直接调用核心规则和桌面端的文件、媒体与服务模块，独立管理配置和信号。无窗口渲染用原生 Canvas 调用与预览共享的字幕、图形绘制函数。架构测试限制 CLI 对 UI 的依赖。工程写回时，[文件模块](../src/cli/io.ts) 使用 .cli.lock 协调多个 CLI 写入者，替换前复查原文件。桌面端不持有这把锁，交接前应保存并关闭旧窗口。
+[CLI](cli.md) 直接调用核心规则和桌面端的文件、媒体与服务模块，独立管理配置和信号。无窗口渲染用原生 Canvas 调用与预览共享的字幕、图形绘制函数。架构测试限制 CLI 对 UI 的依赖。[工程写入模块](../src/desktop/projectWrites.ts) 使用 `.cli.lock` 协调桌面和 CLI 写入，替换前复查原文件。IPC 传递打开时的版本，冲突时可保留独立草稿后重载。
+
+[工作流](../src/cli/pipeline.ts) 将清单展开为剪辑任务。[后台进程](../src/cli/jobs.ts) 按步骤保存检查点，桌面队列通过 [IPC](../src/desktop/ipc/automation.ts) 和 CLI 共用[任务状态](../src/desktop/automation.ts)。[本地 MCP 服务](mcp-server.md) 在单独进程里约束工作目录、工具权限和临时提案，复用相同的编辑、工程和导出实现。
 
 ## A01 · 增加通信接口
 

@@ -1,6 +1,8 @@
 # Cutflow CLI
 
-在终端和自动化程序中剪辑视频。命令行与桌面端共用工程、轨道锁、剪辑规则、字幕绘制代码和 FFmpeg 渲染器。CLI 一次处理一个请求，退出后文件可交给另一进程。编辑已经在桌面打开的工程时，请先保存并关闭，防止旧窗口再次保存时覆盖新版本。
+在终端和自动化程序中剪辑视频。命令行与桌面端共用工程、轨道锁、剪辑规则、字幕绘制代码和 FFmpeg 渲染器。同一份工程可由多个进程打开，保存时会检查磁盘版本。后台任务可在提交进程退出后继续运行。
+
+[工程写入冲突](project-conflict.md) · [AI 提案与审阅](proposals.md) · [转录范围](transcription-scope.md) · [批量流程与任务](automation.md) · [MCP 服务端](mcp-server.md)
 
 ## 开始使用
 
@@ -54,9 +56,10 @@ cutflow export demo.cutflow -o final.mp4 --height 1080 --progress
 | name、ratio、fps | 工程名称、画幅与帧率。画幅可选 original、16:9、9:16、1:1 |
 | inputs | 依次追加的路径字符串或对象。对象含 path、可选的文件内 in / out 秒数或 library 布尔值 |
 | subtitles | 在拼接原片上导入 UTF-8 SRT 或 VTT |
-| tasks | 按顺序运行助手任务，例如 `[{"task":"transcribe","language":"zh"},{"task":"silence"}]`。支持 transcribe、silence、rough、translate、plan。参数用 language、prompt、at、includeText、target、layout 或 local |
+| tasks | 按顺序运行助手任务，例如 `[{"task":"transcribe","language":"zh"},{"task":"silence"}]`。支持 transcribe、silence、rough、translate、plan、edit 和 creative。转录可指定 scope，选区还需 start、end。另见[工作流](automation.md) |
 | steps | 在助手任务之后执行的结构化剪辑步骤 |
-| project、output | 新建工程和新 MP4 路径，至少指定一个。使用 --dry-run 时可省略 |
+| project、output | 新建工程和新 MP4 路径。project、output、renders 至少指定一个，使用 --dry-run 时可省略 |
+| renders | 最多 20 份额外导出，每一项指定 file 和可选的导出参数 |
 | export | 可选的 height、fps、codec、quality、bitrate、hardware、template、start、end。需要 output |
 
 下例直接由 Python 传入参数，无需拼接 shell 字符串。也可以使用任意能创建子进程并读写管道的语言。
@@ -100,7 +103,7 @@ cutflow srt demo.cutflow --target en -o translated.srt
 
 这些命令可以单独使用。导入的字幕按拼接原片计时，导出的 SRT 按成片计时，剪过的成片字幕不能直接当成原片字幕导回。识别语言支持 auto、zh、en。重新转录或导入会重建逐字稿与关联字幕，保留手工字幕。翻译只补缺失译文，排版可选 source-first、translation-first、translation、source。[字幕说明](ai-captions.md)列出匹配规则。
 
-`edit --command` 使用本地中文规则，`plan --prompt` 使用配置的模型。普通模型指令默认不发逐字稿，参数 `--include-text` 可附加节选。目标时长粗剪默认在已配置时使用模型选择完整语句，`--local` 要求全程本机处理。没有逐字稿时会先识别。**远程识别可能发送完整原声音轨，包括被剪掉的内容。**
+`edit --command` 使用本地中文规则，`plan --prompt` 使用配置的模型。普通模型指令默认不发逐字稿，参数 `--include-text` 可附加节选。目标时长粗剪默认在已配置时使用模型选择完整语句，`--local` 要求全程本机处理。没有逐字稿时会先识别。远程转录默认只发送成片保留且未静音的主轨原声。`transcribe --scope selection --start 2 --end 5` 限定成片选区。**`--scope full` 会发送包括已剪掉内容在内的完整原声。**
 
 ## 创作提案和审核
 
@@ -163,5 +166,5 @@ CLI 默认不读取桌面端钥匙串，也不自动读取当前目录的配置�
 - `cutflow schema --json` 返回协议版本、命令、选项和任务示例。加 `--json` 后，成功时 stdout 为 `{"ok":true,"command":"info","result":{...}}`，失败时为 `{"ok":false,"error":{"code":"USAGE","message":"..."}}`。输出可能含原片路径、台词和提示词，请按需保存。
 - `--progress` 在 stderr 写入进度行。调用程序只解析 stdout，stderr 还可能有系统诊断。Ctrl+C 取消正在运行的任务。
 - 退出码 0 表示成功，1 表示处理失败，2 表示用法或输入错误，3 表示输出或版本冲突，4 表示未授权远程调用，130 和 143 表示中断。
-- 读取 `info --json` 的 result.revision，再给修改命令传 `--if-revision`。同时写入的 CLI 进程会在提交时复查文件版本。避免其他程序在写入中途更改文件。写入期间强制断电或终止可能留下临时目录或 .cli.lock，请确认没有写入进程后再清理。
+- 读取 `info --json` 的 result.revision，再给修改命令传 `--if-revision`。CLI 和桌面端提交时共用写入锁并复查文件版本。避免其他程序在写入中途更改文件。写入期间强制断电或终止可能留下临时目录或 .cli.lock，请确认没有写入进程后再清理。
 - `npm run build:cli && npm run test:cli` 可验证 Node 入口。Mac 测试设置 CUTFLOW_CLI 为应用内入口、CUTFLOW_APP 为应用主程序，再运行 `npm run test:cli` 及 `npm run test:cli-interop`。

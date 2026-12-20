@@ -1,0 +1,35 @@
+{
+  "jobs": [
+    {
+      "name": "海边的两种画幅",
+      "inputs": [{ "path": "../samples/veo_sea.mp4", "in": 0.5, "out": 5.5 }],
+      "tasks": [
+        {
+          "task": "edit",
+          "steps": [
+            { "kind": "cut", "start": 0, "end": 0.5 },
+            { "kind": "motion", "start": 0.5, "end": 5, "value": 1.06 }
+          ]
+        },
+        {
+          "task": "creative",
+          "kind": "animation",
+          "params": { "layers": [{ "start": 0.2, "end": 2, "text": "傍晚的海", "style": "chapter" }] }
+        }
+      ],
+      "project": "automation-sea.cutflow",
+      "renders": [
+        { "file": "automation-wide.mp4", "height": 720 },
+        { "file": "automation-portrait.mp4", "height": 720, "template": "shorts" }
+      ]
+    },
+    {
+      "name": "雨夜",
+      "inputs": [{ "path": "../samples/veo_rain.mp4", "in": 0, "out": 4 }],
+      "steps": [{ "kind": "caption", "start": 0.5, "end": 3.5, "text": "雨落在街灯下。" }],
+      "project": "automation-rain.cutflow",
+      "output": "automation-rain.mp4",
+      "export": { "height": 720 }
+    }
+  ]
+}
