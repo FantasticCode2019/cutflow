@@ -22,7 +22,12 @@ export function useEditorPlayback(project: Project, edited: Timeline, pause: () 
     [candidate, project],
   )
   const timeline = useMemo(
-    () => (candidate ? compile(displayed) : original ? compile({ ...displayed, operations: [] }) : edited),
+    () =>
+      candidate
+        ? compile(displayed)
+        : original
+          ? compile({ ...displayed, operations: [], mixer: undefined })
+          : edited,
     [candidate, displayed, edited, original],
   )
 

@@ -75,6 +75,7 @@ export interface Operation {
   /** Only unfinished, automatically generated steps can be rebuilt after an edit. */
   autoPlan?: { id: string; kind: 'music' | 'fade' | 'motion' | 'overlay' | 'duck' | 'transition' }
   batchId?: string
+  audioShift?: number
   detached?: boolean
   /** Playback in-point for a timed music or B-roll layer. */
   mediaOffset?: number
@@ -96,6 +97,7 @@ export interface Operation {
 }
 export type SourceRange = { in: number; out: number }
 export interface Project {
+  mixer?: import('./mixer').Mixer
   /** Optional per-project usage overrides. Media decoding stays independent. */
   mediaRoles?: Record<string, import('./mediaRoles').MediaRole>
   fps?: number
@@ -115,6 +117,7 @@ export interface Project {
   ratio: '16:9' | '9:16' | '1:1' | 'original'
 }
 export interface Variant {
+  mixer?: import('./mixer').Mixer
   fps?: number
   id: string
   name: string
@@ -157,6 +160,7 @@ export interface Cue {
   text: string
 }
 export interface Music {
+  floating?: true
   detached?: boolean
   mediaOffset?: number
   /** Detached recordings follow their source shot through speed edits and overlapping joins. */
@@ -169,6 +173,7 @@ export interface Music {
   volume: number
 }
 export interface Timeline {
+  mixer?: import('./mixer').Mixer
   fps?: number
   /** Preview-only slices keep bitmap IDs from the full project clock. */
   graphicWindows?: Cue[]

@@ -1,3 +1,4 @@
+import { shiftedRecording, validateMixer } from './mixer'
 import { wordCaptions, validateWordCut } from './wordCaptions'
 import { validateCaptionStyle } from './captionStyle'
 import { sourceSpans } from './sequence'
@@ -36,6 +37,11 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
     if (op.kind !== 'caption') throw Error('只有字幕可以使用字幕样式')
     validateCaptionStyle(op.captionStyle)
   }
+  if (
+    op.audioShift !== undefined &&
+    (!op.detached || !Number.isFinite(op.audioShift) || Math.abs(op.audioShift) > 30)
+  )
+    throw Error('分离音频偏移无效')
   if (op.detached !== undefined && (op.kind !== 'music' || typeof op.detached !== 'boolean'))
     throw Error('分离音频标记无效')
   if (op.layer !== undefined && op.kind !== 'overlay') throw Error('只有叠加画面可以使用视频轨道')
@@ -298,6 +304,10 @@ function projectRecording(t: Timeline, op: Operation, audio: Asset) {
 export function compile(project: Project): Timeline {
   const { spans, assets, duration } = sources(project)
   const t: Timeline = { clips: [], captions: [], music: [], duration: 0, sourceDuration: duration }
+  if (project.mixer !== undefined) {
+    validateMixer(project.mixer)
+    t.mixer = project.mixer
+  }
   if (project.fps !== undefined) t.fps = project.fps
   if (!spans.length) return t
 
@@ -475,5 +485,12 @@ export function compile(project: Project): Timeline {
   if (t.overlays?.some((o) => o.layer)) stackLayers(t.overlays)
   // A user can re-enable a previous detachment after extracting a new one.
   checkRecordings(t)
+  if (t.music.length) {
+    const offsets = new Map(
+      layers.filter((op) => op.detached && op.audioShift).map((op) => [op.id, op.audioShift!]),
+    )
+    if (offsets.size)
+      t.music = t.music.flatMap((take) => shiftedRecording(take, offsets.get(take.id) ?? 0, t.duration))
+  }
   return t
 }

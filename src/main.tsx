@@ -1,9 +1,11 @@
+import { applyMix } from './core/mixEdit'
 import { useHandsFree } from './ui/useHandsFree'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { appendScene } from './core/scenes'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUpFromLine,
+  AudioLines,
   Wrench,
   Settings,
   FilePlus2,
@@ -78,6 +80,7 @@ const LayerInspector = lazy(() => import('./ui/LayerInspector').then((m) => ({ d
 const StickerPanel = lazy(() => import('./ui/StickerPanel'))
 const CreativeStudio = lazy(() => import('./ui/CreativeStudio').then((m) => ({ default: m.CreativeStudio })))
 const SettingsCenter = lazy(() => import('./ui/SettingsCenter').then((m) => ({ default: m.SettingsCenter })))
+const MixerPanel = lazy(() => import('./ui/Mixer').then((m) => ({ default: m.MixerPanel })))
 const EffectPanel = lazy(() => import('./ui/EffectPanel').then((m) => ({ default: m.EffectPanel })))
 
 function App() {
@@ -91,6 +94,7 @@ function App() {
     | 'settings'
     | 'proof'
     | 'nearby'
+    | 'mix'
     | 'queue'
     | 'speakers'
     | 'proposal'
@@ -695,6 +699,17 @@ function App() {
           <Wrench />
           工具
         </button>
+        <Icon
+          title="混音台"
+          disabled={!!candidate || original || !!loading || !edited.duration}
+          onClick={() => {
+            pause()
+            clock.pause()
+            show('mix')
+          }}
+        >
+          <AudioLines />
+        </Icon>
         <QueueControls
           visible={dialog === 'queue'}
           close={close}
@@ -1123,6 +1138,25 @@ function App() {
             busy={setExporting}
             time={clock.time}
             selection={original ? undefined : range}
+          />
+        )}
+        {dialog === 'mix' && (
+          <MixerPanel
+            project={editor.lockedProject}
+            timeline={edited}
+            clock={clock}
+            peaks={peaks}
+            selection={range}
+            close={close}
+            apply={(mixer, shifts) => {
+              try {
+                const next = applyMix(p, mixer, shifts)
+                clock.pause()
+                if (commit({ mixer: next.mixer, operations: next.operations }, '调整逐轨混音')) close()
+              } catch (error) {
+                report(error)
+              }
+            }}
           />
         )}
         {dialog === 'export' && (

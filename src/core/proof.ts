@@ -1,3 +1,4 @@
+import { sliceMixer } from './mixer'
 import { editFps } from './editClock'
 import { graphicCues } from './graphics'
 import type { Timeline } from './types'
@@ -62,6 +63,7 @@ function guards(t: Timeline, total: number) {
   for (const tr of t.transitions ?? []) protect(tr, 1)
   for (const fade of t.fades ?? []) protect(fade)
   for (const clip of t.clips) if (clip.speed !== 1) protect(clip)
+  for (const take of t.music) if (take.floating && (take.speed ?? 1) !== 1) protect(take)
   for (const effect of t.effects ?? []) if (effect.assetId) protect(effect)
   for (const cue of t.captions)
     if (cue.emphasis) protect({ start: cue.start, end: Math.min(cue.end, cue.start + 9 / fps) })
@@ -121,6 +123,7 @@ export function sliceTimeline(t: Timeline, first: number, after: number, fps = 3
   })
   return {
     fps: t.fps,
+    ...(t.mixer && { mixer: sliceMixer(t.mixer, from, to) }),
     duration: rebase(to),
     sourceDuration: t.sourceDuration,
     clips,

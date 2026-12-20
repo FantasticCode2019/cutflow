@@ -1,3 +1,5 @@
+import { applyMix } from '../core/mixEdit'
+import { busNames, defaultChannel, validateMixer, type AudioBus } from '../core/mixer'
 import { parseCommands } from '../core/commands'
 import { applyCaptionStyle, defaultCaptionStyle, validateCaptionStyle } from '../core/captionStyle'
 import { checkProject } from '../core/document'
@@ -142,6 +144,22 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     added,
   })
   switch (kind) {
+    case 'mixer': {
+      object(step, kind, ['kind', 'bus', 'gain', 'muted', 'solo', 'keys'])
+      const key = text(step.bus, 'bus')
+      if (!Object.hasOwn(busNames, key)) invalid('bus 仅支持 sound、recording 或 music')
+      const bus = key as AudioBus
+      const { kind: _, bus: __, ...fields } = step
+      if (!Object.keys(fields).length) invalid('请设置 gain、muted、solo 或 keys')
+      const mixer: unknown = { ...p.mixer, [bus]: { ...(p.mixer?.[bus] ?? defaultChannel()), ...fields } }
+      validateMixer(mixer)
+      return { project: applyMix(p, mixer, {}) }
+    }
+    case 'audio-shift': {
+      object(step, kind, ['kind', 'id', 'seconds'])
+      if (typeof step.seconds !== 'number') invalid('请提供分离音频偏移秒数')
+      return { project: applyMix(p, p.mixer, { [text(step.id, 'id')]: step.seconds }) }
+    }
     case 'caption-style': {
       object(step, kind, ['kind', 'id', 'scope', 'captionStyle'])
       const id = text(step.id, 'id')

@@ -75,6 +75,16 @@ export const example = {
   output: 'demo.mp4',
   export: { height: 720 },
 }
+const mixerExample = {
+  kind: 'mixer',
+  bus: 'music',
+  gain: 0.8,
+  keys: [
+    { time: 0, gain: 1 },
+    { time: 2, gain: 0.25 },
+    { time: 4, gain: 1 },
+  ],
+}
 const captionStyleExample = {
   kind: 'caption-style',
   id: '<字幕操作 ID>',
@@ -113,6 +123,8 @@ export function usage(cmd?: string) {
     '素材  --role main 加入主画面，broll 和 sticker 只加入素材库。batch --only @1,@3 可显式选中贴纸。',
     '改字幕样式  通过 info --full 取得字幕 ID，可选 single、speaker 或 all，captionStyle 设为 null 可重置。',
     '样式步骤  ' + JSON.stringify(captionStyleExample),
+    '混音步骤  ' + JSON.stringify(mixerExample),
+    '逐轨混音支持 sound、recording 和 music。audio-shift 通过 id 和 seconds 调整分离音频的切入时间。',
     '任务  cutflow run job.json  ·  ' + JSON.stringify(example),
     '详细说明  https://github.com/FantasticCode2019/cutflow/blob/main/docs/cli.md',
   ].join('\n')
@@ -149,6 +161,7 @@ export function schema() {
     },
     example,
     captionStyleExample,
+    mixerExample,
   }
 }
 export function parse(argv: string[]) {

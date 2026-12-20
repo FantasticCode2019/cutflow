@@ -1,4 +1,17 @@
+import { recordingGain } from './detach'
+import { mixGain } from './mixer'
 import type { Asset, Clip, Music, Timeline } from './types'
+
+export function clipPlaybackGain(t: Timeline, clip: Clip, time: number) {
+  return clip.volume * mixGain(t.mixer, 'sound', time)
+}
+
+// A non-looping decoder can alternate between a detached recording and the
+// original sound of an overlapping shot. Route the active take on each tick.
+export function lanePlaybackGain(t: Timeline, take: Music, loop: boolean, time: number) {
+  if (loop) return take.volume * mixGain(t.mixer, 'music', time)
+  return recordingGain(t, take, time) * mixGain(t.mixer, take.detached ? 'recording' : 'sound', time)
+}
 
 // Adjacent cuts can share one decoder. Two overlapping shots need separate
 // decoders even when they reference the same recording and operation ID.

@@ -19,6 +19,7 @@
     "test:automation": "node scripts/automation.mjs",
     "test:mcp-server": "node scripts/mcp-server.mjs",
     "test:project-conflict": "node scripts/project-conflict.mjs",
+    "test:mixer": "node scripts/mixer.mjs",
     "test:effect-preview": "node scripts/effect-preview.mjs",
     "test:offline-media": "node scripts/offline-media.mjs",
     "test:brand-library": "node scripts/brand-library.mjs",

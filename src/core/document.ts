@@ -25,9 +25,10 @@ export const blank = (): Project => ({
 // Explicitly clear optional fields when a full-source edit replaces a trim.
 type Edit = Pick<
   Variant,
-  'fps' | 'sequence' | 'ranges' | 'operations' | 'ratio' | 'transcript' | 'subtitleLibrary'
+  'mixer' | 'fps' | 'sequence' | 'ranges' | 'operations' | 'ratio' | 'transcript' | 'subtitleLibrary'
 >
 export function editSnapshot({
+  mixer,
   fps,
   sequence,
   ranges,
@@ -36,15 +37,19 @@ export function editSnapshot({
   transcript,
   subtitleLibrary,
 }: Edit): Edit {
-  return { fps, sequence, ranges, operations, ratio, transcript, subtitleLibrary }
+  return { mixer, fps, sequence, ranges, operations, ratio, transcript, subtitleLibrary }
 }
 
 // Only the outer file carries the compatibility marker. In-memory edits
 // (including undo rows) continue to use the original Project schema version.
 export function editVersion(
-  project: Pick<Project, 'fps' | 'trackLocks' | 'subtitleLibrary' | 'ranges' | 'operations' | 'versions'>,
+  project: Pick<
+    Project,
+    'mixer' | 'fps' | 'trackLocks' | 'subtitleLibrary' | 'ranges' | 'operations' | 'versions'
+  >,
 ) {
   const edits = [project, ...(project.versions ?? [])]
+  if (edits.some((edit) => edit.mixer || edit.operations.some((op) => op.audioShift !== undefined))) return 8
   if (edits.some((edit) => edit.operations.some((op) => op.captionStyle))) return 7
   // Earlier readers would silently truncate stickers to the original duration.
   if (edits.some((edit) => edit.operations.some((op) => op.layer?.sticker))) return 6

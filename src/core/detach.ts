@@ -7,7 +7,7 @@ const epsilon = 1e-8
 const sourceEnd = (m: Music) => m.sourceStart! + (m.end - m.start) * (m.speed ?? 1)
 
 export function checkRecordings(t: Timeline) {
-  const recordings = t.music.filter((m) => m.detached)
+  const recordings = t.music.filter((m) => m.detached && !m.floating)
   const overlap = !!t.transitions?.length
   if (overlap && recordings.some((m) => !Number.isFinite(m.sourceStart)))
     throw Error('交叠转场中的分离音轨缺少原片时间')
@@ -60,7 +60,7 @@ export function recordingsByClip(t: Timeline) {
 export function recordingGain(t: Timeline, track: Music, time: number): number {
   if (time < track.start || time >= track.end) return 0
   const transitions = t.transitions
-  if (!transitions?.length || track.sourceStart === undefined) return track.volume
+  if (track.floating || !transitions?.length || track.sourceStart === undefined) return track.volume
   let lo = 0,
     hi = transitions.length
   while (lo < hi) {

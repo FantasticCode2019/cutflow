@@ -96,4 +96,5 @@ export async function appendMainTrack(
     }
   }
   joinClips(graph, video, audio, timeline, clock)
+  mixClip.appendFloating()
 }

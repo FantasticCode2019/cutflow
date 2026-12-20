@@ -3,6 +3,7 @@ import { exportWindow } from '../../core/exportRange'
 import { sliceTimeline } from '../../core/proof'
 import type { Asset, Timeline } from '../../core/types'
 import { HZ } from './format'
+import { audibleBus } from './mixEnvelope'
 
 type Window = { fromFrame: number; toFrame: number }
 
@@ -39,6 +40,11 @@ function originFrame(t: Timeline, start: number, clock: FrameClock, window: Wind
 // Online projects keep the full filter history. If a shot is missing, remove
 // the disconnected prefix/suffix before allocating any decoder or probing a file.
 export function renderInputs(assets: Asset[], t: Timeline, clock: FrameClock, window?: Window) {
+  // Use the same decoder set for file checks, proof fingerprints and output.
+  // A silent original still supplies the main picture.
+  const recording = audibleBus(t.mixer, 'recording')
+  const music = audibleBus(t.mixer, 'music')
+  if (!recording || !music) t = { ...t, music: t.music.filter((m) => (m.detached ? recording : music)) }
   const offline = new Set(assets.filter((a) => a.offline).map((a) => a.id))
   const full = ids(t)
   if (![...full].some((id) => offline.has(id))) return { timeline: t, ids: full, origin: 0 }

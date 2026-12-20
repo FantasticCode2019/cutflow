@@ -1,3 +1,4 @@
+import { silenced } from './mixer'
 import type { Operation, Project, Timeline } from './types'
 
 export type TrackId = 'video' | 'sound' | 'caption' | 'effect' | 'music' | 'recording' | `layer-${number}`
@@ -58,6 +59,8 @@ function projection(p: Project, t: Timeline, id: TrackId) {
       return [p.ratio, p.sequence, p.ranges, ops, t.transitions]
     case 'sound':
       return [
+        p.mixer?.sound,
+        silenced(p.mixer, 'sound'),
         p.sequence,
         p.ranges,
         ops,
@@ -67,9 +70,9 @@ function projection(p: Project, t: Timeline, id: TrackId) {
     case 'caption':
       return [ops, t.captions]
     case 'music':
-      return [ops, t.music.filter((c) => !c.detached)]
+      return [p.mixer?.music, silenced(p.mixer, 'music'), ops, t.music.filter((c) => !c.detached)]
     case 'recording':
-      return [ops, t.music.filter((c) => c.detached)]
+      return [p.mixer?.recording, silenced(p.mixer, 'recording'), ops, t.music.filter((c) => c.detached)]
     case 'effect':
       return [
         ops,

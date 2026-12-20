@@ -467,6 +467,7 @@ function buildRecipe(project: Project, t: Timeline, srtFile?: string) {
     return db
   }
   const audio: Row = {}
+  if (t.mixer) reject('外部工程无法保留逐轨混音和音量关键帧，请选择合成工程')
   const detached = t.music.filter((m) => m.detached)
   if (detached.length)
     reject(

@@ -13,8 +13,14 @@ import {
 } from 'lucide-react'
 import { stickerZone, type PlaceSticker } from './stickerPlacement'
 import { clipAt } from '../core/timeline'
-import { recordingGain } from '../core/detach'
-import { musicPlayback, musicPosition, nextAudio, recordingPlayback } from '../core/recordingPlayback'
+import {
+  clipPlaybackGain,
+  lanePlaybackGain,
+  musicPlayback,
+  musicPosition,
+  nextAudio,
+  recordingPlayback,
+} from '../core/recordingPlayback'
 import { playbackIndex } from '../core/playbackIndex'
 import { paint, paintCaptions } from './captionPaint'
 import { graphicKey } from '../core/graphics'
@@ -165,6 +171,12 @@ function player(
     if (running && overlay.paused && !overlay.ended) start(overlay)
   }
   function syncAudio(time: number, force: boolean) {
+    const clip = t.clips[index]
+    if (t.mixer && clip && offlineSince === undefined) {
+      const video = current()
+      const gain = clipPlaybackGain(t, clip, time)
+      if (video.volume !== gain) video.volume = gain
+    }
     for (const lane of audio) {
       const { el, takes, loop } = lane
       const index = nextAudio(takes, time)
@@ -184,7 +196,7 @@ function player(
       if (changed || force || (!el.seeking && drift > (loop ? 0.12 : 0.08 * speed)))
         load(el, take.assetId, position)
       if (el.playbackRate !== speed) el.playbackRate = speed
-      const gain = loop ? take.volume : recordingGain(t, take, time)
+      const gain = lanePlaybackGain(t, take, loop, time)
       if (el.volume !== gain) el.volume = gain
       if (running && el.paused && (loop || !el.ended)) start(el)
     }
@@ -254,7 +266,7 @@ function player(
     mainFrames.setSource(v)
     v.style.transform = 'scale(' + c.zoom + ')'
     v.playbackRate = c.speed
-    v.volume = c.volume
+    v.volume = clipPlaybackGain(t, c, time)
     v.muted = muted || separate.has(c)
     if (running && v.paused) start(v)
   }
