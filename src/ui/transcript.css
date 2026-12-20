@@ -253,3 +253,41 @@
 dialog:has(.word-editor) {
   width: min(620px, 94vw);
 }
+
+/* Leave enough height for a readable cue with the local recognition and
+   speaker controls both visible on smaller notebook displays. */
+.transcript-tools select {
+  min-width: 0;
+}
+@media (max-height: 780px), (max-width: 1190px) {
+  .transcript {
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  .transcript .search {
+    height: 27px;
+  }
+  .transcript .transcription-actions select,
+  .transcript .transcription-scope select {
+    padding: 3px 4px;
+    font-size: 12px;
+  }
+  .transcript .transcription-actions button,
+  .transcript .line-footer button {
+    padding: 3px 4px;
+    min-height: 24px;
+  }
+  .transcript .transcription-scope {
+    gap: 3px;
+  }
+  .transcript .transcription-scope span {
+    display: none;
+  }
+  .transcript .line-footer {
+    padding-top: 3px;
+    gap: 3px;
+  }
+  .transcript .lines {
+    min-height: 46px;
+  }
+}

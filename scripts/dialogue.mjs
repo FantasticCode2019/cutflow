@@ -105,20 +105,23 @@ try {
     },
     { dir, source },
   )
-  const verifyFit = async () =>
+  const verifyFit = async () => {
+    const layout = await page.locator('.transcript').evaluate((el) => {
+      const footer = el.querySelector('.line-footer')
+      const tools = el.querySelector('.transcript-tools')
+      const top = el.querySelector('.lines')
+      return {
+        height: top.clientHeight,
+        spill: footer.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+        overflow: tools.scrollWidth - tools.clientWidth,
+        viewport: [innerWidth, innerHeight],
+      }
+    })
     assert.ok(
-      await page.locator('.transcript').evaluate((el) => {
-        const footer = el.querySelector('.line-footer')
-        const tools = el.querySelector('.transcript-tools')
-        const top = el.querySelector('.lines')
-        return (
-          footer.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1 &&
-          top.clientHeight > 40 &&
-          tools.scrollWidth <= tools.clientWidth + 1
-        )
-      }),
-      'All transcript controls and a line should fit',
+      layout.spill <= 1 && layout.height > 40 && layout.overflow <= 1,
+      'All transcript controls and a line should fit ' + JSON.stringify(layout),
     )
+  }
   const lines = page.locator('.line')
   const labels = page.locator('.line-text small b')
   await click('导入素材')
