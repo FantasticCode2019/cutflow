@@ -23,12 +23,32 @@ export async function packageProject(
   progress(0)
   checkProject(p)
   await checkSources(p, true, signal)
+  const { assets, copyTo } = await planMediaCopies(p.assets, signal)
+  const data = serialize({ ...p, assets })
+  if (Buffer.byteLength(data) > 16 * 1024 * 1024) throw Error('工程文件超过 16 MB，请精简保存的方案再试')
+  signal.throwIfAborted()
+  const dir = await mkdtemp(join(resolve(parent), 'Cutflow-'))
+  try {
+    await copyTo(dir, progress)
+    // Publish the document only when every relative reference is usable.
+    const project = join(dir, 'project.cutflow')
+    await writeFile(project, data, { flag: 'wx', signal })
+    signal.throwIfAborted()
+    progress(1)
+    return project
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 })
+    throw error
+  }
+}
+
+export async function planMediaCopies(input: Asset[], signal: AbortSignal) {
   // Different files can share a name or even a sampled fingerprint. Only
   // reuse a copy for references to the same original, preserving every ID.
   const copies = new Map<string, Copy>()
   const assets: Asset[] = []
   let total = 0
-  for (const asset of p.assets) {
+  for (const asset of input) {
     signal.throwIfAborted()
     const source = await realpath(asset.path)
     let copy = copies.get(source)
@@ -49,11 +69,7 @@ export async function packageProject(
     }
     assets.push({ ...asset, path: copy.relative, fingerprint: copy.fingerprint })
   }
-  const data = serialize({ ...p, assets })
-  if (Buffer.byteLength(data) > 16 * 1024 * 1024) throw Error('工程文件超过 16 MB，请精简保存的方案再试')
-  signal.throwIfAborted()
-  const dir = await mkdtemp(join(resolve(parent), 'Cutflow-'))
-  try {
+  async function copyTo(dir: string, progress: (fraction: number) => void) {
     await mkdir(join(dir, 'media'))
     let bytes = 0,
       sent = 0
@@ -81,14 +97,6 @@ export async function packageProject(
       )
         throw Error('打包期间素材发生变化或复制不完整：' + copy.relative)
     }
-    // Publish the document only when every relative reference is usable.
-    const project = join(dir, 'project.cutflow')
-    await writeFile(project, data, { flag: 'wx', signal })
-    signal.throwIfAborted()
-    progress(1)
-    return project
-  } catch (error) {
-    await rm(dir, { recursive: true, force: true, maxRetries: 3 })
-    throw error
   }
+  return { assets, copyTo, total }
 }

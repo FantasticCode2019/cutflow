@@ -138,6 +138,22 @@ cutflow jobs wait "$JOB_ID" --progress --json
 
 导出成片第 2 到 5 秒用 `cutflow export demo.cutflow --start 2 --end 5 --height 720 -o preview.mp4 --json`。查看画幅模板用 `cutflow templates --json`。工程迁移用 `cutflow package demo.cutflow -o . --scope current --json`。该目录包含被引用的完整原片及已剪掉的内容，分享前核对数据范围。
 
+## 剪映与其他软件交接
+
+先用 `cutflow schema --json` 查看 `result.handoffTargets`。交接使用全片和工程帧率。目标为已有目录，成功时在其中新建一个文件夹。先用同样的目标和画面尺寸预演，检查 `blockers`、`warnings`、`originals` 和 `estimatedBytes`。
+
+```sh
+cutflow handoff demo.cutflow --target jianying --height 1080 --dry-run --json
+cutflow handoff demo.cutflow --target jianying --height 1080 -o . --progress --json
+```
+
+- `jianying` 和 `capcut` 是实验性桌面草稿。保留交接包完整目录，勿更改用户草稿库或覆盖已有工程。不兼容时按编号导入 shots 或单独用 picture.mp4，再从零点加入 audio/mix.wav 和可用的 captions.srt。已含字幕的草稿不必再导入 SRT。
+- `finalcut` 导出 FCPXML，`premiere` 导出 FCP 7 XML，`resolve` 同时提供 OTIO 和 XML，二选一。`otio` 供 Kdenlive 等使用。`edl` 提供 CMX 3600 主视频轨，需手工匹配音轨和字幕。
+- 上述项目会复制完整主轨原片，包括被剪掉或静音的内容。若只交付剪好的镜头用 `clips`。发送前复查分轨，分轨没有烘焙全局混音处理。
+- `prores` 与 `prores-hq` 是带字幕和混音的 MOV 母版。`stems` 为 48 kHz、24 位 WAV 混音与可用分轨。分轨从零点对齐，和混音不要重复叠放。
+
+完成后给出 `result.directory`、`result.entry`、文件清单和转换限制。导出成功仅代表本机文件已生成，只有在目标软件实际打开后才能报告导入通过。
+
 ## 长片分段续算
 
 ```sh

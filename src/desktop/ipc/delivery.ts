@@ -13,6 +13,8 @@ import { batchAssets } from '../../core/mediaRoles'
 import { exportWarning } from '../exportSpace'
 import { renderDelivery } from '../segmentedExport'
 import { movieSources, requireOnline } from '../media/renderInputs'
+import { reviewHandoff, exportHandoff } from '../handoff'
+import { handoffTargets } from '../../core/handoff'
 import { packageProject } from '../portable'
 import { batchExport, proof } from '../delivery'
 import { deliveryJobs } from '../warmProof'
@@ -71,6 +73,30 @@ export function registerDelivery({
         paths.set(proofId, path)
         return { ...stats, url: 'cutmedia://local/' + proofId }
       }),
+  )
+  handle('reviewHandoff', (p, target, q) => {
+    registry.hydrate(p, true)
+    return reviewHandoff(p, target, q)
+  })
+  handle('exportHandoff', (p, target, q, frames) =>
+    job('export', async (signal, send) => {
+      registry.hydrate(p, true)
+      const { filePaths, canceled } = await dialog.showOpenDialog(win, {
+        title: '选择交接目录 · ' + handoffTargets[target].name,
+        properties: ['openDirectory', 'createDirectory'],
+      })
+      if (canceled || !filePaths.length) return null
+      const result = await exportHandoff(
+        p,
+        target,
+        q,
+        filePaths[0],
+        frames,
+        (v) => send('progress', v),
+        signal,
+      )
+      return result.directory
+    }),
   )
   handle('packageProject', (p: Project) =>
     job('export', async (signal, send) => {

@@ -1,8 +1,9 @@
 import { mkdtemp, rename, rm, stat } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { definition } from '../../core/effects'
 import type { Asset, Project, Timeline } from '../../core/types'
 import type { Encoder } from '../macEncoding'
+import { publishNew } from '../projectWrites'
 import { composeEffects } from '../effects'
 import { graphicTrack } from '../graphics'
 import { seekStart } from './seek'
@@ -101,10 +102,13 @@ export async function render(
       track === 'video' ? {} : options,
     )
     picture = layers.picture
+    // FFconcat resolves entries as URLs and drops the rest of its base
+    // path after # or ?. The encoder already runs inside this private folder.
+    const manifest = (file: string) => relative(staging, file).split(sep).join('/')
     if (track !== 'audio' && timeline.captions.length) {
       for (const cue of timeline.captions) span(cue.start, cue.end)
       const path = await captionTrack(timeline.captions, captions, staging, width, height, signal, clock)
-      picture = appendManifest(plan, picture, path, 'caption')
+      picture = appendManifest(plan, picture, manifest(path), 'caption')
     }
 
     const graphics =
@@ -112,7 +116,7 @@ export async function render(
       (await graphicTrack(timeline, captions, staging, width, height, signal, (...args) =>
         captionTrack(...args, clock),
       ))
-    if (graphics) picture = appendManifest(plan, picture, graphics, 'graphic')
+    if (graphics) picture = appendManifest(plan, picture, manifest(graphics), 'graphic')
 
     const tracks = applyWindow(plan, picture, layers.sound)
     const { encoder, path } = await encodeComposition(
@@ -123,7 +127,8 @@ export async function render(
     )
     await options.preview?.beforePublish?.()
     signal.throwIfAborted()
-    await rename(path, destination)
+    if (output.handoff) await publishNew(path, destination)
+    else await rename(path, destination)
     onProgress(1)
     return encoder
   } finally {

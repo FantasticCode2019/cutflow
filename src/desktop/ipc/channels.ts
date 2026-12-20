@@ -71,6 +71,8 @@ export const requests = {
   proof: 'proof',
   gradeFrame: 'grade-frame',
   warmProof: 'warm-proof',
+  reviewHandoff: 'review-handoff',
+  exportHandoff: 'export-handoff',
   packageProject: 'package',
   inspectRecipe: 'inspect-recipe',
   saveRecipe: 'recipe',

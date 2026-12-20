@@ -12,6 +12,7 @@ import type { Encoding } from './encoding'
 import type { QueueAction, QueueItem, QueueRequest } from './exportQueue'
 import type { ProofInfo, ProofStats } from './proof'
 import type { Asset, Clip, Operation, Project, Cue } from './types'
+import type { HandoffPlan, HandoffTarget } from './handoff'
 import type { Quality } from './frameSize'
 import type { QualityRow, QualityReport, QualityAction, QualityDetail } from './quality'
 
@@ -129,6 +130,13 @@ export interface Bridge {
     selection?: [number, number],
   ): Promise<ProofInfo>
   onProofProgress(callback: (value: number) => void): () => void
+  reviewHandoff(project: Project, target: HandoffTarget, quality: Quality): Promise<HandoffPlan>
+  exportHandoff(
+    project: Project,
+    target: HandoffTarget,
+    quality: Quality,
+    frames: Record<string, string>,
+  ): Promise<string | null>
   packageProject(project: Project): Promise<string | null>
   inspectRecipe(project: Project): Promise<import('./recipeAudit').RecipeReview>
   saveRecipe(project: Project): Promise<string | null>

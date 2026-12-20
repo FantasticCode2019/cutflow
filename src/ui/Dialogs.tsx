@@ -1,3 +1,5 @@
+import { isMaster, type HandoffTarget } from '../core/handoff'
+import { HandoffReview, useHandoffReview } from './HandoffReview'
 import { commonRates } from '../core/editClock'
 import { selectPackage, variantScope } from '../core/packageScope'
 import { Updates } from './Updates'
@@ -268,7 +270,10 @@ export function Delivery({
   const roles = mediaRoles(project)
   const [packageScope, setPackageScope] = useState('all')
   const bundle = portable ? selectPackage(project, packageScope) : project
-  const video = !portable && !recipe
+  const handoff = mode === 'handoff'
+  const [software, setSoftware] = useState<HandoffTarget>('jianying')
+  const assessment = useHandoffReview(project, handoff ? software : undefined, quality)
+  const video = !portable && !recipe && !handoff
   const [onlyRange, setOnlyRange] = useState(false)
   const selectedRange = video && !batch && onlyRange ? selection : undefined
   const converting = recipe || mode === 'flat'
@@ -279,6 +284,7 @@ export function Delivery({
   let frameRange: ReturnType<typeof exportWindow> | undefined
   let encoding: Encoding | undefined
   let invalid = batch && !inputs.size ? '请至少勾选一项批量处理的素材' : ''
+  if (handoff) invalid = assessment?.error ?? assessment?.plan?.blockers.join(' · ') ?? ''
   if (video) {
     try {
       encoding = validateEncoding({
@@ -308,7 +314,7 @@ export function Delivery({
     selectedRange,
     batch ? inputs : undefined,
   )
-  const blocked = recipeBlocked || checks.blocked
+  const blocked = handoff ? !assessment?.plan : recipeBlocked || checks.blocked
   const running = progress !== null
   const job = useRef<AbortController | null>(null)
   const cancel = () => {
@@ -327,6 +333,20 @@ export function Delivery({
     const stop = window.cutflow.onProgress(setProgress)
     const stopSegments = window.cutflow.onSegments(setSegments)
     try {
+      if (handoff) {
+        const frames =
+          software === 'stems'
+            ? {}
+            : await captionFrames(
+                isMaster(software) ? timeline : { ...timeline, captions: [] },
+                frameSize(project, quality),
+                ctrl.signal,
+              )
+        ctrl.signal.throwIfAborted()
+        const path = await window.cutflow.exportHandoff(project, software, quality, frames)
+        if (path) done(path, false)
+        return
+      }
       const frames = recipe || batch || portable ? {} : await captionFrames(timeline, size, ctrl.signal)
       ctrl.signal.throwIfAborted()
       if (background && (mode === 'movie' || mode === 'flat' || mode === 'batch')) {
@@ -385,6 +405,7 @@ export function Delivery({
             导出内容
             <select disabled={running} value={mode} onChange={(e) => choose(e.target.value)}>
               <option value="movie">成片视频 · MP4</option>
+              <option value="handoff">剪辑软件交接 · 剪映 / Premiere / ProRes / WAV</option>
               <option value="batch">批量处理 · 每个视频素材单独导出</option>
               <option value="recipe">可编辑工程 · ffmpeg-skill JSON</option>
               <option value="portable">打包工程 · 选择原片范围</option>
@@ -429,7 +450,17 @@ export function Delivery({
               }}
             />
           )}
-          {portable ? (
+          {handoff ? (
+            <HandoffReview
+              plan={assessment?.plan}
+              target={software}
+              choose={setSoftware}
+              quality={quality}
+              setQuality={setQuality}
+              running={running}
+              failed={!!invalid}
+            />
+          ) : portable ? (
             <>
               <label>
                 打包范围

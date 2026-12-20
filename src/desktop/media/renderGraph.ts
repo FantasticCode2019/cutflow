@@ -23,7 +23,9 @@ export function createRenderGraph(sources: Asset[], timeline: Timeline, output: 
       inputs.push('-ss', String(mode.seek), '-noaccurate_seek', '-itsoffset', String(mode.seek))
     }
     if (output.track) inputs.push(output.track === 'audio' ? '-vn' : '-an')
-    inputs.push('-threads', '2', ...input(path, output.clock.rate))
+    const source =
+      mode === 'manifest' ? ['-protocol_whitelist', 'file', '-i', path] : input(path, output.clock.rate)
+    inputs.push('-threads', '2', ...source)
     return nextSlot++
   }
   const span = (start: number, end: number) => {

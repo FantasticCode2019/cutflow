@@ -149,6 +149,20 @@ cutflow recipe demo.cutflow -o editable.json
 
 batch 按原始视频逐份导出，只带可共享的全片处理，已完成的成员在中断后保留。package 可选 all、current、referenced、variant:方案ID。它会复制完整引用素材，包括剪掉的内容。recipe 对无法无损表示的效果会报告冲突。
 
+### 剪辑软件交接
+
+```sh
+cutflow handoff --help
+cutflow handoff demo.cutflow --target jianying --dry-run --json
+cutflow handoff demo.cutflow --target jianying -o . --height 1080 --progress --json
+cutflow handoff demo.cutflow --target resolve -o . --json
+cutflow handoff demo.cutflow --target stems -o . --json
+```
+
+`handoff` 按工程帧率交接全片。画面高度档位为 720、1080、2160，默认 1080。用 `--dry-run` 只读预检，查看 `result.contents`、`originals`、`warnings`、`blockers` 和 `estimatedBytes`。确认没有阻断项后，将 `-o` 指向已有目录。每次新建一个文件夹，结果包含 `result.directory`、`entry`、`files` 和 `plan`。
+
+草稿和时间线包包含完整主轨原片。若无需提供原片，可选 `--target clips`。剪映与 CapCut 草稿为实验性格式，尚未在目标软件内验证。详见[全部 11 种目标、导入方式与兼容限制](handoff.md)。
+
 ### 长片分段续算
 
 ```sh

@@ -1,3 +1,4 @@
+import { isHandoffTarget } from '../../core/handoff'
 import { validSegmentProgress, validSegmentSeconds } from '../../core/segments'
 import { isAbsolute } from 'node:path'
 import { isBrandCommand, isBrandItems } from '../../core/brandLibrary'
@@ -382,6 +383,25 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     [project, frames, optional(platform), optional(quality), optional(selection)],
     fields({ url: id, start: number, end: number, parts: count, reused: count, hit: flag, continuous: flag }),
   ],
+  reviewHandoff: [
+    [project, isHandoffTarget, quality],
+    fields({
+      target: isHandoffTarget,
+      width: count,
+      height: count,
+      fps: number,
+      duration: number,
+      clips: count,
+      shots: count,
+      captions: count,
+      estimatedBytes: count,
+      originals: list(text, maxAssets),
+      contents: list(text),
+      warnings: list(text),
+      blockers: list(text),
+    }),
+  ],
+  exportHandoff: [[project, isHandoffTarget, quality, frames], nullable(id)],
   packageProject: [[project], nullable(id)],
   inspectRecipe: [
     [project],

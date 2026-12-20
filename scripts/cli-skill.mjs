@@ -108,6 +108,11 @@ async function verify(zip) {
     assert(!existsSync(join(cwd, 'invalid.mp4')))
   }
   call(['import', doc, 'heart.gif', '--library', '--role', 'sticker'])
+  const handoff = call(['handoff', doc, '--target', 'jianying', '--dry-run'])
+  assert.equal(handoff.originals.length, 1)
+  assert(handoff.warnings.some((w) => w.includes('实验性')))
+  assert.equal(overview.handoffTargets.finalcut.entry, 'timeline.fcpxml')
+  assert.equal(call(['handoff', doc, '--target', '../draft', '--dry-run'], undefined, 2).code, 'USAGE')
   const initial = await readFile(join(cwd, doc))
   const trial = ['edit', doc, '--steps', '-', '--dry-run']
   const preview = call(trial, JSON.stringify([sample]))

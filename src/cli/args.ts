@@ -1,3 +1,4 @@
+import { handoffTargets, handoffIds } from '../core/handoff'
 import { parseArgs } from 'node:util'
 import { invalid, text } from './io'
 
@@ -49,6 +50,11 @@ const commands: Record<string, [string, string, string?]> = {
     '<工程>',
     '-o 已有目录，默认跳过贴纸，可用 --only @1,@2 选择画面，--inspect 检查成片',
     'out ' + encode + ' only inspect',
+  ],
+  handoff: [
+    '<工程>',
+    '--target 软件或专业格式，-o 已有目录，--dry-run 预览转换清单',
+    'target out height dry-run if-revision',
   ],
   package: ['<工程>', '-o 已有目录，复制原片与可迁移工程', 'out scope'],
   recipe: ['<工程>', '-o 新文件.json，转换为 ffmpeg-skill 工程', 'out'],
@@ -155,6 +161,16 @@ export function usage(cmd?: string) {
           '--intentional 接受 JSON 数组、@文件或 -。从报告原样复制 black 或 silence 的起止秒，多文件时每项还需 file。',
         ]
       : []),
+    ...(cmd === 'handoff'
+      ? [
+          '  cutflow handoff demo.cutflow --target jianying --dry-run --json',
+          '  cutflow handoff demo.cutflow --target premiere -o . --height 1080 --progress --json',
+          ...handoffIds.map(
+            (id) => '  ' + id + ' · ' + handoffTargets[id].name + ' · ' + handoffTargets[id].hint,
+          ),
+          '只导出全片，帧率取自工程。交接时间线包含完整主轨原片，含已剪掉的内容。仅交付合成镜头可选 clips。',
+        ]
+      : []),
     ...(cmd === 'schema'
       ? [
           '  cutflow schema step --json',
@@ -234,6 +250,7 @@ const short: Record<string, string> = { out: 'o', help: 'h', version: 'v' }
 export function schema() {
   return {
     protocol: 1,
+    handoffTargets,
     common,
     commands: Object.entries(commands).map(([id, [args, description, spec]]) => ({
       id,

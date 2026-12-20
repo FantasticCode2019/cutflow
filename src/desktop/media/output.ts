@@ -4,6 +4,10 @@ import { exportWindow } from '../../core/exportRange'
 import { HZ, ratio, type Stream } from './format'
 
 export type RenderOptions = {
+  // Professional exchange renders the entire project on its own clock.
+  handoff?: '422' | 'hq' | 'wav'
+  /** Frame indices in a standalone picture track to split without encoding again. */
+  keyframes?: number[]
   // Final-quality video pieces keep an exact frame window. The soundtrack
   // is mixed and encoded once on the original timeline, including its history.
   track?: 'video' | 'audio'
@@ -36,6 +40,9 @@ export function resolveOutput(
   }
   if (!timeline.clips.length || !Number.isFinite(timeline.duration) || timeline.duration <= 0)
     throw new Error('没有可导出的视频')
+  const { handoff } = options
+  if (handoff && (options.preview || options.selection || options.track || options.encoding || options.wave))
+    throw Error('交接母版和分轨须按工程设置导出全片')
   const encoding = projectEncoding(timeline, options.preview ? undefined : options.encoding)
   if (encoding.codec === 'hevc' && Math.min(width, height) < 16)
     throw Error('HEVC 导出宽高至少为 16 像素，请切换画幅或使用 H.264')
@@ -63,13 +70,25 @@ export function resolveOutput(
   )
     throw Error(options.track ? '分段帧范围无效' : '预览帧范围无效')
   const duration = window ? (window.toFrame - window.fromFrame) / clock.fps : timeline.duration
+  const expectedFrames = window ? window.toFrame - window.fromFrame : totalFrames
+  const keyframes = options.keyframes
+  if (
+    keyframes !== undefined &&
+    (options.track !== 'video' ||
+      encoding.macHardware ||
+      !Array.isArray(keyframes) ||
+      keyframes.some((n) => !Number.isSafeInteger(n) || n < 0 || n >= expectedFrames))
+  )
+    throw Error('分镜切点需要独立视频轨道、软件编码和有效帧号')
 
   const audioWindow = window && {
     first: Math.round((window.fromFrame * HZ) / clock.fps),
     after: Math.round((window.toFrame * HZ) / clock.fps),
   }
   return {
-    track: options.track,
+    ...(keyframes?.length ? { keyframes: [...new Set(keyframes)].sort((a, b) => a - b) } : {}),
+    handoff,
+    track: handoff === 'wav' ? ('audio' as const) : options.track,
     matchTransitionFormat: options.track === 'video' && !!options.matchTransitionFormat,
     audioWindow,
     width,
@@ -78,7 +97,7 @@ export function resolveOutput(
     clock,
     window,
     duration,
-    expectedFrames: window ? window.toFrame - window.fromFrame : totalFrames,
+    expectedFrames,
     intermediate: !!intermediate,
     preview: !!options.preview,
     background: options.background,
@@ -89,6 +108,7 @@ export type Output = ReturnType<typeof resolveOutput>
 export class InvalidMovie extends Error {}
 
 export type EncodedStream = Stream & {
+  codec_tag_string?: string
   start_pts?: number
   duration_ts?: number
   time_base?: string
@@ -98,7 +118,8 @@ export type EncodedStream = Stream & {
 }
 
 export function verifyTracks(streams: EncodedStream[], output: Output) {
-  const { width, height, encoding, clock, expectedFrames, window, duration, intermediate, track } = output
+  const { width, height, encoding, clock, expectedFrames, window, duration, intermediate, track, handoff } =
+    output
   const expectedAudio = output.audioWindow
     ? (output.audioWindow.after - output.audioWindow.first) / HZ
     : duration
@@ -106,11 +127,32 @@ export function verifyTracks(streams: EncodedStream[], output: Output) {
   const audioStream = streams.find((s) => s.codec_type === 'audio')
   const validVideo =
     videoStream &&
-    videoStream.codec_name === encoding.codec &&
+    videoStream.codec_name === (handoff ? 'prores' : encoding.codec) &&
     videoStream.width === width &&
     videoStream.height === height &&
     Math.abs(ratio(videoStream.avg_frame_rate) - clock.fps) <= 1e-6 &&
     Number(videoStream.nb_frames) === expectedFrames
+  if (handoff) {
+    if (
+      streams.length !== (handoff === 'wav' ? 1 : 2) ||
+      audioStream?.codec_name !== 'pcm_s24le' ||
+      audioStream.channels !== 2 ||
+      Number(audioStream.sample_rate) !== HZ ||
+      audioStream.time_base !== '1/' + HZ ||
+      audioStream.duration_ts !== Math.round(duration * HZ)
+    )
+      throw new InvalidMovie('交接音频校验失败，请检查 PCM 编码、声道和采样点数')
+    if (
+      handoff !== 'wav' &&
+      (!validVideo ||
+        videoStream.start_pts !== 0 ||
+        audioStream.start_pts !== 0 ||
+        videoStream.pix_fmt !== 'yuv422p10le' ||
+        videoStream.codec_tag_string !== (handoff === 'hq' ? 'apch' : 'apcn'))
+    )
+      throw new InvalidMovie('ProRes 母版校验失败，请检查编码档位、画幅及帧数')
+    return
+  }
   const validAudio =
     audioStream &&
     audioStream.codec_name === (intermediate ? 'alac' : 'aac') &&

@@ -1,4 +1,8 @@
 import { resolve } from 'node:path'
+import { isHandoffTarget, handoffIds, isMaster } from '../core/handoff'
+import { frameSize, type Quality } from '../core/frameSize'
+import { exportHandoff, reviewHandoff } from '../desktop/handoff'
+import { cliFrames } from './frames'
 import { effects } from '../core/effects'
 import { templates } from '../core/delivery'
 import { checkProject } from '../core/document'
@@ -124,7 +128,13 @@ export async function execute(a: Args, ctx: Execution) {
   const doc =
     cmd === 'create'
       ? create(optional('name') ?? projectName(file))
-      : await load(file, signal, revision, undefined, ['preflight', 'export', 'batch'].includes(cmd))
+      : await load(
+          file,
+          signal,
+          revision,
+          undefined,
+          ['preflight', 'export', 'batch', 'handoff'].includes(cmd),
+        )
   const p = doc.project
   const path = optional('out')
   switch (cmd) {
@@ -153,6 +163,21 @@ export async function execute(a: Args, ctx: Execution) {
           ?.split(',')
           .map((v) => resolveAsset(p, v.trim()).id),
       })
+    }
+    case 'handoff': {
+      const target = required('target')
+      if (!isHandoffTarget(target)) invalid('--target 可用值为 ' + handoffIds.join('、'), 'target')
+      const height = number('height') ?? 1080
+      if (![720, 1080, 2160].includes(height)) invalid('--height 仅支持 720、1080 或 2160', 'height')
+      const quality = height as Quality
+      if (dry) return reviewHandoff(p, target, quality)
+      const parent = required('out')
+      const t = checkProject(p)
+      const frames =
+        target === 'stems'
+          ? {}
+          : await cliFrames(isMaster(target) ? t : { ...t, captions: [] }, frameSize(p, quality), signal)
+      return exportHandoff(p, target, quality, parent, frames, progress, signal)
     }
     case 'recipe':
       return recipe(p, required('out'), out)
