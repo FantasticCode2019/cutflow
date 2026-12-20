@@ -133,3 +133,18 @@ cutflow edit demo.cutflow --steps '[{"kind":"tracking","clip":1,"target":"sticke
 ```
 
 跟踪遮挡和标注自动位置的贴纸需要支持 v10 的客户端。坐标对应编辑时的成片，修改画幅、裁切、时间线或模板后要重新核对。快速预览用于定位，最终请检查合成预览和导出文件。敏感场景按帧复核，不要把智能建议当成匿名化保证。
+
+## 专业调色
+
+用 `cutflow info demo.cutflow --full --json` 核对当前成片的主轨片段，序号从 1 开始。下例将同一套参数应用到第 1、3 段。若需要为各段分别推算参数，请用[匹配参考镜头](workflows.md#匹配参考镜头)。
+
+```sh
+cutflow effects grade --json
+cutflow edit demo.cutflow --steps '[{"kind":"grade","clips":[1,3],"params":{"temperature":16,"tint":-4,"master25":22,"master75":80,"blueSat":12,"mix":85}}]' -o warm.cutflow --json
+```
+
+- `temperature` 和 `tint` 范围是 −100 至 100，正值分别偏暖和偏洋红。`mix` 是 0 至 100 的混合百分比。
+- 主曲线和红绿蓝通道前缀是 `master`、`red`、`green`、`blue`。例如 `master25:22` 将 25% 的输入亮度映射到 22% 的输出值。每条曲线可调 25、50、75 三个点。
+- 六色可用 `red`、`yellow`、`green`、`cyan`、`blue`、`magenta` 加 `Hue`、`Sat` 或 `Light`。色相为 −60 至 60 度，饱和度和明度为 −100 至 100。
+- 要求至少一项参数。省略的字段恢复默认值，同范围最新的已应用调色会被替换。用 `"params":null` 移除它。其他范围的调色、基础调色及 LUT 仍保留。
+- 要限定时间段可用 `{"kind":"effect","effect":"grade","start":1,"end":3,"params":{"blueHue":-12}}` 新增独立效果。含专业调色的工程需要支持格式 v11 的客户端。导出前复核不同帧及转场。

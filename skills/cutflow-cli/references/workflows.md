@@ -134,3 +134,21 @@ cutflow jobs wait "$JOB_ID" --progress --json
 工作流预检只检查清单和路径等条件。后台提交后用返回的 `result.id` 替换 `$JOB_ID`。等待结束后检查每项结果，失败时先 `jobs status`，核对已生成文件与可能的远程费用，再决定是否 `jobs retry`。中断等待不会取消任务。单份工程的 `batch` 按原始素材逐份导出可共享的处理，完整时间线使用 `export`。
 
 导出成片第 2 到 5 秒用 `cutflow export demo.cutflow --start 2 --end 5 --height 720 -o preview.mp4 --json`。查看画幅模板用 `cutflow templates --json`。工程迁移用 `cutflow package demo.cutflow -o . --scope current --json`。该目录包含被引用的完整原片及已剪掉的内容，分享前核对数据范围。
+
+## 匹配参考镜头
+
+先用 `info --full` 确认主轨顺序及效果轨状态。下面将第 1 段作为参考，为第 2 和第 3 段分别估计白平衡、明暗和饱和度，全程在本机取样。所选镜头不应包含参考镜头。
+
+```sh
+cutflow creative demo.cutflow grade --params '{"reference":1,"clips":[2,3]}' --json
+```
+
+默认取每段的中间帧。可在参数中加入 `"referenceTime":1.5` 指定参考帧的成片秒数，时间须在参考段内。若有曝光异常或黑场，换一个参考帧，或使用[手动调色](editing.md#专业调色)。
+
+核对返回的 `result.targets` 及 `result.params.clips`。把完整的 `result.params` 对象单独保存为 `grade.json`，按返回的片段序号顺序调整 `grades` 数组中对应的数值。保留其余字段及顺序。每个对象包含一套完整参数，删去某字段会将它还原为默认值。
+
+```sh
+cutflow creative demo.cutflow grade --params @grade.json --apply -o matched.cutflow --json
+```
+
+应用时复用审阅过的参数，工程或参考帧有变化应重新匹配。自动化任务可把已审阅对象放入 `task` 为 `creative`、`kind` 为 `grade` 的 `params`。单帧色彩统计无法覆盖整个镜头的光线变化，请复核人脸、暗部和场景切换。

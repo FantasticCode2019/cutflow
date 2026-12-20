@@ -68,7 +68,8 @@ async function verify(zip) {
   }
 
   const installed = await readFile(join(dest, 'SKILL.md'), 'utf8')
-  for (const link of installed.matchAll(/\]\((references\/[^)]+)\)/g)) assert(existsSync(join(dest, link[1])))
+  for (const link of installed.matchAll(/\]\((references\/[^)]+)\)/g))
+    assert(existsSync(join(dest, link[1].split('#')[0])))
   assert(call(['doctor']).ffprobe)
   const testCli = join(temp, '含 空格的 CLI')
   await symlink(cli, testCli)
@@ -137,6 +138,20 @@ async function verify(zip) {
       [4, 82, 18],
     ],
   )
+  const review = call([
+    'creative',
+    example.project,
+    'grade',
+    '--params',
+    JSON.stringify({ reference: 1, clips: [2] }),
+  ])
+  assert.equal(review.applied, false)
+  assert.equal(review.params.grades.length, 1)
+  review.params.grades[0].mix = 67
+  await writeFile(join(cwd, 'grade.json'), JSON.stringify(review.params))
+  call(['creative', example.project, 'grade', '--params', '@grade.json', '--apply', '-o', 'matched.cutflow'])
+  const matched = call(['info', 'matched.cutflow', '--full'])
+  assert.equal(matched.timeline.effects.find((o) => o.effect === 'grade').params.mix, 67)
   const [video] = call(['probe', example.output])
   assert.deepEqual([video.width, video.height, video.duration], [1280, 720, 7])
   assert.equal(call(['run', task], undefined, 3).code, 'CONFLICT')
@@ -144,7 +159,7 @@ async function verify(zip) {
   assert.equal(spawnSync(installer, [], { cwd, env }).status, 1)
   assert.equal(await readFile(join(dest, 'SKILL.md'), 'utf8'), 'local edits')
   console.log(
-    'CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render, sticker keyframes and no overwrite',
+    'CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render, sticker keyframes, shot matching and no overwrite',
   )
 }
 
