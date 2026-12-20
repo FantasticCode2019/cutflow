@@ -29,6 +29,7 @@ export default function ProposalReview({
 }) {
   const [review, setReview] = useState<Review>()
   const [reading, setReading] = useState(false)
+  const [filename, showFilename] = useState('')
   const [issue, setIssue] = useState('')
   const [steps, update] = useState<ProposalStep[]>([])
   const [selected, select] = useState(new Set<number>())
@@ -40,6 +41,7 @@ export default function ProposalReview({
 
   async function load(file: File) {
     setReading(true)
+    showFilename(file.name)
     setIssue('')
     setReview(undefined)
     try {
@@ -129,17 +131,21 @@ export default function ProposalReview({
     <Modal title="审阅剪辑提案" close={close}>
       <div className="plan-review proposal-review">
         <p>选择从本工程生成的提案 JSON。点击指令定位并试听前后效果。只采纳勾选项，可整批撤销。</p>
-        <input
-          aria-label="选择剪辑提案"
-          type="file"
-          accept=".json,application/json"
-          disabled={reading}
-          onChange={(e) => {
-            const file = e.currentTarget.files?.[0]
-            e.currentTarget.value = ''
-            if (file) void load(file)
-          }}
-        />
+        <label className="proposal-file">
+          <span>{filename ? '更换提案' : '选择提案'}</span>
+          <small title={filename}>{filename || 'JSON 文件，最大 16 MB'}</small>
+          <input
+            aria-label="选择剪辑提案"
+            type="file"
+            accept=".json,application/json"
+            disabled={reading}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0]
+              e.currentTarget.value = ''
+              if (file) void load(file)
+            }}
+          />
+        </label>
         {reading && <p role="status">正在校验工程和提案…</p>}
         {issue && (
           <p role="alert" className="error">

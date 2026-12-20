@@ -72,6 +72,20 @@ try {
   await page.locator('.clip').first().waitFor()
   await click('审阅剪辑提案')
   await choose()
+  await page.getByText('初剪.json', { exact: true }).waitFor()
+  await page.locator('.proposal-locate').first().waitFor()
+  const layout = await page.locator('.proposal-step:has(.proposal-locate)').evaluateAll((rows) =>
+    rows.map((row) => ({
+      height: row.clientHeight,
+      checkbox: row.querySelector('input').offsetWidth,
+      description: row.querySelector('.proposal-locate span').clientWidth,
+      overflows: row.scrollWidth > row.clientWidth + 1,
+    })),
+  )
+  assert(layout.length > 0)
+  for (const r of layout) {
+    assert(r.checkbox <= 24 && r.description > 180 && r.height < 120 && !r.overflows, JSON.stringify(r))
+  }
   const locate = () => page.locator('.proposal-locate').filter({ hasText: '点击演示' }).click()
   await locate()
   for (const [action, seconds] of [
