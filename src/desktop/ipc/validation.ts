@@ -279,6 +279,7 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
       optional(fields({ start: number, end: number, speed: number, volume: number, zoom: number })),
       optional(flag),
       optional(list(text, 3)),
+      optional(id),
     ],
     list(operation),
   ],

@@ -121,9 +121,27 @@ export function registerAssistant({ router, jobs, win, registry, analysisDir }: 
   })
   handle(
     'plan',
-    (prompt: string, p: Project, time: number, selected?: Clip, includeText = false, previous?: string[]) =>
+    (
+      prompt: string,
+      p: Project,
+      time: number,
+      selected?: Clip,
+      includeText = false,
+      previous?: string[],
+      activeSticker?: string,
+    ) =>
       job('assistant', (s) =>
-        plan(prompt, p, registry.hydrate(p), time, selected, s, includeText === true, previous),
+        plan(
+          prompt,
+          p,
+          registry.hydrate(p),
+          time,
+          selected,
+          s,
+          includeText === true,
+          previous,
+          activeSticker,
+        ),
       ),
   )
   handle('silence', (p: Project) =>

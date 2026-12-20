@@ -65,6 +65,7 @@ import './ui/style.css'
 
 const api = window.cutflow
 const loadDialogs = () => import('./ui/Dialogs')
+const StickerPlanReview = lazy(() => import('./ui/StickerPlanReview'))
 const TrackingEditor = lazy(() => import('./ui/TrackingEditor').then((m) => ({ default: m.TrackingEditor })))
 const ReframeEditor = lazy(() => import('./ui/ReframeEditor').then((m) => ({ default: m.ReframeEditor })))
 const Edit = lazy(() => loadDialogs().then((m) => ({ default: m.Edit })))
@@ -197,27 +198,35 @@ function App() {
     },
   })
   const brand = useBrandLibrary(api, page, importMedia, report)
-  const { submit, resume, loadScript, review, transcriptionReview, confirmReview, closeReview } =
-    useAssistantCommands({
-      api,
-      caps,
-      activity,
-      assistant,
-      editor,
-      apply,
-      openSkill,
-      tab,
-      suggest,
-      report,
-      notify,
-    })
+  const {
+    submit,
+    resume,
+    loadScript,
+    review,
+    stickerReview,
+    transcriptionReview,
+    confirmReview,
+    closeReview,
+  } = useAssistantCommands({
+    api,
+    caps,
+    activity,
+    assistant,
+    editor,
+    apply,
+    openSkill,
+    tab,
+    suggest,
+    report,
+    notify,
+  })
 
   const clipboard = useTimelineClipboard({
     editor,
     pause,
     notify,
     report,
-    blocked: !!loading || !!dialog || !!review || !!transcriptionReview || dragging,
+    blocked: !!loading || !!dialog || !!review || !!stickerReview || !!transcriptionReview || dragging,
   })
 
   function openSkill(launch: SkillLaunch) {
@@ -422,7 +431,7 @@ function App() {
     }
   }
   const placeSticker =
-    !loading && !dialog && !review && !transcriptionReview
+    !loading && !dialog && !review && !stickerReview && !transcriptionReview
       ? stickerPlacement(editor, importMedia, report, brand.items)
       : undefined
   function overlayAsset(asset: Asset) {
@@ -546,6 +555,7 @@ function App() {
     blocked:
       !!dialog ||
       !!review ||
+      !!stickerReview ||
       !!transcriptionReview ||
       !!loading ||
       !!candidate ||
@@ -581,6 +591,7 @@ function App() {
       if (
         dialog ||
         review ||
+        stickerReview ||
         transcriptionReview ||
         loading ||
         e.isComposing ||
@@ -937,7 +948,15 @@ function App() {
             const target = p.operations.find((o) => o.id === id)
             if (isLayer(target)) saveLayer({ ...target, layer: pose })
           }}
-          busy={!!dialog || !!loading || !!review || !!transcriptionReview || dragging || exporting}
+          busy={
+            !!dialog ||
+            !!loading ||
+            !!review ||
+            !!stickerReview ||
+            !!transcriptionReview ||
+            dragging ||
+            exporting
+          }
           onBands={setProofBands}
           proof={(nearby) => {
             clock.pause()
@@ -1087,6 +1106,7 @@ function App() {
           </div>
         }
       >
+        {stickerReview && <StickerPlanReview {...stickerReview} />}
         {transcriptionReview && <TranscriptionReview {...transcriptionReview} />}
         {review && (
           <PlanReview value={review} close={closeReview} accept={confirmReview} locate={playback.focusStep} />

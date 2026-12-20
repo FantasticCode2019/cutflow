@@ -238,20 +238,24 @@ export function Assistant({
         <div className="suggestions">
           <p>用一句话调整视频</p>
           <small>选中片段或拖出范围，试试这些指令</small>
-          {['剪辑成 60 秒的精华，去掉停顿，加字幕', '剪掉开头 2 秒', '把这段放慢到 0.8 倍速', '删除静音'].map(
-            (text) => (
-              <button
-                key={text}
-                disabled={speech !== undefined}
-                onClick={() => {
-                  type(text)
-                  input.current?.focus()
-                }}
-              >
-                {text}
-              </button>
-            ),
-          )}
+          {[
+            '剪辑成 60 秒的精华，去掉停顿，加字幕',
+            '剪掉开头 2 秒',
+            '把这段放慢到 0.8 倍速',
+            '删除静音',
+            '第 2 到 5 秒右上角放一个跳动的爱心',
+          ].map((text) => (
+            <button
+              key={text}
+              disabled={speech !== undefined}
+              onClick={() => {
+                type(text)
+                input.current?.focus()
+              }}
+            >
+              {text}
+            </button>
+          ))}
         </div>
       ) : (
         <div className="tasks" ref={list}>

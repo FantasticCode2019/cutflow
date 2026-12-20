@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useRef, useMemo, useState } from 'react'
+import { stickerImports } from './stickerImports'
+import { outputSpan } from '../core/timeline'
 import { Headphones, Pencil } from 'lucide-react'
 import { auditionRange, openProposal, previewProposal, type ProposalStep } from '../core/proposal'
 import type { ProjectOrigin } from '../core/bridge'
@@ -39,7 +41,12 @@ export default function ProposalReview({
   const [lineCount, showLines] = useState(20)
   const [audition, listen] = useState<'before' | 'after'>()
 
+  const imports = useRef<ReturnType<typeof stickerImports>>(undefined)
+  useEffect(() => () => imports.current?.release(), [])
   async function load(file: File) {
+    imports.current?.release()
+    const pending = stickerImports(window.cutflow)
+    imports.current = pending
     setReading(true)
     showFilename(file.name)
     setIssue('')
@@ -52,6 +59,8 @@ export default function ProposalReview({
         { ...project, revision: origin.revision },
         JSON.parse(await file.text()),
         origin,
+        undefined,
+        pending.load,
       )
       setReview({ ...proposal, base: project, origin })
       update(proposal.steps)
@@ -60,6 +69,7 @@ export default function ProposalReview({
       more(80)
       showLines(20)
     } catch (e) {
+      pending.release()
       setIssue(e instanceof SyntaxError ? '无法解析提案，请选择 JSON 文件' : (e as Error).message)
     } finally {
       setReading(false)
@@ -71,7 +81,7 @@ export default function ProposalReview({
     if (review.base !== project || origin !== review.origin) return { error: '工程已修改，请重新加载提案。' }
     if (!selected.size) return { error: '请至少勾选一项。' }
     try {
-      return { preview: previewProposal(project, steps, selected) }
+      return { preview: previewProposal(project, steps, selected, review.added) }
     } catch (e) {
       return { error: (e as Error).message }
     }
@@ -98,8 +108,13 @@ export default function ProposalReview({
 
   function accept() {
     if (!preview) return
-    const { operations, ratio, transcript } = preview.next
-    if (commit({ operations, ratio, transcript }, '采纳剪辑提案 · ' + selected.size + ' 项')) close()
+    const { operations, ratio, transcript, assets, mediaRoles } = preview.next
+    if (
+      commit({ operations, ratio, transcript, assets, mediaRoles }, '采纳剪辑提案 · ' + selected.size + ' 项')
+    ) {
+      imports.current?.release(preview.next)
+      close()
+    }
   }
 
   if (editing) {
@@ -204,6 +219,12 @@ export default function ProposalReview({
             <div className="plan-events">
               {steps.slice(0, limit).map((step, i) => {
                 const index = i + 1
+                const sticker =
+                  step.kind === 'operation' && step.op.layer?.sticker ? step.op.layer : undefined
+                const span =
+                  step.kind === 'operation' && sticker && preview
+                    ? outputSpan(preview.currentTimeline, step.op.start, step.op.end)
+                    : undefined
                 return (
                   <div key={index} className="proposal-step">
                     <label>
@@ -248,17 +269,32 @@ export default function ProposalReview({
                         >
                           <span>
                             {step !== review.steps[i] && <strong>已编辑 · </strong>}
+                            {step.replace && <strong>替换 · </strong>}
                             {describe(step.op)}
                             {step.op.assetId &&
-                              ' · ' + project.assets.find((a) => a.id === step.op.assetId)?.name}
+                              ' · ' +
+                                (
+                                  project.assets.find((a) => a.id === step.op.assetId) ??
+                                  review.added.find((a) => a.id === step.op.assetId)
+                                )?.name}
                           </span>
                           <small>
-                            {stamp(step.op.start)} – {stamp(step.op.end)}
+                            {stamp(span?.start ?? step.op.start)} – {stamp(span?.end ?? step.op.end)}
+                            {sticker &&
+                              ' · 中心 ' +
+                                sticker.x +
+                                '%, ' +
+                                sticker.y +
+                                '% · ' +
+                                (sticker.keys?.length ?? 0) +
+                                ' 个关键帧'}
                           </small>
                         </button>
-                        <Icon title={'编辑步骤 ' + index} onClick={() => edit(step.op)}>
-                          <Pencil />
-                        </Icon>
+                        {!sticker && (
+                          <Icon title={'编辑步骤 ' + index} onClick={() => edit(step.op)}>
+                            <Pencil />
+                          </Icon>
+                        )}
                       </>
                     )}
                   </div>

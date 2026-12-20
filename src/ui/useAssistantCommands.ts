@@ -1,3 +1,6 @@
+import { looksLikeStickerCommand, localStickerCommands } from '../core/stickerCommands'
+import { stickerPlan, stageStickerPlan } from '../core/stickerPlan'
+import { stickerImports } from './stickerImports'
 import { briefRequest } from '../core/modelBrief'
 import { useEffect, useState } from 'react'
 import type { Capability, Bridge } from '../core/bridge'
@@ -25,7 +28,17 @@ import type { useAssistantActivity } from './useAssistantActivity'
 export type Suggestion = { type: 'fillers' | 'highlights'; seconds?: number }
 
 interface Options {
-  api: Pick<Bridge, 'onTranscript' | 'transcript' | 'importSrt' | 'silence' | 'plan' | 'intelligence'>
+  api: Pick<
+    Bridge,
+    | 'onTranscript'
+    | 'transcript'
+    | 'importSrt'
+    | 'silence'
+    | 'plan'
+    | 'intelligence'
+    | 'builtinSticker'
+    | 'discardImports'
+  >
   caps: Capability
   activity: ReturnType<typeof useAssistantActivity>
   assistant: ReturnType<typeof useAssistantSession>
@@ -83,6 +96,57 @@ export function useAssistantCommands({
     return () => clearTimeout(timer)
   }, [running, p, pending])
   const [review, setReview] = useState<{ source: Project; value: ReturnType<typeof reviewPlan> }>()
+  const [stickers, setStickers] = useState<{
+    source: Project
+    next: Project
+    steps: Operation[]
+    accept: () => void
+    release: () => void
+  }>()
+  useEffect(() => {
+    if (stickers && stickers.source !== editor.lockedProject) setStickers(undefined)
+    return () => stickers?.release()
+  }, [stickers, editor.lockedProject])
+  async function reviewStickers(drafts: Operation[], text: string, id: number) {
+    if (id !== epoch.current || !editor.isCurrent()) return
+    if (!drafts.length || drafts.some((op) => !op.layer?.sticker))
+      throw Error('未生成有效贴纸方案，请单独描述贴纸、位置和时间')
+    const source = editor.lockedProject
+    clock.pause()
+    work('正在准备贴纸预览')
+    const imports = stickerImports(api)
+    let ready = false
+    try {
+      const { next, steps } = await stageStickerPlan(source, drafts, imports.load)
+      if (id !== epoch.current || !editor.isCurrent()) return
+      ready = true
+      setStickers({
+        source,
+        next,
+        steps,
+        release: imports.release,
+        accept() {
+          if (!editor.isCurrent() || id !== epoch.current) {
+            setStickers(undefined)
+            return notify('工程已变化，请重新规划贴纸')
+          }
+          const { assets, mediaRoles, operations } = next
+          if (!commit({ assets, mediaRoles, operations }, '助手贴纸 · ' + steps.length + ' 项')) return
+          imports.release(next)
+          setStickers(undefined)
+          remember(
+            text,
+            '已应用 ' + steps.length + ' 项贴纸编辑',
+            steps.map((o) => o.id),
+          )
+          type('')
+          playback.focusStep(steps[0])
+        },
+      })
+    } finally {
+      if (!ready) imports.release()
+    }
+  }
   const [transcription, setTranscription] = useState<{
     source: Project
     value: ReturnType<typeof reviewSelection>
@@ -291,6 +355,22 @@ export function useAssistantCommands({
     try {
       let ops: Operation[]
       if (!resumed) {
+        const referenceId = reference?.ids.length === 1 ? reference.ids[0] : undefined
+        const activeId = playback.layer?.layer.sticker
+          ? playback.layer.id
+          : p.operations.find((o) => o.id === referenceId && o.status === 'applied' && o.layer?.sticker)?.id
+        if (looksLikeStickerCommand(text, activeId)) {
+          const source = editor.lockedProject
+          if (model) {
+            work('正在规划贴纸')
+            ops = await api.plan(text, source, clock.time, selection, includeText, previous, activeId)
+          } else {
+            const request = localStickerCommands(text, source, t, clock.time, selection, activeId)
+            if (!request) throw Error('请说明贴纸和时间，例如“第 2 到 5 秒右上角放一个跳动的爱心”')
+            ops = stickerPlan(source, t, request, text)
+          }
+          return await reviewStickers(ops, text, id)
+        }
         const update = followUp(text, p, reference?.ids ?? [], model)
         if (update) {
           const target = new Set(update.ids)
@@ -409,7 +489,16 @@ export function useAssistantCommands({
         ops = (await scanSilence(p, id)).filter((o) => outputSpan(edited, o.start, o.end).duration > 0.04)
       } else if (model) {
         work('正在规划剪辑')
-        ops = await api.plan(text, p, clock.time, selection, includeText, previous)
+        ops = await api.plan(
+          text,
+          editor.lockedProject,
+          clock.time,
+          selection,
+          includeText,
+          previous,
+          playback.layer?.layer.sticker ? playback.layer.id : undefined,
+        )
+        if (ops.some((o) => o.layer?.sticker)) return await reviewStickers(ops, text, id)
       } else ops = parseCommands(text, p, clock.time, selection)
       if (id !== epoch.current) return
       if (!ops.length) {
@@ -452,6 +541,16 @@ export function useAssistantCommands({
     submit,
     resume,
     loadScript,
+    stickerReview:
+      stickers?.source === editor.lockedProject
+        ? {
+            project: stickers.source,
+            next: stickers.next,
+            steps: stickers.steps,
+            accept: stickers.accept,
+            close: () => setStickers(undefined),
+          }
+        : undefined,
     transcriptionReview:
       transcription?.source === p
         ? {

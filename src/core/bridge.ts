@@ -162,6 +162,7 @@ export interface Bridge {
     selected?: Clip,
     includeText?: boolean,
     previousPrompts?: string[],
+    activeSticker?: string,
   ): Promise<Operation[]>
   onStatus(callback: (value: string) => void): () => void
   onProgress(callback: (value: number) => void): () => void

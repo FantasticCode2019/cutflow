@@ -53,6 +53,7 @@
     "test:timeline-tools": "node scripts/timeline-tools.mjs",
     "test:pro-editing": "node scripts/pro-editing.mjs",
     "test:creative": "node scripts/creative.mjs",
+    "test:sticker-plan": "node scripts/sticker-plan.mjs",
     "test:tracking": "node scripts/tracking.mjs",
     "test:reframe": "node scripts/reframe.mjs",
     "test:shorts": "node scripts/shorts.mjs",
