@@ -18,6 +18,9 @@ import {
 import { checkProject } from '../core/document'
 import { editFps } from '../core/editClock'
 import { musicPosition } from '../core/recordingPlayback'
+import { clipReframe, setClipReframe, validateReframe, type Reframe } from '../core/reframe'
+import { reframeRequest } from '../core/reframeFollow'
+import { reframeImages } from '../desktop/reframeFollow'
 import { scenePartSeconds } from '../core/scenes'
 import { createShortVersions, shortsRequest } from '../core/shorts'
 import { reviewMatches, speakerGroups } from '../core/speakerReview'
@@ -32,6 +35,7 @@ import { resolveAsset } from './edit'
 import { CliError, invalid, object, text } from './io'
 
 const inputs = {
+  reframe: ['clip', 'subject', 'portrait', 'frame', 'source'],
   shorts: ['count', 'seconds', 'prompt', 'shorts', 'source'],
   speakers: ['mode', 'local', 'assignments'],
   scenes: ['assetId', 'part'],
@@ -137,6 +141,52 @@ export async function creative(
 
   // Reviewed proposals can be fed back as params. Recheck them against this
   // timeline without asking the model to generate a different plan.
+  if (task === 'reframe') {
+    const { clip: ordinal, portrait = false } = data
+    if (
+      typeof ordinal !== 'number' ||
+      !Number.isSafeInteger(ordinal) ||
+      ordinal < 1 ||
+      ordinal > t.clips.length
+    )
+      invalid('请指定当前时间线的片段编号 clip，从 1 开始')
+    if (typeof portrait !== 'boolean') invalid('portrait 应为布尔值')
+    if (p.trackLocks?.includes('video')) invalid('视频轨已锁定，请先解锁')
+    const clip = t.clips[ordinal - 1]
+    const asset = p.assets.find((a) => a.id === clip.assetId)!
+    const source = createHash('sha256')
+      .update(
+        JSON.stringify([
+          p.revision,
+          asset.fingerprint ?? asset.path,
+          ordinal,
+          clip.in,
+          clip.out,
+          clip.speed,
+          clip.reframe,
+        ]),
+      )
+      .digest('hex')
+    let frame: Reframe
+    if (data.frame !== undefined || data.source !== undefined) {
+      object(data, task, ['clip', 'portrait', 'frame', 'source'])
+      if (data.source !== source) throw new CliError('CONFLICT', '工程或构图片段已变化，请重新审阅', 3)
+      frame = data.frame as Reframe
+      validateReframe(frame)
+    } else {
+      const subject = data.subject === undefined ? '人物' : text(data.subject, 'subject')
+      const request = reframeRequest(asset, clip, clipReframe(clip), subject)
+      authorize('指定片段的低清原画缩略图（未应用打码或其他效果）和主体描述')
+      progress('正在提取构图参考画面')
+      const images = await reframeImages(asset, request.times, signal, clip.out)
+      signal.throwIfAborted()
+      const raw = await ask('reframe', { ...request.payload, images }, signal)
+      frame = request.decode(raw)
+    }
+    const params = { clip: ordinal, portrait, frame, source }
+    const operations = setClipReframe(p, clip, frame)
+    return propose({ params }, { operations, ratio: portrait ? '9:16' : p.ratio })
+  }
   if (task === 'shorts') {
     const { count = 3, seconds = 30, prompt } = data
     if (typeof count !== 'number' || typeof seconds !== 'number') invalid('count、seconds 必须是数字')

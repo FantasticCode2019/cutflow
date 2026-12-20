@@ -35,7 +35,7 @@ const commands: Record<string, [string, string, string?]> = {
   translate: ['<工程>', '--target 目标语言，翻译缺失字幕并保存', change + ' target layout allow-remote'],
   creative: [
     '<工程> <任务>',
-    'shorts、scenes、search、montage、beats、animation、speakers，默认只审阅',
+    'shorts、reframe、scenes、search、montage、beats、animation、speakers，默认只审阅',
     'out if-revision params apply allow-remote select',
   ],
   export: ['<工程>', '-o 新文件.mp4，可设 --start / --end 成片秒数', encode + ' start end'],
@@ -85,6 +85,7 @@ const mixerExample = {
     { time: 4, gain: 1 },
   ],
 }
+const reframeExample = { kind: 'reframe', clip: 1, frame: { x: 35, y: 50 }, portrait: true }
 const captionStyleExample = {
   kind: 'caption-style',
   id: '<字幕操作 ID>',
@@ -117,6 +118,8 @@ export function usage(cmd?: string) {
     ...(cmd === 'creative'
       ? [
           '',
+          '竖版智能构图会发送跟随主体和选中片段的低清原画，最多 8 张，未应用打码或其他效果。审阅后传回 result.params 即可离线应用。',
+          '  cutflow creative demo.cutflow reframe --params \'{"clip":1,"subject":"演讲者"}\' --allow-remote --json',
           '长片拆短片会向已配置的模型发送可见的完整台词、时间和要求。先审阅 result.shorts。',
           '  cutflow creative demo.cutflow shorts --params \'{"count":3,"seconds":30,"prompt":"突出实操"}\' --allow-remote --json',
           '把 result.params 保存到 approved.json。按从 1 开始的编号离线追加方案。',
@@ -132,6 +135,9 @@ export function usage(cmd?: string) {
     '素材  --role main 加入主画面，broll 和 sticker 只加入素材库。batch --only @1,@3 可显式选中贴纸。',
     '改字幕样式  通过 info --full 取得字幕 ID，可选 single、speaker 或 all，captionStyle 设为 null 可重置。',
     '样式步骤  ' + JSON.stringify(captionStyleExample),
+    '竖版构图  ' +
+      JSON.stringify(reframeExample) +
+      '，clip 从 1 开始，frame.keys 中 time 是原文件秒。frame 设为 null 可移除。',
     '混音步骤  ' + JSON.stringify(mixerExample),
     '逐轨混音支持 sound、recording 和 music。audio-shift 通过 id 和 seconds 调整分离音频的切入时间。',
     '任务  cutflow run job.json  ·  ' + JSON.stringify(example),
@@ -170,6 +176,7 @@ export function schema() {
     },
     example,
     captionStyleExample,
+    reframeExample,
     mixerExample,
   }
 }

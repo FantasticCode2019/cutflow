@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { open, unlink } from 'node:fs/promises'
 import { Connections } from '../connections'
 import { createIntelligence } from '../aiTasks'
+import { reframePayload } from '../reframeFollow'
 import { jsonTool, mcpTool, parseArguments, speechFile } from '../externalTools'
 import type { ConnectionResult } from '../../core/connections'
 import { checkDestination, type DesktopContext } from './context'
@@ -21,7 +22,12 @@ export function registerServices({ win, router, jobs, registry }: DesktopContext
     return answer.response === 1
   }
   const ai = createIntelligence(ask)
-  router.handle('intelligence', (task, input) => jobs.run('intelligence', (s) => ai(task, input, s)))
+  router.handle('intelligence', (task, input) =>
+    jobs.run('intelligence', async (s) => {
+      const data = task === 'reframe' ? await reframePayload(registry.assets, input, s) : input
+      return ai(task, data, s)
+    }),
+  )
   router.handle('connections', async (command): Promise<ConnectionResult> => {
     if (command.action === 'save') await store.change(command.value.id, command.value)
     if (command.action === 'remove') await store.change(command.id)

@@ -1,3 +1,4 @@
+import { followSubject, maxFollowFrames } from '../core/reframeFollow'
 import { capabilities, endpoint, post } from './intelligence'
 
 const tasks = {
@@ -20,6 +21,11 @@ const tasks = {
     '逐字稿选句',
     '字幕、时长和选句目标',
     '{"ids":[1]} 只选 lines 中的 id。fillers 选择需要移除的独立口头禅和相邻重复句，highlights 选择需要保留的重点，合计不超过 seconds 预算。保留原顺序。',
+  ],
+  reframe: [
+    '竖版智能构图',
+    '主体描述和所选片段的原始画面缩略图',
+    '{"centers":[{"id":1,"x":30,"y":45}]} 按 frames 顺序一图一条，使用原编号，在连续画面中跟随 subject 指定的同一主体。请给出原图中主体中心的百分比坐标，左上角为 (0,0)，右下角为 (100,100)。使用 0 至 100 的数字。人物优先定位面部，商品或演示区域定位其中心。主体不可见时将该帧 x 和 y 都设为 null，勿虚构。不要返回说明或其他字段。',
   ],
   scenes: [
     '镜头理解',
@@ -56,6 +62,7 @@ type Consent = (message: string, detail: string) => Promise<boolean>
 export function createIntelligence(ask: Consent) {
   let grant: { batch: string; remaining: number; target: string; until: number } | undefined
   return async (task: string, input: Record<string, unknown>, signal: AbortSignal) => {
+    signal.throwIfAborted()
     if (!Object.hasOwn(tasks, task)) throw Error('此智能任务不可用')
     const [label, scope, format] = tasks[task as keyof typeof tasks]
     const model = capabilities().llm
@@ -64,12 +71,12 @@ export function createIntelligence(ask: Consent) {
     const { images, batchId, totalFrames, ...data } = input
     const json = JSON.stringify(data)
     if (json.length > 320000) throw Error('上下文过长，请缩小分析范围')
-    const shots = task === 'scenes'
+    const shots = task === 'scenes' || task === 'reframe'
     if (
       shots &&
       (!Array.isArray(images) ||
         !images.length ||
-        images.length > 8 ||
+        images.length > maxFollowFrames ||
         !images.every(
           (s) =>
             typeof s === 'string' &&
@@ -81,8 +88,24 @@ export function createIntelligence(ask: Consent) {
     )
       throw Error('镜头缩略图无效')
     if (!shots && images !== undefined) throw Error('此任务不允许发送图片')
+    if (task === 'reframe') {
+      followSubject(data.subject)
+      if (
+        Object.keys(input).some((k) => !['subject', 'frames', 'images'].includes(k)) ||
+        !Array.isArray(data.frames) ||
+        !data.frames.every(
+          (frame, i) =>
+            frame &&
+            typeof frame === 'object' &&
+            !Array.isArray(frame) &&
+            Object.keys(frame).length === 1 &&
+            frame.id === i + 1,
+        )
+      )
+        throw Error('智能构图只接受主体描述和按序编号的缩略图')
+    }
     const count = shots ? (images as string[]).length : 0
-    const batch = shots && typeof batchId === 'string' && batchId.length === 36 ? batchId : ''
+    const batch = task === 'scenes' && typeof batchId === 'string' && batchId.length === 36 ? batchId : ''
     const total =
       batch &&
       typeof totalFrames === 'number' &&
@@ -106,7 +129,11 @@ export function createIntelligence(ask: Consent) {
         model +
         '\n将发送' +
         scope +
-        (shots ? '，本次索引共 ' + total + ' 张。' : '。') +
+        (task === 'reframe'
+          ? '，本次共 ' + count + ' 张，未应用打码或其他效果。'
+          : shots
+            ? '，本次索引共 ' + total + ' 张。'
+            : '。') +
         '\n服务商可能按用量计费。' +
         (shots ? '请确认镜头不含敏感画面。' : '') +
         '\n\n' +

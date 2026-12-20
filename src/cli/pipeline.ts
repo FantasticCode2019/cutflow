@@ -141,6 +141,11 @@ export function taskSteps(job: JobSpec, workflow: boolean): JobSpec[] {
       object(row, task, ['task', 'kind', 'params'])
       const p = object(row.params, 'params')
       const kind = text(row.kind, 'kind')
+      if (kind === 'reframe') {
+        if (typeof p.source !== 'string' || !/^[0-9a-f]{64}$/.test(p.source) || !p.frame)
+          invalid('请提供已审阅的竖版构图参数')
+        return row
+      }
       const required = new Map([
         ['animation', 'layers'],
         ['shorts', 'shorts'],
