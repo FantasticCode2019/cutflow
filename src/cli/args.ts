@@ -49,8 +49,8 @@ const commands: Record<string, [string, string, string?]> = {
   ],
   workflow: [
     'run <流程.json|->',
-    '顺序执行批量任务，--dry-run 只检查清单和路径',
-    'dry-run allow-remote background',
+    '顺序执行批量任务，--dry-run 检查清单和路径，加 --verify-edits 离线验证实际剪辑',
+    'dry-run verify-edits allow-remote background',
   ],
   run: ['<任务.json|->', '按文件或标准输入执行一套剪辑任务', 'dry-run allow-remote'],
   tools: ['[工具ID]', '查看独立 FFmpeg 工具和参数定义'],
@@ -134,6 +134,14 @@ export function usage(cmd?: string) {
     'Cutflow  ·  命令行剪辑',
     '',
     ...rows,
+    ...(cmd === 'workflow'
+      ? [
+          '  cutflow workflow run 流程.json --dry-run --verify-edits --json --progress',
+          '  cutflow workflow run - --dry-run --verify-edits --json',
+          '支持 jobs 和 folder 模板。--verify-edits 仅允许本地 steps 或 task 为 edit 的步骤，不能与 --allow-remote、--background 同用。',
+          '逐项读取原片、预演剪辑并检查导出范围，不写工程或渲染。checked 列出原片路径、剪辑后秒数和目标路径。',
+        ]
+      : []),
     ...(cmd === 'plan'
       ? [
           '  cutflow plan demo.cutflow --local --prompt "第 2 到 5 秒右上角放一个跳动的爱心" --proposal stickers.json',
@@ -185,7 +193,7 @@ export function usage(cmd?: string) {
   ].join('\n')
 }
 const booleans = new Set(
-  'help version json progress dry-run workflow background allow-write allow-export full library hardware apply local include-text allow-remote'.split(
+  'help version json progress dry-run verify-edits workflow background allow-write allow-export full library hardware apply local include-text allow-remote'.split(
     ' ',
   ),
 )

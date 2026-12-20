@@ -1,6 +1,7 @@
-import { dirname, extname, parse, resolve } from 'node:path'
-import { readdir, stat } from 'node:fs/promises'
+import { basename, dirname, resolve } from 'node:path'
+import { stat } from 'node:fs/promises'
 import { blank, checkProject } from '../core/document'
+import { expandJobs, folderVideos } from '../desktop/folderExpansion'
 import { maxFileBytes } from '../desktop/projectStore'
 import { checkTrackLocks } from '../core/trackLocks'
 import type { Project } from '../core/types'
@@ -54,55 +55,66 @@ export function outputPaths(job: JobSpec, base: string) {
   return { project, renders, source: path('source'), subtitles: path('subtitles') }
 }
 
-function substitute(data: unknown, tokens: Record<string, string>): unknown {
-  if (typeof data === 'string') return data.replace(/\{(file|name|index)\}/g, (_, key: string) => tokens[key])
-  if (Array.isArray(data)) return data.map((v) => substitute(v, tokens))
-  if (data && typeof data === 'object')
-    return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, substitute(v, tokens)]))
-  return data
-}
-export async function readPipeline(file: string, workflow: boolean, signal: AbortSignal) {
+export async function readPipeline(
+  file: string,
+  workflow: boolean,
+  signal: AbortSignal,
+  verifyEdits = false,
+) {
   const base = file === '-' ? process.cwd() : dirname(resolve(file))
   const data = await readJson(file, signal, true)
   if (!workflow) return validatePipeline([data], base, false)
   const spec = object(data, '工作流', ['jobs', 'folder', 'template'])
   if (spec.jobs !== undefined) {
     if (spec.folder !== undefined || spec.template !== undefined) invalid('jobs 与 folder 模板请选择一种')
-    return validatePipeline(spec.jobs, base, true)
+    return validatePipeline(spec.jobs, base, true, verifyEdits)
   }
   const dir = resolve(base, text(spec.folder, 'folder'))
   const template = object(spec.template, 'template', jobKeys)
-  const files = (await readdir(dir, { withFileTypes: true }))
-    .filter(
-      (f) =>
-        f.isFile() &&
-        ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi', '.mts', '.m2ts'].includes(
-          extname(f.name).toLowerCase(),
-        ),
-    )
-    .map((f) => f.name)
-    .sort()
+  const files = await folderVideos(dir)
   if (!files.length || files.length > 500) invalid('工作流目录应含 1 至 500 个视频')
-  const jobs = files.map((name, i) =>
-    substitute(template, {
-      file: resolve(dir, name),
-      name: parse(name).name,
-      index: String(i + 1).padStart(3, '0'),
-    }),
-  )
-  return validatePipeline(jobs, base, true)
+  let jobs: JobSpec[]
+  try {
+    jobs = expandJobs(template, dir, files)
+  } catch (error) {
+    invalid(error instanceof Error ? error.message : '无法展开工作流模板')
+  }
+  return validatePipeline(jobs, base, true, verifyEdits)
 }
 
-export function validatePipeline(items: unknown, base: string, workflow: boolean): Pipeline {
+// A template can expand to hundreds of very similar items. Keep the original
+// error and its exit code, including filesystem errors, when naming a row.
+export function itemError(data: unknown, index: number, error: unknown): never {
+  const job = data as JobSpec | null
+  const first = Array.isArray(job?.inputs) ? job.inputs[0] : undefined
+  const render = Array.isArray(job?.renders) ? job.renders[0]?.file : undefined
+  const input = typeof first === 'string' ? first : first?.path
+  const file = [input, job?.source, job?.project, job?.output, render].find(
+    (v): v is string => typeof v === 'string' && !!v,
+  )
+  const e = error instanceof Error ? error : Error(String(error))
+  e.message = '第 ' + (index + 1) + ' 项 · ' + (file ? basename(file) + ' · ' : '') + e.message
+  throw e
+}
+
+export const outputKey = (file: string) =>
+  process.platform === 'linux' ? file : file.normalize('NFC').toLowerCase()
+
+export function validatePipeline(
+  items: unknown,
+  base: string,
+  workflow: boolean,
+  verifyEdits = false,
+): Pipeline {
   if (!Array.isArray(items) || items.length < 1 || items.length > 500) invalid('请提供 1 至 500 个任务')
   if (Buffer.byteLength(JSON.stringify(items)) > maxFileBytes) invalid('展开后的工作流太大')
   const files = new Set<string>()
   const add = (file: string) => {
-    const key = process.platform === 'linux' ? file : file.normalize('NFC').toLowerCase()
+    const key = outputKey(file)
     if (files.has(key)) invalid('输出路径重复 · ' + file)
     files.add(key)
   }
-  const jobs = items.map((data, index) => {
+  const validateJob = (data: unknown, index: number) => {
     const job = object(data, '任务 ' + (index + 1), jobKeys)
     const { project, renders } = outputPaths(job, base)
     if (!project && !renders.length) invalid('请指定 project、output 或 renders')
@@ -115,25 +127,35 @@ export function validatePipeline(items: unknown, base: string, workflow: boolean
       checkProject(stub)
       for (const r of renders) exportOptions(stub, r.options)
     } catch (e) {
-      invalid('任务 ' + (index + 1) + ' · ' + (e instanceof Error ? e.message : '参数错误'))
+      const message = e instanceof Error ? e.message : '参数错误'
+      invalid(verifyEdits ? message : '任务 ' + (index + 1) + ' · ' + message)
     }
     if (job.steps !== undefined && (!Array.isArray(job.steps) || !job.steps.length))
       invalid('steps 应为非空剪辑数组')
     for (const r of renders) add(r.file)
-    for (const step of taskSteps(job, workflow)) {
+    for (const step of taskSteps(job, workflow, verifyEdits)) {
       if (step.task === 'tts') add(fileName(resolve(base, text(step.file, 'file')), '.mp3'))
     }
     return job
+  }
+  const jobs = items.map((data, index) => {
+    try {
+      return validateJob(data, index)
+    } catch (error) {
+      if (verifyEdits) itemError(data, index, error)
+      throw error
+    }
   })
   return { base, items: jobs, workflow }
 }
 
-export function taskSteps(job: JobSpec, workflow: boolean): JobSpec[] {
+export function taskSteps(job: JobSpec, workflow: boolean, verifyEdits = false): JobSpec[] {
   if (job.tasks === undefined) return []
   if (!Array.isArray(job.tasks) || job.tasks.length > 50) invalid('tasks 应为最多 50 项的数组')
   return job.tasks.map((item) => {
     const row = object(item, '步骤')
     const task = text(row.task, 'task')
+    if (verifyEdits && task !== 'edit') invalid('--verify-edits 仅支持本地 edit 步骤，无法执行 ' + task)
     if (task === 'edit') {
       object(row, task, ['task', 'steps'])
       if (!Array.isArray(row.steps) || !row.steps.length) invalid('edit 需要剪辑步骤')

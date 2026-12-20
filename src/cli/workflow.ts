@@ -1,15 +1,74 @@
 import { createHash } from 'node:crypto'
-import { join, resolve } from 'node:path'
-import { readFile, readdir, unlink } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
+import { readFile, readdir, realpath, unlink } from 'node:fs/promises'
+import { editFps } from '../core/editClock'
 import { atomicWrite, projectText } from '../desktop/projectStore'
-import { CliError, Outputs, stamp } from './io'
+import { CliError, invalid, Outputs, stamp } from './io'
 import { load } from './projects'
 import { runItem, type Execution, type Resume } from './run'
-import { outputPaths, preflight, taskSteps, type Pipeline } from './pipeline'
+import {
+  itemError,
+  outputKey,
+  outputPaths,
+  preflight,
+  readPipeline,
+  taskSteps,
+  type Pipeline,
+} from './pipeline'
 
 type Receipt = { files: string[]; versions: string[]; duration: number; revision: number }
 type Cursor = { steps: number; source?: string; subtitles?: string }
 export type Update = (completed: number, stage: string, progress?: number) => void
+
+// Validate the entire manifest and every output before the first probe. Unlike
+// a normal job dry run, this mode never invokes assistants or remote services.
+export async function inspectPipeline(file: string, ctx: Execution) {
+  const { signal } = ctx
+  const p = await readPipeline(file, true, signal, true)
+  const files: string[][] = []
+  const targets = new Set<string>()
+  const directories = new Map<string, string>()
+  for (const [i, job] of p.items.entries()) {
+    signal.throwIfAborted()
+    try {
+      if (job.source === undefined && job.inputs === undefined) invalid('请提供原片或源工程')
+      const row = await preflight({ ...p, items: [job] }, new Set(), () => 0)
+      for (const path of row) {
+        const dir = dirname(path)
+        const actual = directories.get(dir) ?? (await realpath(dir))
+        directories.set(dir, actual)
+        const key = outputKey(join(actual, basename(path)))
+        if (targets.has(key)) invalid('输出路径重复 · ' + path)
+        targets.add(key)
+      }
+      files.push(row)
+    } catch (error) {
+      itemError(job, i, error)
+    }
+  }
+  const checked = []
+  const local = { ...ctx, dry: true, remote: false, progress: () => {} }
+  for (const [i, job] of p.items.entries()) {
+    signal.throwIfAborted()
+    try {
+      const result = await runItem(job, p.base, local, true)
+      signal.throwIfAborted()
+      const visible = new Set(result.timeline?.clips.map((clip) => clip.assetId))
+      const sequence = new Set(result.sequence)
+      const inputs = result.assets.filter(
+        (a) => a.kind === 'video' && !a.still && !a.gif && sequence.has(a.id),
+      )
+      if (!inputs.some((a) => visible.has(a.id)) || result.duration < 1 / editFps(result.fps) - 1e-8)
+        invalid('主轨至少要保留一帧原片视频画面')
+      checked.push({ input: inputs[0].path, duration: result.duration, files: files[i] })
+      ctx.progress((i + 1) / p.items.length)
+    } catch (error) {
+      signal.throwIfAborted()
+      itemError(job, i, error)
+    }
+  }
+  return { dryRun: true, items: p.items.length, targets: files.flat(), checked }
+}
 
 export async function executePipeline(p: Pipeline, ctx: Execution, dir?: string, update?: Update) {
   const complete = new Map<number, Receipt>()

@@ -18,7 +18,7 @@ import {
   type WorkerState,
 } from '../desktop/automation'
 import { maxFileBytes } from '../desktop/projectStore'
-import { executePipeline, manifestHash } from './workflow'
+import { executePipeline, inspectPipeline, manifestHash } from './workflow'
 import { preflight, readPipeline, validatePipeline, type Pipeline } from './pipeline'
 import { configure } from './runtime'
 import { CliError, invalid, Outputs, readJson } from './io'
@@ -104,6 +104,11 @@ export async function jobsCommand(a: Args, ctx: Execution) {
     a.count(2)
     if (action !== 'run') invalid('请使用 workflow run <流程.json>')
     if (ctx.dry && a.flag('background')) invalid('预检时请去掉 --background')
+    if (a.flag('verify-edits')) {
+      if (!ctx.dry || !a.flag('dry-run')) invalid('--verify-edits 需要同时指定 --dry-run')
+      if (ctx.remote || a.flag('allow-remote')) invalid('--verify-edits 仅限离线，不能指定 --allow-remote')
+      return inspectPipeline(arg, ctx)
+    }
     const p = await readPipeline(arg, true, ctx.signal)
     return a.flag('background') ? submit(p, a, basename(arg)) : executePipeline(p, ctx)
   }

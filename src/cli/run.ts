@@ -3,6 +3,7 @@ import { dirname, resolve, relative, sep } from 'node:path'
 import type { Project } from '../core/types'
 import { checkProject } from '../core/document'
 import { remapAssetIds } from '../core/history'
+import { resolveOutput } from '../desktop/media/output'
 import { movie, renderSettings } from './delivery'
 import { editProject } from './edit'
 import { invalid, text, object, readJson, fresh, type Outputs } from './io'
@@ -94,7 +95,12 @@ export async function runItem(
   }
   if (job.steps !== undefined) p = editProject(p, job.steps)
   const next = updated(initial, p, 'CLI · 执行任务')
-  for (const r of renders) renderSettings(p, r.options)
+  for (const r of renders) {
+    const { timeline, size, template, encoding, selection } = renderSettings(p, r.options)
+    // Workflow inspection also checks the actual encoder frame clock without
+    // allocating a renderer, staging a file or invoking the encoder.
+    if (workflow && dry) resolveOutput(timeline, size, { ...template, encoding, selection })
+  }
   if (!dry && project) await save(next, project, out, signal)
   const results = []
   if (!dry)

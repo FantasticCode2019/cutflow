@@ -33,7 +33,7 @@ async function main() {
     const progress = (v: number | string) => {
       if (!args.flag('progress')) return
       if (typeof v === 'number') {
-        if (Math.floor(v * 100) === last) return
+        if (Math.floor(v * 100) === last && !args.flag('verify-edits')) return
         last = Math.floor(v * 100)
       }
       process.stderr.write(JSON.stringify({ command, progress: v }) + '\n')
