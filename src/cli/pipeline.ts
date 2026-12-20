@@ -143,11 +143,15 @@ export function taskSteps(job: JobSpec, workflow: boolean): JobSpec[] {
       const kind = text(row.kind, 'kind')
       const required = new Map([
         ['animation', 'layers'],
+        ['shorts', 'shorts'],
         ['montage', 'ranges'],
         ['speakers', 'assignments'],
         ['beats', 'matches'],
       ]).get(kind)
-      if (!required || !Array.isArray(p[required])) invalid('仅支持已审阅的动画、蒙太奇、说话人或卡点参数')
+      if (!required || !Array.isArray(p[required]))
+        invalid('仅支持已审阅的动画、短片、蒙太奇、说话人或卡点参数')
+      if (kind === 'shorts' && (typeof p.source !== 'string' || !/^[0-9a-f]{64}$/.test(p.source)))
+        invalid('请提供已审阅短片参数中的 source')
     } else if (task === 'tts' && workflow) {
       object(row, task, ['task', 'file', 'text', 'voice'])
       if (text(row.text, 'text').length > 4096) invalid('配音文本最多 4096 字')

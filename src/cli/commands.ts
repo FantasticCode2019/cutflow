@@ -9,7 +9,7 @@ import { packageProject } from '../desktop/portable'
 import { selectPackage } from '../core/packageScope'
 import { validateTrackLocks, type TrackId } from '../core/trackLocks'
 import { assist } from './assistant'
-import { propose, reviewProposal } from './proposals'
+import { propose, reviewProposal, selection } from './proposals'
 import { creative } from './creative'
 import { doctor, remote, speak } from './runtime'
 import {
@@ -165,7 +165,9 @@ export async function execute(a: Args, ctx: Execution) {
       { select: optional('select'), digest: optional('digest'), apply: flag('apply'), output: path },
       ctx,
     )
-  if (optional('select') || optional('digest')) invalid('请指定 --proposal')
+  const select = optional('select')
+  if (select && cmd === 'creative' && second !== 'shorts') invalid('创作任务中仅 shorts 支持 --select')
+  if ((select && cmd !== 'creative') || optional('digest')) invalid('请指定 --proposal')
   if (optional('proposal') && (path || dry)) invalid('--proposal 不可与 -o、--dry-run 同时使用')
   const review = (cmd === 'creative' || cmd === 'review') && !flag('apply')
   if (!review || path) {
@@ -230,8 +232,14 @@ export async function execute(a: Args, ctx: Execution) {
     }
     case 'creative': {
       if (review && path) invalid('写入工程需要 --apply')
-      const data = await params()
-      const r = await creative(p, second, object(data, '--params'), signal, allowed, progress)
+      const data = object(await params(), '--params')
+      if (select) {
+        if (!Array.isArray(data.shorts) || data.shorts.length > 10)
+          invalid('--select 需要包含最多 10 条推荐的已审阅短片 params')
+        const chosen = selection(select, data.shorts.length)
+        data.shorts = data.shorts.filter((_, i) => chosen.has(i + 1))
+      }
+      const r = await creative(p, second, data, signal, allowed, progress, review)
       if (review) return { applied: false, revision: p.revision, ...object(r.result, '创作方案') }
       if (!r.project) invalid('此任务没有可应用的修改')
       next = r.project

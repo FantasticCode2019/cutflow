@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   animate,
   beatMoves,
@@ -18,6 +19,7 @@ import { checkProject } from '../core/document'
 import { editFps } from '../core/editClock'
 import { musicPosition } from '../core/recordingPlayback'
 import { scenePartSeconds } from '../core/scenes'
+import { createShortVersions, shortsRequest } from '../core/shorts'
 import { reviewMatches, speakerGroups } from '../core/speakerReview'
 import { speakerName } from '../core/transcript'
 import { identifySpeakers } from '../desktop/speakers'
@@ -30,6 +32,7 @@ import { resolveAsset } from './edit'
 import { CliError, invalid, object, text } from './io'
 
 const inputs = {
+  shorts: ['count', 'seconds', 'prompt', 'shorts', 'source'],
   speakers: ['mode', 'local', 'assignments'],
   scenes: ['assetId', 'part'],
   search: ['assetId', 'part', 'query'],
@@ -111,6 +114,7 @@ export async function creative(
   signal: AbortSignal,
   allowRemote: boolean,
   progress: (s: string) => void,
+  previewOnly = false,
 ): Promise<{ result: unknown; project?: Project }> {
   signal.throwIfAborted()
   if (!Object.hasOwn(inputs, task)) invalid('创作任务支持 ' + Object.keys(inputs).join('、'))
@@ -133,6 +137,37 @@ export async function creative(
 
   // Reviewed proposals can be fed back as params. Recheck them against this
   // timeline without asking the model to generate a different plan.
+  if (task === 'shorts') {
+    const { count = 3, seconds = 30, prompt } = data
+    if (typeof count !== 'number' || typeof seconds !== 'number') invalid('count、seconds 必须是数字')
+    if (prompt !== undefined && typeof prompt !== 'string') invalid('prompt 必须是文本')
+    const request = shortsRequest(p, { count, seconds, prompt })
+    // Sentence numbers are relative to the current cut. Bind them to the
+    // reviewed material even when another project has the same revision.
+    const media = new Map(p.assets.map((a) => [a.id, a.fingerprint ?? a.path]))
+    const clips = t.clips.map((c) => [media.get(c.assetId), c.in, c.out, c.speed])
+    const source = createHash('sha256')
+      .update(JSON.stringify([p.revision, clips, request.payload.lines]))
+      .digest('hex')
+    let reply
+    if (data.shorts !== undefined || data.source !== undefined) {
+      object(data, task, ['count', 'seconds', 'shorts', 'source'])
+      if (!Array.isArray(data.shorts) || typeof data.source !== 'string')
+        invalid('请传入审阅返回的完整 params，包含 shorts 与 source')
+      if (data.source !== source) throw new CliError('CONFLICT', '工程、素材或台词已变化，请重新审阅短片', 3)
+      reply = { shorts: data.shorts }
+    } else {
+      authorize('成片中的完整语句、时间、条数、时长与主题要求')
+      progress('正在按主题推荐独立短片')
+      reply = object(await ask('shorts', request.payload, signal), '短片推荐')
+    }
+    const shorts = request.decode(reply)
+    const result = { shorts, params: { count, seconds, source, shorts: reply.shorts } }
+    // A user can review ten suggestions even with only one free version slot.
+    if (previewOnly) return { result }
+    const additions = createShortVersions(p, shorts)
+    return propose(result, { versions: [...(p.versions ?? []), ...additions] })
+  }
   if (task === 'speakers') {
     const lines = p.transcript
     if (!lines?.length) throw Error('请先转录或导入逐字稿')

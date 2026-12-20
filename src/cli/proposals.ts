@@ -12,7 +12,7 @@ import { CliError, fileName, fresh, invalid, readJson, stamp } from './io'
 import { save, updated, type Session } from './projects'
 import type { Execution } from './run'
 
-function selection(input: string | undefined, length: number) {
+export function selection(input: string | undefined, length: number) {
   if (input === undefined) return new Set(Array.from({ length }, (_, i) => i + 1))
   const selected = new Set<number>()
   for (const part of input.split(',')) {

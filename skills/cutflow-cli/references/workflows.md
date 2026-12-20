@@ -37,6 +37,22 @@ cutflow tts --text '海边的傍晚' --allow-remote -o narration.mp3 --json
 
 `mcp list` 和 `mcp call` 访问已配置的外部 MCP，需要 `--allow-remote`。调用前核对工具作用与参数。反向提供本地服务用 `cutflow mcp serve --root "/工程专用目录"`，默认只读，标准输入输出保留给 MCP 协议。仅按需授予 `--allow-write`、`--allow-export` 或远程访问权。仅使用 CLI 剪辑时无需启动服务。
 
+## 长片拆短片
+
+先识别或导入逐字稿。获得用户授权后，用 `creative shorts` 把成片中保留的完整语句、时间和剪辑要求发给配置的模型。原片、缩略图和文件路径留在本机。默认推荐 3 条，每条最多 30 秒。可设 1 至 10 条，每条上限 5 至 180 秒。
+
+```sh
+cutflow creative speech.cutflow shorts --params '{"count":3,"seconds":30,"prompt":"分主题讲解实操"}' --allow-remote --json
+```
+
+按 `result.shorts` 顺序核对标题、理由和台词。`start`、`end` 是拼接原片秒数，`outputStart`、`outputEnd` 是成片秒数，后者可用于 `export --start … --end …` 试听。将返回的 `result.params` 对象完整保存为 `approved.json`，用 `result.revision` 替换 `$BASE_REVISION`。以下假设选中第 1、3 条。
+
+```sh
+cutflow creative speech.cutflow shorts --params @approved.json --select 1,3 --if-revision "$BASE_REVISION" --apply -o shorts.cutflow --json
+```
+
+这一步离线复核，向新工程追加独立方案，保留原来的长片时间线。省略 `--select` 会保留所有候选。用桌面端「方案」对比或采用后再导出。工程或逐字稿已变更时请重新审阅。
+
 ## 批量和交付
 
 同一套剪辑逐个处理目录中的视频可使用 `workflow.json`。预先建立独立的 `inputs`、`outputs` 目录。

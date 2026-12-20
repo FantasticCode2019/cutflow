@@ -35,8 +35,8 @@ const commands: Record<string, [string, string, string?]> = {
   translate: ['<工程>', '--target 目标语言，翻译缺失字幕并保存', change + ' target layout allow-remote'],
   creative: [
     '<工程> <任务>',
-    'scenes、search、montage、beats、animation、speakers，默认只审阅',
-    'out if-revision params apply allow-remote',
+    'shorts、scenes、search、montage、beats、animation、speakers，默认只审阅',
+    'out if-revision params apply allow-remote select',
   ],
   export: ['<工程>', '-o 新文件.mp4，可设 --start / --end 成片秒数', encode + ' start end'],
   batch: ['<工程>', '-o 已有目录，默认跳过贴纸，可用 --only @1,@2 选择画面', encode + ' only'],
@@ -114,6 +114,15 @@ export function usage(cmd?: string) {
     'Cutflow  ·  命令行剪辑',
     '',
     ...rows,
+    ...(cmd === 'creative'
+      ? [
+          '',
+          '长片拆短片会向已配置的模型发送可见的完整台词、时间和要求。先审阅 result.shorts。',
+          '  cutflow creative demo.cutflow shorts --params \'{"count":3,"seconds":30,"prompt":"突出实操"}\' --allow-remote --json',
+          '把 result.params 保存到 approved.json。按从 1 开始的编号离线追加方案。',
+          '  cutflow creative demo.cutflow shorts --params @approved.json --select 1,3 --apply -o shorts.cutflow --json',
+        ]
+      : []),
     '',
     '通用选项  --json  --progress  --config <env 文件>  -h / --help  -v / --version',
     '剪辑修改默认写回 .cutflow。用 -o 另存，--dry-run 只预演。所有新文件均拒绝覆盖。',
