@@ -17,6 +17,7 @@ export function EffectPanel({
   selection,
   time,
   apply,
+  track,
   close,
 }: {
   project: Project
@@ -24,6 +25,7 @@ export function EffectPanel({
   selection?: [number, number]
   time: number
   apply: (o: Operation) => void
+  track?: (o: Operation) => void
   close: () => void
 }) {
   const [draft, setDraft] = useState(op),
@@ -143,6 +145,23 @@ export function EffectPanel({
         <div className="fx-settings" key={draft.effect}>
           <h2>{d.title}</h2>
           <p>{d.info}</p>
+          {track && (draft.effect === 'mosaic' || draft.effect === 'blur') && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                try {
+                  checkEffectDraft(project, draft)
+                  track(draft)
+                } catch (e) {
+                  setError((e as Error).message)
+                }
+              }}
+            >
+              <Scan />
+              跟踪当前片段
+            </button>
+          )}
           {!d.whole && (
             <>
               <div className="fx-range">

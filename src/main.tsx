@@ -1,3 +1,4 @@
+import { trackingOperations, trackingSession, type TrackingSession } from './core/trackingEdit'
 import { reframeRange, setClipReframe } from './core/reframe'
 import { applyMix } from './core/mixEdit'
 import { useHandsFree } from './ui/useHandsFree'
@@ -64,6 +65,7 @@ import './ui/style.css'
 
 const api = window.cutflow
 const loadDialogs = () => import('./ui/Dialogs')
+const TrackingEditor = lazy(() => import('./ui/TrackingEditor').then((m) => ({ default: m.TrackingEditor })))
 const ReframeEditor = lazy(() => import('./ui/ReframeEditor').then((m) => ({ default: m.ReframeEditor })))
 const Edit = lazy(() => loadDialogs().then((m) => ({ default: m.Edit })))
 const Delivery = lazy(() => loadDialogs().then((m) => ({ default: m.Delivery })))
@@ -98,6 +100,7 @@ function App() {
     | 'nearby'
     | 'mix'
     | 'reframe'
+    | 'tracking'
     | 'queue'
     | 'speakers'
     | 'proposal'
@@ -106,6 +109,7 @@ function App() {
     | 'skills'
     | Operation
   >()
+  const [tracking, setTracking] = useState<TrackingSession>()
   const [reframeShot, setReframeShot] = useState<Clip>()
   const [skill, setSkill] = useState<SkillLaunch>({ tool: 'freeze' })
   const [deliveryTool, setDeliveryTool] = useState<string>()
@@ -345,6 +349,31 @@ function App() {
     clear()
     select(clip)
   }
+  function openTracking(target?: Operation, at = clock.time) {
+    if (loading || candidate || !edited.duration) return
+    if (playback.group) return notify('请退出多选后再设置跟踪')
+    try {
+      const scope = !target && !original ? range : undefined
+      let index = scope
+        ? clipAt(edited, scope[0])
+        : selected && !target && !original
+          ? edited.clips.indexOf(selected)
+          : clipAt(edited, at)
+      if (target) {
+        const intersects = (c: Clip) => c.sourceStart < target.end - 1e-8 && c.sourceEnd > target.start + 1e-8
+        if (!edited.clips[index] || !intersects(edited.clips[index]))
+          index = edited.clips.findIndex(intersects)
+      }
+      const session = trackingSession(editor.lockedProject, edited, index, target, scope)
+      pause()
+      clock.pause()
+      setTracking(session)
+      show('tracking')
+    } catch (e) {
+      if (dialog) throw e
+      report(e)
+    }
+  }
   function openReframe(target?: Operation) {
     if (loading || dialog || candidate || !edited.duration) return
     if (playback.group) return notify('请退出多选后调整单个片段')
@@ -369,7 +398,8 @@ function App() {
     setReframeShot(scope ? reframeRange(clip, scope) : clip)
     show('reframe')
   }
-  function focus(target: Operation, edit = false) {
+  function focus(target: Operation, edit = false, at?: number) {
+    if (edit && target.tracking) return openTracking(target, at)
     if (edit && target.kind === 'reframe') return openReframe(target)
     playback.focusStep(target)
     if (edit && !target.layer) show(target)
@@ -891,6 +921,7 @@ function App() {
           )}
         </Library>
         <Preview
+          track={() => openTracking()}
           reframe={() => openReframe()}
           placeSticker={placeSticker}
           activeLayer={layer?.id}
@@ -937,6 +968,7 @@ function App() {
               close={clear}
               remove={removeLayer}
               split={divideLayer}
+              follow={() => openTracking(layer)}
               error={report}
             />
           </Suspense>
@@ -1215,6 +1247,29 @@ function App() {
             }}
           />
         )}
+        {dialog === 'tracking' && tracking && (
+          <TrackingEditor
+            project={p}
+            clip={tracking.clip}
+            initial={tracking.initial}
+            sticker={tracking.sticker}
+            time={clock.time}
+            llm={caps.llm}
+            close={close}
+            save={(draft) => {
+              const operations = trackingOperations(p, tracking, draft)
+              const item = tracking.target
+                ? operations.find((o) => o.id === tracking.target!.id)
+                : operations.at(-1)
+              if (commit({ operations }, tracking.sticker ? '贴纸跟随' : '跟踪打码')) {
+                close()
+                if (item) highlight(item)
+                clock.tick(Math.max(tracking.clip.start, Math.min(clock.time, tracking.clip.end - 1e-6)))
+                if (!tracking.sticker) notify('已应用跟踪，请用合成预览复核遮挡范围')
+              }
+            }}
+          />
+        )}
         {dialog === 'reframe' && reframeShot && (
           <ReframeEditor
             project={p}
@@ -1235,6 +1290,7 @@ function App() {
         )}
         {typeof dialog === 'object' && dialog.kind === 'effect' && (
           <EffectPanel
+            track={openTracking}
             project={p}
             op={dialog}
             close={close}

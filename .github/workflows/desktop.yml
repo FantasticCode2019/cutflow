@@ -91,6 +91,7 @@ jobs:
             npm run test:creative
             npm run test:shorts
             npm run test:reframe
+            npm run test:tracking
             npm run test:word-editing
             npm run test:services
             npm run test:mac-performance -- --independent --quick

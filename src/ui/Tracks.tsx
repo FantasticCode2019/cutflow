@@ -81,7 +81,7 @@ type Props = TrackControls & {
   insertClip?: (assetId: string, before: number) => void
   detach?: (clip: Clip) => void
   moveLayer?: (op: Operation, start: number, track: number) => void
-  focus: (o: Operation, edit?: boolean) => void
+  focus: (o: Operation, edit?: boolean, at?: number) => void
   modify: (kind: Operation['kind']) => void
   undo?: () => void
   redo?: () => void
@@ -875,12 +875,12 @@ export function Tracks({
                       title={title + ' · 双击编辑'}
                       onClick={(e) => handleCue(e, effect, () => focus(effect))}
                       onDoubleClick={(e) => {
-                        if (!multi(e)) focus(effect, true)
+                        if (!multi(e)) focus(effect, true, start)
                       }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !group) {
                           e.preventDefault()
-                          focus(effect, true)
+                          focus(effect, true, start)
                         }
                       }}
                     >

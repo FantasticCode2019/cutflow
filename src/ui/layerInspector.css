@@ -245,3 +245,14 @@
 .sticker-intros .layer-center:hover {
   color: var(--accent);
 }
+
+.layer-inspector .follow-sticker {
+  color: var(--accent);
+  padding: 4px;
+  gap: 4px;
+  font-size: 12px;
+}
+.follow-sticker svg {
+  width: 15px;
+  height: 15px;
+}

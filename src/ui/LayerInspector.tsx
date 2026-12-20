@@ -8,6 +8,7 @@ import {
   Layers,
   RotateCcw,
   Scissors,
+  ScanFace,
   Sticker,
   Trash2,
   X,
@@ -39,6 +40,7 @@ interface Props {
   close: () => void
   remove: () => void
   split: () => void
+  follow: () => void
   error: (e: unknown) => void
 }
 
@@ -130,6 +132,7 @@ export function LayerInspector({
   close,
   remove,
   split,
+  follow,
   error,
 }: Props) {
   const [now, display] = useState(clock.time)
@@ -247,6 +250,18 @@ export function LayerInspector({
             </>
           )}
         </h2>
+        {layer.sticker && (
+          <button
+            type="button"
+            className="follow-sticker"
+            disabled={hidden}
+            onClick={follow}
+            title="让贴纸跟随人物或物体"
+          >
+            <ScanFace />
+            贴纸跟随
+          </button>
+        )}
         <Icon
           title={hidden ? '显示叠加画面' : '隐藏叠加画面'}
           onClick={() => change({ ...op, status: hidden ? 'applied' : 'disabled' })}

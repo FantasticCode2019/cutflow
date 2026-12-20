@@ -593,10 +593,16 @@ export function Delivery({
                       LUFS{template.wave ? ' · 混音波形' : ''}
                     </>
                   )}
-                  {framed &&
+                  {!batch && timeline.effects?.some((op) => op.tracking) ? (
+                    <small role="note">
+                      跟踪位置按编辑时的画幅计算。更改画幅、构图或剪辑后，请复核遮挡范围。
+                    </small>
+                  ) : (
+                    framed &&
                     timeline.effects?.some((op) => op.effect === 'mosaic' || op.effect === 'blur') && (
                       <small role="note">打码或模糊区域不会随取景框移动，请在合成预览中检查遮挡范围。</small>
-                    )}
+                    )
+                  )}
                   {codec === 'hevc' && <small>使用 HEVC 时，播放设备需支持 H.265 解码。</small>}
                 </p>
               )}

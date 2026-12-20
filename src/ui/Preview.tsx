@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Crop,
+  ScanFace,
   ChevronLeft,
   ChevronRight,
   Film,
@@ -34,6 +35,7 @@ import { frameSize } from '../core/frameSize'
 import type { Asset, Project, Timeline } from '../core/types'
 import { Icon, stamp, Transport } from './common'
 import { LayerCanvas, type LayerControls } from './LayerCanvas'
+import { TrackingPreview } from './TrackingPreview'
 import { PreviewFrames } from './previewFrames'
 import { usePlaybackQuality } from './usePlaybackQuality'
 import type { PlaybackMode } from '../core/playbackQuality'
@@ -52,6 +54,7 @@ type Props = LayerControls & {
   toggle: () => void
   setRate: (rate: number) => void
   reframe: () => void
+  track: () => void
   setRatio: (r: Project['ratio']) => void
   pick: () => void
   demo: () => void
@@ -408,6 +411,7 @@ export function Preview({
   onBands,
   setRate,
   reframe,
+  track,
   setRatio,
   pick,
   demo,
@@ -504,6 +508,17 @@ export function Preview({
             <Crop />
             <span>构图</span>
           </button>
+          <button
+            type="button"
+            className="tracking-button"
+            aria-label="跟踪打码"
+            title="跟踪打码 · 马赛克或局部模糊"
+            disabled={!t.duration || original || !!compared || busy}
+            onClick={track}
+          >
+            <ScanFace />
+            <span>打码</span>
+          </button>
           <select
             aria-label="播放画质"
             title="自动模式连续丢帧时生成流畅代理，暂停恢复清晰画面。导出始终使用原片。"
@@ -580,6 +595,9 @@ export function Preview({
             />
           )}
           {!!t.fades?.length && <div className="preview-fade" aria-hidden />}
+          {playable.effects?.some((o) => o.tracking) && (
+            <TrackingPreview project={p} timeline={playable} clock={clock} frames={mainFrames} />
+          )}
           <canvas width={size.width} height={size.height} />
         </div>
         {!t.duration && (
