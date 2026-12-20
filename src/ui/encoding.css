@@ -139,6 +139,36 @@ dialog:has(.delivery) {
 .batch-sources label small {
   flex-shrink: 0;
 }
-.batch-sources input {
+.delivery .batch-sources input[type='checkbox'] {
+  width: auto;
+  flex: none;
+  padding: 0;
+  margin: 0;
   accent-color: var(--accent);
+}
+
+@media (max-height: 740px) {
+  dialog:has(.delivery) {
+    padding-block: 14px;
+  }
+  dialog:has(.delivery) header {
+    padding-bottom: 0;
+    margin-bottom: 8px;
+  }
+  .delivery {
+    max-height: calc(100vh - 120px);
+  }
+  .delivery .batch-sources,
+  .delivery-settings,
+  .delivery .delivery-summary,
+  .delivery footer {
+    margin-top: 8px;
+  }
+  .delivery-settings {
+    row-gap: 6px;
+  }
+  .delivery p {
+    line-height: 1.45;
+    margin-block: 5px;
+  }
 }

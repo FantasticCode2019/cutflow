@@ -126,19 +126,23 @@ try {
       })
   }
   async function checkLayout() {
+    const layout = await page.locator('dialog').evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const body = el.querySelector('.delivery-body')
+      return {
+        viewport: [innerWidth, innerHeight],
+        top: box.top,
+        bottom: box.bottom,
+        dialog: [el.clientHeight, el.scrollHeight],
+        width: [body.clientWidth, body.scrollWidth],
+        height: [body.clientHeight, body.scrollHeight],
+      }
+    })
     assert.ok(
-      await page.locator('dialog').evaluate((el) => {
-        const box = el.getBoundingClientRect()
-        const body = el.querySelector('.delivery-body')
-        return (
-          box.top >= 0 &&
-          box.bottom <= innerHeight &&
-          el.scrollHeight <= el.clientHeight &&
-          body.scrollWidth <= body.clientWidth &&
-          body.scrollHeight <= body.clientHeight
-        )
-      }),
-      'Export controls should fit the minimum window size',
+      layout.top >= 0 &&
+        layout.bottom <= layout.viewport[1] &&
+        [layout.dialog, layout.width, layout.height].every(([available, needed]) => available >= needed),
+      'Export controls should fit the minimum window size ' + JSON.stringify(layout),
     )
   }
 
@@ -227,6 +231,11 @@ try {
   await choose('帧率', '59.94')
   await choose('画质预设', 'compact')
   await checkLayout()
+  await page.setViewportSize({ width: 1024, height: 640 })
+  await checkLayout()
+  const name = page.locator('.batch-sources label span').first()
+  assert.ok(await name.evaluate((el) => el.clientWidth >= el.scrollWidth), 'Show the short source filename')
+  await page.setViewportSize({ width: 1060, height: 700 })
   await render()
   const folder = (await readdir(dir)).find((name) => name.startsWith('Cutflow-'))
   verify(join(dir, folder, '001-片头.mp4'), 'h264', 1280, 720, '60000/1001', 24)
