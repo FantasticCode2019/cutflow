@@ -10,6 +10,8 @@ import {
   type GradeRange,
   type GradeTarget,
 } from '../core/gradeEdit'
+import { definition } from '../core/effects'
+import { prepareDraft } from '../core/gradeDraft'
 import { matchGrade } from '../core/gradeMatch'
 import { Modal, stamp } from './common'
 import { GradeControls } from './GradeControls'
@@ -84,6 +86,24 @@ function spanOf(t: Timeline, range: GradeRange) {
     return undefined
   }
 }
+// A dry frame can only be graded directly when the correction is the last
+// picture adjustment. Let FFmpeg handle other orders and overlapping LUTs.
+function canDraft(t: Timeline, primary: GradeTarget, at: number) {
+  const ops = t.effects ?? []
+  if (primary.existing && primary.existing.status !== 'applied') return false
+  const index = primary.existing ? ops.findIndex((o) => o.id === primary.id) : ops.length
+  return (
+    index >= 0 &&
+    !ops.some(
+      (o, i) =>
+        i !== index &&
+        o.start <= at &&
+        at < o.end &&
+        (o.effect === 'grade' || (i > index && !['图文', '音频'].includes(definition(o.effect).group))),
+    )
+  )
+}
+
 const modes = ['调色后', '旁路', '划像对比', '参考镜头'] as const
 const neutral = defaultGrade()
 
@@ -137,6 +157,14 @@ export function GradeStudio({
   const reference = useSample(refSpan ? p : undefined, at, 'grade-reference')
   const showingRef = mode === '参考镜头'
   const current = showingRef ? reference : mode === '旁路' ? before : after
+  const source = before.loading ? undefined : before.image
+  const quick = useMemo(() => {
+    if (!source || !canDraft(t, primary, frame / span.fps)) return
+    const draw = prepareDraft(source.data)
+    return (v: Grade) => new ImageData(draw(v), source.width, source.height)
+  }, [source, t, primary, frame, span.fps])
+  const draft = current === graded && graded.loading ? quick : undefined
+  const image = useMemo(() => (draft ? draft(value) : current.image), [draft, value, current.image])
   const activeSpan = showingRef && refSpan ? refSpan : span
   const activeFrame = showingRef ? at : frame
   const pending = current.loading || (mode === '划像对比' && before.loading)
@@ -232,8 +260,13 @@ export function GradeStudio({
           </div>
         </div>
         <div className="grade-view">
-          <div className="grade-stage" data-ready={!!current.image && !pending && !failure} data-mode={mode}>
-            <Frame label={mode} image={current.image} />
+          <div
+            className="grade-stage"
+            data-ready={!!current.image && !pending && !failure}
+            data-mode={mode}
+            data-draft={!!draft}
+          >
+            <Frame label={mode} image={image} />
             {mode === '划像对比' && (
               <>
                 <div className="grade-wipe" style={{ clipPath: 'inset(0 ' + (100 - split) + '% 0 0)' }}>
@@ -254,7 +287,7 @@ export function GradeStudio({
             )}
             {mode === '旁路' && <small>旁路 · 仅跳过当前调色</small>}
             {showingRef && <small>参考 · {labels[ref]}</small>}
-            {pending && <small className="grade-wait">取样中…</small>}
+            {pending && <small className="grade-wait">{draft ? '快速预览' : '取样中…'}</small>}
             {failure && (
               <div className="grade-fail" role="alert">
                 {failure}
@@ -277,7 +310,7 @@ export function GradeStudio({
             />
             <span>360p · 不含字幕和标题</span>
           </div>
-          <GradeScopes image={current.image} />
+          <GradeScopes image={image} />
         </div>
         <div className="grade-console">
           <GradeControls value={value} change={change} />

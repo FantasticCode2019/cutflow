@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import type { FrameClock } from '../../core/encoding'
-import { compileGrade, defaultGrade, readGrade, type Grade } from '../../core/grade'
+import { compileGrade, defaultGrade, gradeLevels, readGrade, type Grade } from '../../core/grade'
 import type { Operation } from '../../core/types'
 
 const neutral = defaultGrade()
@@ -13,8 +13,8 @@ type Pass = { key: string; grade: Grade; ranges: Range[] }
 // 33-point grid. Yield between slices to keep cancellation and UI IPC live.
 async function cube(grade: Grade, signal: AbortSignal) {
   const sample = compileGrade(grade)
-  const levels = Array.from({ length: 33 }, (_, i) => (i * 255) / 32)
-  const rows = ['LUT_3D_SIZE 33']
+  const levels = Array.from({ length: gradeLevels }, (_, i) => (i * 255) / (gradeLevels - 1))
+  const rows = ['LUT_3D_SIZE ' + gradeLevels]
   for (const b of levels) {
     signal.throwIfAborted()
     for (const g of levels)

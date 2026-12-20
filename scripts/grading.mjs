@@ -70,9 +70,28 @@ try {
   await page.locator('.grade-scopes[data-ready=true]').waitFor()
   const base = await measure()
   assert.ok(base > 0)
+  // Catch the immediate CPU result before the debounced FFmpeg sample.
+  await page.evaluate(() => {
+    const stage = document.querySelector('.grade-stage')
+    const observer = new MutationObserver(() => {
+      if (stage.dataset.draft === 'true') {
+        const c = stage.querySelector('canvas')
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+        let red = 0
+        for (let i = 0; i < d.length; i += 4) red += d[i]
+        stage.dataset.firstRed = String(red)
+        observer.disconnect()
+      }
+    })
+    observer.observe(stage, { attributes: true, attributeFilter: ['data-draft'] })
+  })
   await field('temperature').fill('70')
   await ready()
-  assert.notEqual(await measure(), base)
+  const final = await measure()
+  const quick = Number(await page.locator('.grade-stage').getAttribute('data-first-red'))
+  assert.notEqual(final, base)
+  assert.notEqual(quick, base)
+  assert.ok(Math.abs(quick - final) < 0.05 * final)
   await shot('main')
   await click('旁路')
   assert.equal(await measure(), base)

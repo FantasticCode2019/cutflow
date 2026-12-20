@@ -1,3 +1,4 @@
+export const gradeLevels = 33
 export type Grade = Record<string, number>
 type Channel = 'master' | 'red' | 'green' | 'blue'
 type RGB = [number, number, number]
