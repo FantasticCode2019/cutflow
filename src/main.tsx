@@ -42,6 +42,7 @@ import { useProjectFiles } from './ui/useProjectFiles'
 import { useAssistantActivity } from './ui/useAssistantActivity'
 import { useAssistantSession } from './ui/useAssistantSession'
 import { useAssistantCommands, type Suggestion } from './ui/useAssistantCommands'
+import { retainRoles } from './core/mediaRoles'
 import { Library, type LibraryPage } from './ui/Library'
 import { stickerPlacement } from './ui/stickerPlacement'
 import { stickerFilename } from './core/stickerCatalog'
@@ -719,8 +720,25 @@ function App() {
               ? undefined
               : (a) => rearrange('插入 · ' + a.name, () => insertClip(p, a.id, { time: clock.time }))
           }
+          setRole={
+            !candidate && !loading
+              ? (a, role) => {
+                  const mediaRoles = { ...p.mediaRoles }
+                  if (role) mediaRoles[a.id] = role
+                  else delete mediaRoles[a.id]
+                  commit(
+                    { mediaRoles: Object.keys(mediaRoles).length ? mediaRoles : undefined },
+                    '修改素材用途 · ' + a.name,
+                  )
+                }
+              : undefined
+          }
           remove={(a) => {
-            commit({ assets: p.assets.filter((asset) => asset.id !== a.id) }, '移除素材 · ' + a.name)
+            const assets = p.assets.filter((asset) => asset.id !== a.id)
+            commit(
+              { assets, mediaRoles: retainRoles(p, new Set(assets.map((asset) => asset.id))) },
+              '移除素材 · ' + a.name,
+            )
             notify('已从素材库移除，原文件已保留。可撤销')
           }}
           tab={tab}

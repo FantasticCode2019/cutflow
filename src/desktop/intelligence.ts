@@ -1,3 +1,4 @@
+import { mediaRoles } from '../core/mediaRoles'
 import { Converter } from 'opencc-js/t2cn'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -363,8 +364,9 @@ export async function plan(
   const library = new Map<string, Asset>()
   const inSequence = new Set(project.sequence)
   const audio = soundtrackAssets(project)
+  const roles = mediaRoles(project)
   const video = project.assets
-    .filter((asset) => asset.kind === 'video')
+    .filter((asset) => asset.kind === 'video' && roles.get(asset.id) !== 'sticker')
     .sort((a, b) => Number(inSequence.has(a.id)) - Number(inSequence.has(b.id)))
   function describeAsset(asset: Asset, index: number) {
     const assetId = asset.kind + (index + 1)

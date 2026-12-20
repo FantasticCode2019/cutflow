@@ -1,4 +1,5 @@
 import { basename, resolve } from 'node:path'
+import { batchAssets } from '../core/mediaRoles'
 import { delivery } from '../core/delivery'
 import { exportWindow } from '../core/exportRange'
 import { defaultEncoding, validateEncoding, type Encoding } from '../core/encoding'
@@ -66,16 +67,17 @@ export async function movie(
   signal: AbortSignal,
   progress: (v: number) => void,
   batch = false,
+  inputs?: string[],
 ) {
   const { id, template, project, timeline, quality, encoding, size, selection } = renderSettings(p, options)
   if (!batch && !timeline.duration) throw Error('没有可导出的画面')
   if (batch && selection) invalid('批量导出不能使用选区')
   const file = batch ? resolve(path) : fileName(path, '.mp4')
-  await checkSources(project, batch, signal)
-  const warning = await exportWarning(file, batch, project, quality, encoding, selection)
+  await checkSources(batch ? { ...project, assets: batchAssets(project, inputs) } : project, batch, signal)
+  const warning = await exportWarning(file, batch, project, quality, encoding, selection, inputs)
   if (warning) throw Error('请检查导出位置和磁盘余量 · ' + warning)
   if (batch) {
-    const dir = await batchExport(p, file, quality, id, progress, signal, false, encoding)
+    const dir = await batchExport(p, file, quality, id, progress, signal, false, encoding, inputs)
     return { directory: dir, encoding }
   }
   const temp = await out.stage(file)

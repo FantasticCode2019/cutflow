@@ -314,3 +314,21 @@ test('an unchanged old file is replaced only after fresh, explicit approval', as
   assert.equal(asked, 1)
   assert((await probe(output)).duration > 0.9)
 })
+
+test('selected batch sources keep exact IDs and numbering through restart', async (t) => {
+  const { req, root, launch } = await setup(t)
+  const first = req.project.assets[0]
+  const other = { ...first, id: 'second', name: '选中.mp4' }
+  req.project.assets.push(other)
+  req.batchInputs = [other.id]
+  req.mode = 'batch'
+  const q = await launch()
+  const id = await q.enqueue(req, root)
+  await q.shutdown()
+  const restarted = await launch()
+  assert.equal(restarted.list()[0].total, 1)
+  await restarted.action('resume', id)
+  const job = await settle(restarted)
+  assert.equal(job.status, 'done', job.error)
+  assert.deepEqual(await readdir(job.directory!), ['001-选中.mp4'])
+})

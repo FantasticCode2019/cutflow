@@ -2,6 +2,7 @@ import { statfs } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { validateEncoding, type Encoding } from '../core/encoding'
 import type { Project } from '../core/types'
+import { batchAssets } from '../core/mediaRoles'
 import { compile } from '../core/timeline'
 const MiB = 1024 ** 2
 
@@ -32,9 +33,10 @@ export async function exportWarning(
   quality: number,
   encoding?: Encoding,
   selection?: [number, number],
+  inputs?: string[],
 ) {
   const times = batch
-    ? p.assets.filter((a) => a.kind === 'video').map((a) => a.duration)
+    ? batchAssets(p, inputs).map((a) => a.duration)
     : [selection ? selection[1] - selection[0] : compile(p).duration]
   const { output, temporary, required } = estimateSpace(times, quality, encoding, batch)
   const dir = batch ? path : dirname(path)

@@ -36,6 +36,7 @@ export function restoreSteps(
         name: edit.name,
         ...editSnapshot(edit),
         versions: edit.versions,
+        ...(edit.mediaRoles && { mediaRoles: edit.mediaRoles }),
         assets: assets as Asset[],
       }
       remapAssetIds(p, ids)
@@ -55,6 +56,8 @@ export function remapAssetIds(p: Project, ids: Map<string, string>) {
     if (!remapped) throw Error('找不到工程引用的素材')
     return remapped
   }
+  if (p.mediaRoles)
+    p.mediaRoles = Object.fromEntries(Object.entries(p.mediaRoles).map(([id, value]) => [resolve(id), value]))
   for (const v of [p, ...(p.versions ?? [])]) {
     v.sequence = v.sequence.map(resolve)
     for (const op of v.operations) if (op.assetId) op.assetId = resolve(op.assetId)

@@ -1,4 +1,5 @@
 import type { Project } from './types'
+import { batchAssets } from './mediaRoles'
 import { blank } from './document'
 import { sourceSpans } from './sequence'
 type Template = { label: string; ratio?: Project['ratio']; crop?: boolean; lufs?: number; wave?: boolean }
@@ -45,16 +46,14 @@ export function sharedProcessing(p: Project) {
       (o.effect === 'loudness' || (o.start === 0 && o.end >= duration - 1e-6)),
   )
 }
-export function batchProjects(p: Project) {
+export function batchProjects(p: Project, ids?: string[]) {
   const shared = sharedProcessing(p)
-  return p.assets
-    .filter((a) => a.kind === 'video')
-    .map((a) => ({
-      ...blank(),
-      name: a.name,
-      ratio: p.ratio,
-      assets: [a],
-      sequence: [a.id],
-      operations: shared.map((o) => ({ ...o, start: 0, end: a.duration })),
-    }))
+  return batchAssets(p, ids).map((a) => ({
+    ...blank(),
+    name: a.name,
+    ratio: p.ratio,
+    assets: [a],
+    sequence: [a.id],
+    operations: shared.map((o) => ({ ...o, start: 0, end: a.duration })),
+  }))
 }

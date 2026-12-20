@@ -1,3 +1,4 @@
+import { mediaRoles } from './mediaRoles'
 import { sourceSpans } from './sequence'
 import { outputSpan, toSource, validateAll } from './timeline'
 import { visualMentions, visualPhrase } from './visual'
@@ -145,10 +146,13 @@ export function isOverlayRequest(text: string) {
 
 function bRoll(project: Project, t: Timeline, prompt: string, existing: Placement[]) {
   const used = new Set([...project.sequence, ...existing.map((e) => e.assetId)])
+  const roles = mediaRoles(project)
   const required = overlayTags(prompt) ?? []
   const videos = project.assets.filter(
     (a) =>
       a.kind === 'video' &&
+      roles.get(a.id) !== 'sticker' &&
+      roles.get(a.id) !== 'main' &&
       !used.has(a.id) &&
       a.duration > 0 &&
       required.every((tag) => a.visual?.tags.includes(tag)),

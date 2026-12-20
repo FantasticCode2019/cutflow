@@ -1,6 +1,7 @@
 import { commonRates } from '../core/editClock'
 import { selectPackage, variantScope } from '../core/packageScope'
 import { Updates } from './Updates'
+import { batchAssets, mediaRoles, roleNames } from '../core/mediaRoles'
 import { templates, delivery, sharedProcessing } from '../core/delivery'
 import { useEffect, useRef, useState } from 'react'
 import type { Operation, Project, Timeline } from '../core/types'
@@ -246,6 +247,9 @@ export function Delivery({
   const batch = mode === 'batch',
     portable = mode === 'portable',
     recipe = mode === 'recipe'
+  const [inputs, setInputs] = useState(() => new Set(batchAssets(project).map((a) => a.id)))
+  const visuals = project.assets.filter((a) => a.kind === 'video')
+  const roles = mediaRoles(project)
   const [packageScope, setPackageScope] = useState('all')
   const bundle = portable ? selectPackage(project, packageScope) : project
   const video = !portable && !recipe
@@ -258,7 +262,7 @@ export function Delivery({
     (!status.review || status.review.missing.length > 0 || (recipe && status.review.conflicts.length > 0))
   let frameRange: ReturnType<typeof exportWindow> | undefined
   let encoding: Encoding | undefined
-  let invalid = ''
+  let invalid = batch && !inputs.size ? '请至少勾选一项批量处理的素材' : ''
   if (video) {
     try {
       encoding = validateEncoding({
@@ -300,6 +304,7 @@ export function Delivery({
           mode,
           encoding,
           selection: selectedRange,
+          batchInputs: batch ? [...inputs] : undefined,
         })
         if (id) queued()
         return
@@ -309,7 +314,7 @@ export function Delivery({
         : recipe
           ? await window.cutflow.saveRecipe(project)
           : batch
-            ? await window.cutflow.batch(project, quality, platform, encoding)
+            ? await window.cutflow.batch(project, quality, platform, encoding, [...inputs])
             : await window.cutflow.exportVideo(
                 project,
                 quality,
@@ -430,11 +435,41 @@ export function Delivery({
             <>
               {mode === 'flat' && <p>输出视频和同目录的工程文件，所有效果已合成，无法单独调整。</p>}
               {batch && (
-                <p>
-                  将素材库的 {project.assets.filter((a) => a.kind === 'video').length}{' '}
-                  个视频或图片逐个处理到新文件夹。沿用全片处理 {sharedProcessing(project).length}{' '}
-                  项，包括适用的调色、降噪、防抖和主轨音频效果。忽略剪切、配乐、图文与其他时间线编辑。取消将保留已完成的文件。
-                </p>
+                <fieldset className="batch-sources" disabled={running}>
+                  <div>
+                    <strong>
+                      处理素材 · {inputs.size} / {visuals.length}
+                    </strong>
+                    <button onClick={() => setInputs(new Set(batchAssets(project).map((a) => a.id)))}>
+                      排除贴纸
+                    </button>
+                    <button onClick={() => setInputs(new Set(visuals.map((a) => a.id)))}>全选</button>
+                    <button onClick={() => setInputs(new Set())}>清空</button>
+                  </div>
+                  <section>
+                    {visuals.map((a) => (
+                      <label key={a.id}>
+                        <input
+                          type="checkbox"
+                          aria-label={'批量处理 · ' + a.name}
+                          checked={inputs.has(a.id)}
+                          onChange={(e) => {
+                            const next = new Set(inputs)
+                            if (e.target.checked) next.add(a.id)
+                            else next.delete(a.id)
+                            setInputs(next)
+                          }}
+                        />
+                        <span title={a.path}>{a.name}</span>
+                        <small>{roleNames[roles.get(a.id) ?? 'broll']}</small>
+                      </label>
+                    ))}
+                  </section>
+                  <p>
+                    每项按完整原片导出。沿用 {sharedProcessing(project).length}{' '}
+                    项全片处理，忽略剪切、配乐、图文和其他时间线编辑。取消后保留已完成的文件。
+                  </p>
+                </fieldset>
               )}
               <fieldset className="delivery-settings" disabled={running}>
                 <DeliveryOptions

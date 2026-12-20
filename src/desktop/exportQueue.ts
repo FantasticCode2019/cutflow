@@ -4,6 +4,7 @@ import { mkdtemp, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { projectEncoding, validateEncoding } from '../core/encoding'
 import { checkQuality, frameSize } from '../core/frameSize'
+import { batchAssets } from '../core/mediaRoles'
 import { delivery } from '../core/delivery'
 import { checkProject } from '../core/document'
 import type { QueueAction, QueueItem, QueueRequest } from '../core/exportQueue'
@@ -35,7 +36,6 @@ function snapshot({ project, frames, quality, mode, platform, selection, encodin
   if (selection !== undefined)
     exportWindow(timeline.duration, projectEncoding(project, encoding).fps, selection, mode)
   if (mode !== 'batch' && !timeline.duration) throw Error('没有可导出的视频')
-  if (mode === 'batch' && !project.assets.some((a) => a.kind === 'video')) throw Error('请先导入视频')
   const data = JSON.stringify({
     ...project,
     operations: project.operations.map(({ prompt, ...op }) => op),
@@ -80,6 +80,7 @@ type Job = {
   batch?: BatchCheckpoint
   sources: string[]
   batchNames: string[]
+  batchInputs?: string[]
   restored?: boolean
   created: number
   controller?: AbortController
@@ -112,6 +113,7 @@ async function execute(
       () => verifyDestination(job),
       signal,
       progress,
+      job.batchInputs,
     )
   await checkSources(project, false, signal)
   signal.throwIfAborted()
@@ -182,8 +184,16 @@ function makeJob(
     throw Error('请选择有效的导出路径')
   path = resolve(path)
   const saved = snapshot(request)
-  const batchNames =
-    mode === 'batch' ? project.assets.filter((a) => a.kind === 'video').map((a) => a.name) : []
+  if (mode !== 'batch' && request.batchInputs !== undefined) throw Error('仅批量导出可指定素材')
+  // Before selection support, every visual source was an output. Preserve
+  // that original order on recovery so existing checkpoints never shift.
+  const previous =
+    metadata && !request.batchInputs
+      ? project.assets.filter((a) => a.kind === 'video').map((a) => a.id)
+      : undefined
+  const inputs = mode === 'batch' ? batchAssets(project, request.batchInputs ?? previous) : []
+  if (mode === 'batch' && !inputs.length) throw Error('请先选择要批量处理的视频或图片')
+  const batchNames = inputs.map((a) => a.name)
   return {
     item: {
       id,
@@ -201,6 +211,7 @@ function makeJob(
     snapshot: saved,
     sources: project.assets.map((a) => a.path),
     batchNames,
+    ...(mode === 'batch' && { batchInputs: inputs.map((a) => a.id) }),
     restored: !!metadata,
     created: metadata?.created ?? Date.now(),
     canonical: metadata?.canonical ?? canonical(path),
@@ -234,6 +245,7 @@ function recoverable(job: Job) {
       encoding,
       selection,
       project: JSON.parse(data) as Project,
+      batchInputs: job.batchInputs,
       frames: images,
     },
   }

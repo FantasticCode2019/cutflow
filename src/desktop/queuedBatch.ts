@@ -44,8 +44,9 @@ export async function queuedBatch(
   verify: () => void,
   signal: AbortSignal,
   progress: (fraction: number) => void,
+  inputs?: string[],
 ) {
-  const docs = batchProjects(project)
+  const docs = batchProjects(project, inputs)
   verify()
   if (!state) {
     const dir = await mkdtemp(join(item.path, 'Cutflow-'))

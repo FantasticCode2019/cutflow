@@ -91,3 +91,54 @@ dialog:has(.delivery) {
   margin-top: 6px;
   color: var(--muted);
 }
+
+.delivery .batch-sources {
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+  min-width: 0;
+}
+.batch-sources > div,
+.delivery .batch-sources label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 12px;
+}
+.batch-sources strong,
+.batch-sources span {
+  margin-right: auto;
+}
+.batch-sources button {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 3px 5px;
+}
+.batch-sources button:hover {
+  color: var(--accent);
+}
+.batch-sources > section {
+  max-height: 126px;
+  overflow: auto;
+  margin-top: 6px;
+  background: var(--raised);
+  border-radius: 7px;
+}
+.delivery .batch-sources label {
+  cursor: pointer;
+  padding: 5px 10px;
+}
+.batch-sources label:hover {
+  background: var(--hover);
+}
+.batch-sources label span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.batch-sources label small {
+  flex-shrink: 0;
+}
+.batch-sources input {
+  accent-color: var(--accent);
+}

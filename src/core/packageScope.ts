@@ -1,3 +1,4 @@
+import { retainRoles } from './mediaRoles'
 import { editSnapshot, usedAssets } from './document'
 import type { Project } from './types'
 
@@ -16,5 +17,9 @@ export function selectPackage(p: Project, scope: string): Project {
     assistant: undefined,
   }
   const refs = usedAssets(edit)
-  return { ...edit, assets: p.assets.filter((a) => refs.has(a.id)) }
+  return {
+    ...edit,
+    ...(edit.mediaRoles && { mediaRoles: retainRoles(edit, refs) }),
+    assets: p.assets.filter((a) => refs.has(a.id)),
+  }
 }

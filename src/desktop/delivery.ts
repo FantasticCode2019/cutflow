@@ -31,10 +31,11 @@ export async function batchExport(
   signal: AbortSignal,
   background = false,
   encoding?: Encoding,
+  batchInputs?: string[],
 ) {
   checkQuality(quality)
   const settings = projectEncoding(p, encoding)
-  const jobs = batchProjects(delivery(p, id).project)
+  const jobs = batchProjects(delivery(p, id).project, batchInputs)
   if (!jobs.length) throw Error('请先导入视频')
   const dir = await mkdtemp(join(folder, 'Cutflow-'))
   for (const [i, doc] of jobs.entries()) {

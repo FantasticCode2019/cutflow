@@ -4,6 +4,7 @@ import { remapAssetIds, restoreSteps, type SavedStep } from '../core/history'
 import { checkProject, checkAssetCount } from '../core/document'
 import { fromRecipe, recipeSources, recipeCaptionPath } from '../core/interchange'
 import type { Asset, Project } from '../core/types'
+import { retainRoles } from '../core/mediaRoles'
 import { locateMedia, verifyLoaded, type Relink } from './projectMedia'
 import { maxFileBytes } from './projectStore'
 import { validMedia } from './assetRegistry'
@@ -85,6 +86,8 @@ export async function openProject(
   })
   const relinked =
     found.kept.length !== p.assets.length || found.kept.some((a, i) => a.path !== found.files[i])
+  if (p.mediaRoles !== undefined && found.kept.length !== p.assets.length)
+    p.mediaRoles = retainRoles(p, new Set(found.kept.map((a) => a.id)))
   p.assets = found.kept
   // Verify all saved references and snapshots before replacing their session IDs.
   checkProject({ ...p, assets: loaded.map((asset, i) => ({ ...asset, id: p.assets[i].id })) })

@@ -18,6 +18,8 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { mediaRoles, type MediaRole } from '../core/mediaRoles'
+import { isStickerAsset } from '../core/stickers'
 import { usedAssets } from '../core/document'
 import { searchAssets, visualTags } from '../core/visual'
 import type { Asset, Project } from '../core/types'
@@ -34,6 +36,7 @@ interface Props {
   insert?: (a: Asset) => void
   overlay?: (a: Asset) => void
   locate: (a: Asset) => void
+  setRole?: (a: Asset, role?: MediaRole) => void
   remove: (a: Asset) => void
   demo: () => void
   speech: () => void
@@ -55,6 +58,7 @@ export function Library({
   overlay,
   locate,
   remove,
+  setRole,
   demo,
   speech,
   page,
@@ -73,7 +77,12 @@ export function Library({
   const [tag, setTag] = useState('')
   const [source, setSource] = useState<string>()
   const grid = useRef<HTMLDivElement>(null)
-  const videos = useMemo(() => p.assets.filter((a) => a.kind === 'video' && !a.still), [p.assets])
+  const inferred = useMemo(() => mediaRoles({ ...p, mediaRoles: undefined }), [p])
+  const roles = useMemo(() => (p.mediaRoles ? mediaRoles(p) : inferred), [p, inferred])
+  const videos = useMemo(
+    () => p.assets.filter((a) => a.kind === 'video' && !a.still && roles.get(a.id) !== 'sticker'),
+    [p.assets, roles],
+  )
   const [analyses, remember] = useState<SceneAnalysis[]>([])
   useEffect(() => {
     remember((previous) =>
@@ -257,7 +266,11 @@ export function Library({
                     </small>
                   </div>
                   <span>
-                    {a.kind === 'video' && !p.sequence.includes(a.id) ? '补充 · ' : ''}
+                    {roles.get(a.id) === 'sticker'
+                      ? '贴纸 · '
+                      : a.kind === 'video' && !p.sequence.includes(a.id) && roles.get(a.id) !== 'main'
+                        ? '补充 · '
+                        : ''}
                     {a.name}
                   </span>
                 </button>
@@ -285,6 +298,28 @@ export function Library({
                   <Icon className="similar-asset" title="查找相似镜头" onClick={() => similar(a)}>
                     <ScanSearch />
                   </Icon>
+                )}
+                {a.kind === 'video' && (
+                  <select
+                    aria-label={'素材用途 · ' + a.name}
+                    title="设置自动匹配和批量导出的用途，不改变时间线"
+                    className="asset-role"
+                    disabled={!setRole}
+                    value={p.mediaRoles?.[a.id] ?? ''}
+                    onChange={(e) => setRole?.(a, (e.target.value || undefined) as MediaRole | undefined)}
+                  >
+                    <option value="">
+                      自动 ·{' '}
+                      {inferred.get(a.id) === 'main'
+                        ? '主画面'
+                        : inferred.get(a.id) === 'sticker'
+                          ? '贴纸'
+                          : '补充'}
+                    </option>
+                    <option value="main">主画面</option>
+                    <option value="broll">补充镜头</option>
+                    {isStickerAsset(a) && <option value="sticker">贴纸</option>}
+                  </select>
                 )}
                 {!used.has(a.id) && (
                   <Icon title="从素材库移除，保留原文件" className="remove-asset" onClick={() => remove(a)}>

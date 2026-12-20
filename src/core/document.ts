@@ -1,5 +1,6 @@
 import type { Asset, Operation, Project, Variant } from './types'
 import { isFrameRate } from './encoding'
+import { mediaRoles } from './mediaRoles'
 import { validateTrackLocks } from './trackLocks'
 import { validateLibrary } from './subtitleLibrary'
 import { validateTranscript } from './transcript'
@@ -100,9 +101,14 @@ export function serialize(project: Project) {
   return JSON.stringify(
     {
       ...project,
-      version: project.assets.some((a) => a.gif)
-        ? 6
-        : Math.max(editVersion(project), project.assets.some((a) => a.still || a.recording) ? 2 : 1),
+      version: Math.max(
+        editVersion(project),
+        project.mediaRoles || project.assets.some((a) => a.gif)
+          ? 6
+          : project.assets.some((a) => a.still || a.recording)
+            ? 2
+            : 1,
+      ),
       assets: project.assets.map(({ id, path, fingerprint, duration, recording }) => ({
         id,
         path,
@@ -142,6 +148,7 @@ export function checkProject(p: Project) {
     if (op.batchId !== undefined && (typeof op.batchId !== 'string' || !op.batchId.trim()))
       throw Error('剪辑批次编号无效')
   }
+  if (p.mediaRoles !== undefined) mediaRoles(p)
   validateAll(p.operations, p)
   const timeline = compile(p)
   if (p.transcript !== undefined) validateTranscript(p.transcript, timeline.sourceDuration)

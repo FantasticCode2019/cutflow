@@ -93,6 +93,8 @@ export interface Operation {
 }
 export type SourceRange = { in: number; out: number }
 export interface Project {
+  /** Optional per-project usage overrides. Media decoding stays independent. */
+  mediaRoles?: Record<string, import('./mediaRoles').MediaRole>
   fps?: number
   trackLocks?: import('./trackLocks').TrackId[]
   version: 1

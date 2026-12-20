@@ -12,8 +12,12 @@ const commands: Record<string, [string, string, string?]> = {
   ],
   doctor: ['', '检查 FFmpeg、FFprobe、本地识别和已配置服务'],
   probe: ['<素材...>', '探测本地音视频和图片'],
-  create: ['<新工程.cutflow> [素材...]', '创建工程，视频按顺序加入主轨', 'name ratio fps library dry-run'],
-  import: ['<工程> <素材...>', '追加素材，--library 只放入素材库', change + ' library'],
+  create: [
+    '<新工程.cutflow> [素材...]',
+    '创建工程，视频按顺序加入主轨',
+    'name ratio fps library role dry-run',
+  ],
+  import: ['<工程> <素材...>', '追加素材，--library 只放入素材库', change + ' library role'],
   info: ['<工程>', '查看工程，--full 返回时间线、步骤和逐字稿', 'full'],
   edit: ['<工程>', '--command 中文指令 或 --steps JSON数组 / @文件 / -', change + ' steps command at'],
   undo: ['<工程>', '撤销上一次工程变更', change],
@@ -35,7 +39,7 @@ const commands: Record<string, [string, string, string?]> = {
     'out if-revision params apply allow-remote',
   ],
   export: ['<工程>', '-o 新文件.mp4，可设 --start / --end 成片秒数', encode + ' start end'],
-  batch: ['<工程>', '-o 已有目录，逐素材导出可共享处理效果', encode],
+  batch: ['<工程>', '-o 已有目录，默认跳过贴纸，可用 --only @1,@2 选择画面', encode + ' only'],
   package: ['<工程>', '-o 已有目录，复制原片与可迁移工程', 'out scope'],
   recipe: ['<工程>', '-o 新文件.json，转换为 ffmpeg-skill 工程', 'out'],
   jobs: [
@@ -100,6 +104,7 @@ export function usage(cmd?: string) {
     '结构化剪辑默认使用拼接原片秒数，clock="output" 使用当前成片秒数。',
     '访问网络服务需 --allow-remote，可能发送文本、图像或音频。预演期间的远程调用也可能计费。',
     '示例  cutflow edit demo.cutflow --command "剪掉开头 2 秒" --dry-run --json',
+    '素材  --role main 加入主画面，broll 和 sticker 只加入素材库。batch --only @1,@3 可显式选中贴纸。',
     '任务  cutflow run job.json  ·  ' + JSON.stringify(example),
     '详细说明  https://github.com/FantasticCode2019/cutflow/blob/main/docs/cli.md',
   ].join('\n')

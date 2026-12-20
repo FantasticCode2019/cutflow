@@ -9,6 +9,7 @@ import { parseSrt, serializeSrt } from '../core/transcript'
 import { editions, translationExport } from '../core/subtitleLibrary'
 import { translationLanguages, type TranslationLanguage } from '../core/captionTranslation'
 import type { Asset, Project } from '../core/types'
+import { checkRole, mediaRoles } from '../core/mediaRoles'
 import { validMedia } from '../desktop/assetRegistry'
 import { probe } from '../desktop/media/assets'
 import { mediaFingerprint, checkSources } from '../desktop/projectMedia'
@@ -49,6 +50,7 @@ export function describeAsset(a: Asset, index: number) {
 }
 export function describe(p: Project, full = false) {
   const t = checkProject(p)
+  const roles = mediaRoles(p)
   return {
     name: p.name,
     revision: p.revision,
@@ -56,7 +58,10 @@ export function describe(p: Project, full = false) {
     fps: p.fps ?? 30,
     duration: t.duration,
     sourceDuration: t.sourceDuration,
-    assets: p.assets.map(describeAsset),
+    assets: p.assets.map((a, i) => ({
+      ...describeAsset(a, i),
+      ...(a.kind === 'video' && { role: roles.get(a.id) ?? 'broll' }),
+    })),
     sequence: p.sequence,
     trackLocks: p.trackLocks ?? [],
     clips: t.clips.length,
@@ -125,7 +130,9 @@ export async function addInputs(p: Project, inputs: unknown, base: string, signa
   if (!Array.isArray(inputs) || !inputs.length) invalid('请提供素材路径数组')
   const rows = inputs.map((value): Record<string, unknown> & { path: string } => {
     const row =
-      typeof value === 'string' ? { path: value } : object(value, '素材', ['path', 'in', 'out', 'library'])
+      typeof value === 'string'
+        ? { path: value }
+        : object(value, '素材', ['path', 'in', 'out', 'library', 'role'])
     if (row.library !== undefined && typeof row.library !== 'boolean') invalid('library 必须为布尔值')
     return { ...row, path: resolve(base, text(row.path, '素材路径')) }
   })
@@ -137,10 +144,16 @@ export async function addInputs(p: Project, inputs: unknown, base: string, signa
   const videos: Asset[] = []
   const ranges: { in: number; out: number }[] = []
   let trimmed = false
+  let roles = p.mediaRoles
   for (const [i, a] of assets.entries()) {
     const r = rows[i]
+    if (r.role !== undefined) {
+      checkRole(a, r.role)
+      if (roles === p.mediaRoles) roles = { ...p.mediaRoles }
+      roles![a.id] = r.role
+    }
     const range = r.in !== undefined || r.out !== undefined
-    if (a.kind === 'audio' || r.library) {
+    if (a.kind === 'audio' || r.library || r.role === 'sticker' || r.role === 'broll') {
       if (range) invalid('仅主轨视频可设置 in / out')
       continue
     }
@@ -156,7 +169,7 @@ export async function addInputs(p: Project, inputs: unknown, base: string, signa
   const change = appendMedia(p, videos)
   if (trimmed)
     change.ranges = [...sourceSpans(p).map(({ in: start, out }) => ({ in: start, out })), ...ranges]
-  const next = { ...p, ...change, assets: p.assets.concat(assets) }
+  const next = { ...p, ...change, assets: p.assets.concat(assets), ...(roles && { mediaRoles: roles }) }
   checkProject(next)
   return next
 }

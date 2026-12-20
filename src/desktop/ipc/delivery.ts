@@ -9,6 +9,7 @@ import { exportWindow } from '../../core/exportRange'
 import { delivery } from '../../core/delivery'
 import { projectEncoding, type Encoding } from '../../core/encoding'
 import { checkQuality, frameSize, type Quality } from '../../core/frameSize'
+import { batchAssets } from '../../core/mediaRoles'
 import { exportWarning } from '../exportSpace'
 import { render } from '../media/render'
 import { packageProject } from '../portable'
@@ -109,12 +110,13 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
     batch: boolean,
     signal: AbortSignal,
     selection?: [number, number],
+    inputs?: string[],
   ) {
     for (;;) {
       const path = batch ? await chooseBatch() : await chooseVideo(p, platform, selection)
       signal.throwIfAborted()
       if (!path) return
-      const detail = await exportWarning(path, batch, p, quality, encoding, selection)
+      const detail = await exportWarning(path, batch, p, quality, encoding, selection, inputs)
       signal.throwIfAborted()
       if (!detail) return path
       const { response } = await dialog.showMessageBox(win, {
@@ -162,6 +164,7 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
         mode === 'batch',
         signal,
         request.selection,
+        request.batchInputs,
       )
       signal.throwIfAborted()
       if (!path) return null
@@ -170,15 +173,15 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
         : withDestination(path, () => queue.enqueue(request, path))
     }),
   )
-  handle('batch', (p: Project, q: Quality, id: string, encoding?: Encoding) =>
+  handle('batch', (p: Project, q: Quality, id: string, encoding?: Encoding, inputs?: string[]) =>
     job('export', async (signal, send) => {
       registry.hydrate(p)
       checkQuality(q)
       encoding = projectEncoding(p, encoding)
-      const dir = await location(p, q, id, encoding, true, signal)
+      const dir = await location(p, q, id, encoding, true, signal, undefined, inputs)
       if (!dir) return null
-      await checkSources(p, true, signal)
-      return batchExport(p, dir, q, id, (v) => send('progress', v), signal, false, encoding)
+      await checkSources({ ...p, assets: batchAssets(p, inputs) }, true, signal)
+      return batchExport(p, dir, q, id, (v) => send('progress', v), signal, false, encoding, inputs)
     }),
   )
   handle(

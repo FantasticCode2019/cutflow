@@ -189,7 +189,9 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
         })
         if (!added.length) return notify('贴纸已在当前工程中')
         checkAssetCount(p.assets.length + added.length)
-        if (commit({ assets: [...p.assets, ...added] }, '导入贴纸')) {
+        const mediaRoles = { ...p.mediaRoles }
+        for (const asset of added) mediaRoles[asset.id] = 'sticker'
+        if (commit({ assets: [...p.assets, ...added], mediaRoles }, '导入贴纸')) {
           unused = files.filter((a) => !added.includes(a))
           notify('已导入 ' + added.length + ' 张贴纸，点击或拖动添加到画面')
         }

@@ -81,7 +81,16 @@ export function stickerPlacement(
         const op = newSticker(edited, asset, start, at === undefined ? range?.[1] : undefined, locks)
         if (target && 'x' in target) Object.assign(op.layer, target)
         const assets = project.assets.includes(asset) ? project.assets : [...project.assets, asset]
-        if (!editor.commit({ assets, operations: project.operations.concat(op) }, '添加贴纸 · ' + asset.name))
+        const mediaRoles =
+          assets === project.assets
+            ? project.mediaRoles
+            : { ...project.mediaRoles, [asset.id]: 'sticker' as const }
+        if (
+          !editor.commit(
+            { assets, mediaRoles, operations: project.operations.concat(op) },
+            '添加贴纸 · ' + asset.name,
+          )
+        )
           return false
         clock.tick(start)
         playback.highlight(op)

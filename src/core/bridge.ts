@@ -104,7 +104,13 @@ export interface Bridge {
   packageProject(project: Project): Promise<string | null>
   inspectRecipe(project: Project): Promise<import('./recipeAudit').RecipeReview>
   saveRecipe(project: Project): Promise<string | null>
-  batch(project: Project, quality: Quality, platform: string, encoding?: Encoding): Promise<string | null>
+  batch(
+    project: Project,
+    quality: Quality,
+    platform: string,
+    encoding?: Encoding,
+    batchInputs?: string[],
+  ): Promise<string | null>
   enqueueExport(request: QueueRequest): Promise<string | null>
   automationJobs(): Promise<import('./automation').AutomationRow[]>
   automationAction(action: 'cancel' | 'retry' | 'remove', id: string): Promise<void>

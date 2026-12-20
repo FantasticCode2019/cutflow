@@ -27,7 +27,7 @@ import {
 } from './projects'
 import { fileName, fresh, invalid, object, readJson, readText, text } from './io'
 import { movie, recipe } from './delivery'
-import { editProject } from './edit'
+import { editProject, resolveAsset } from './edit'
 import { runJob, settings, type Execution } from './run'
 import { schema, type Args } from './args'
 import { reviewPlan } from '../core/planReview'
@@ -138,6 +138,11 @@ export async function execute(a: Args, ctx: Execution) {
         signal,
         progress,
         cmd === 'batch',
+        cmd === 'batch'
+          ? optional('only')
+              ?.split(',')
+              .map((v) => resolveAsset(p, v.trim()).id)
+          : undefined,
       )
     case 'recipe':
       return recipe(p, required('out'), out)
@@ -176,7 +181,7 @@ export async function execute(a: Args, ctx: Execution) {
       if (args.length > 1)
         next = await addInputs(
           next,
-          args.slice(1).map((path) => ({ path, library: flag('library') })),
+          args.slice(1).map((path) => ({ path, library: flag('library'), role: optional('role') })),
           process.cwd(),
           signal,
         )

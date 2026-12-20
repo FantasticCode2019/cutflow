@@ -1,3 +1,4 @@
+import { mediaRoles } from '../core/mediaRoles'
 import { useEffect, useRef, useState } from 'react'
 import { Lock, Play, Search, X } from 'lucide-react'
 import type { Asset } from '../core/types'
@@ -29,7 +30,10 @@ function jpeg(frame: KeyFrame) {
 
 type Props = Work & { cutting: boolean }
 export function CreativeScenes(props: Props) {
-  const videos = props.project.assets.filter((a) => a.kind === 'video' && !a.still)
+  const roles = mediaRoles(props.project)
+  const videos = props.project.assets.filter(
+    (a) => a.kind === 'video' && !a.still && roles.get(a.id) !== 'sticker',
+  )
   const [choice, choose] = useState(0)
   const [part, setPart] = useState(0)
   const asset = videos[choice] ?? videos[0]

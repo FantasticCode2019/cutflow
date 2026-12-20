@@ -90,6 +90,7 @@ const queueRequest = fields({
   encoding: optional(encoding),
   platform,
   frames,
+  batchInputs: optional(list(id, maxAssets)),
   selection: optional(selection),
 })
 const queue = list(
@@ -291,7 +292,7 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     }),
   ],
   saveRecipe: [[project], nullable(id)],
-  batch: [[project, quality, platform, optional(encoding)], nullable(id)],
+  batch: [[project, quality, platform, optional(encoding), optional(list(id, maxAssets))], nullable(id)],
   exportVideo: [
     [project, quality, frames, optional(platform), optional(flag), optional(encoding), optional(selection)],
     nullable(id),

@@ -9,6 +9,7 @@ export type QueueRequest = {
   encoding?: Encoding
   platform: string
   selection?: [number, number]
+  batchInputs?: string[]
   frames: Record<string, string>
 }
 

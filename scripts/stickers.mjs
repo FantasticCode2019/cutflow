@@ -1,7 +1,7 @@
 // Exercise imports, native GIF decoding, the sticker inspector and project round-trip.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron } from 'playwright-core'
@@ -132,6 +132,17 @@ try {
   assert.deepEqual(await coverage(), alpha)
   const after = info(saved)
   assert.equal(after.assets.length, before.assets.length + 2)
+  assert.equal(after.assets.filter((a) => a.role === 'sticker').length, 2)
+  await page.locator('.primary.export').click()
+  await page.locator('.delivery-body > label > select').first().selectOption('batch')
+  const sources = page.locator('.batch-sources')
+  const checked = sources.locator('input:checked')
+  assert.equal(await checked.count(), 1)
+  await sources.getByRole('button', { name: '全选' }).click()
+  assert.equal(await checked.count(), 3)
+  await sources.getByRole('button', { name: '排除贴纸' }).click()
+  assert.equal(await checked.count(), 1)
+  await click('取消')
   assert.equal(after.duration, before.duration)
   assert.equal(after.sequence.length, 1)
   assert.equal(after.assets.find((a) => a.id === after.sequence[0]).name, 'veo_sea.mp4')
@@ -145,6 +156,15 @@ try {
   const movie = join(root, '贴纸 选区.mp4')
   invoke('export', saved, '-o', movie, '--height', '720', '--start', '5', '--end', '6')
   assert.equal(invoke('probe', movie)[0].duration, 1)
+  const explicit = join(root, '指定用途.cutflow')
+  invoke('create', explicit, resolve('resources/stickers/star.png'), '--role', 'sticker')
+  const role = info(explicit)
+  assert.equal(role.assets[0].role, 'sticker')
+  assert.equal(role.sequence.length, 0)
+  const batch = invoke('batch', saved, '-o', root, '--only', '@3', '--height', '720')
+  const rendered = await readdir(batch.directory)
+  assert.equal(rendered.length, 1)
+  assert.match(rendered[0], /star.*\.mp4$/i)
   // Resolve the bundled GIF from the installed app, independent of the file picker.
   await click('贴纸')
   await click('最近')
