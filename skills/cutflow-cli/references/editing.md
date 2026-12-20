@@ -74,3 +74,25 @@ cutflow export branded.cutflow -o branded.mp4 --height 720 --json
 
 - 需要单独处理素材时用 `cutflow tools --json` 查工具，再用 `cutflow tools freeze --json` 核对参数。比如 `cutflow tool freeze a.mp4 --params '{"at":1,"hold":2}' -o . --json` 在第 1 秒插入 2 秒定格，输出到已有目录，不改工程。分析类工具省略 `-o`。
 - 需要保留可编辑效果时用 `cutflow effects --json` 查效果，再用 `cutflow effects graphic --json` 核对可用字段和取值。按上例写入 `"kind":"effect"` 步骤。独立工具和时间线效果各有自己的 ID 与参数。
+
+## 素材用途、字幕和混音
+
+先用 `cutflow schema --json` 确认本机版本声明了以下操作。较早版本可能只有部分能力。对现有工程执行 `info --full --json` 可以读取素材序号、字幕操作 ID 和已分离的音频操作 ID。请用工程里的真实 ID 替换示例占位符。
+
+- 导入视频时可指定 `--role main`、`--role broll`。图片和 GIF 还可以指定 `--role sticker`。后两种用途只加入素材区。任务 JSON 中对应 `inputs[].role`。
+- 批处理默认排除贴纸。需要明确选择时用 `batch 剪辑.cutflow --only @1,@3 -o 输出目录`，先用 `info` 核对序号。
+- 新建字幕可在 `caption` 步骤中传 `captionStyle`。已有字幕用 `caption-style`，范围为 `single`、`speaker` 或 `all`。设置 `captionStyle` 为 `null` 可恢复默认。
+- 使用 `mixer` 调整原声 `sound`、分离音频 `recording`、音乐 `music`。总增益乘以音量曲线，范围均为 0 到 1。关键帧时间为成片秒数，按时间递增，每轨最多 64 点。传入 `keys` 会替换该轨整条曲线，传入空数组可清除它。静音优先于独听，独听状态也会影响导出。
+- 用 `audio-shift` 调整已分离的音频，正数延后、负数提前，范围为正负 30 秒。超出成片边界的部分不播放。设置为 0 可恢复同步。
+
+以下为可分别使用的 `edit --steps` 步骤。建议先加 `--dry-run --json` 校验操作和锁轨状态。
+
+```json
+[
+  {"kind":"caption-style","id":"<字幕操作 ID>","scope":"single","captionStyle":{"font":"sans","color":"#fff1bf","size":58,"y":82}},
+  {"kind":"mixer","bus":"music","gain":0.8,"keys":[{"time":1,"gain":1},{"time":1.3,"gain":0.25},{"time":3,"gain":0.25},{"time":3.3,"gain":1}]},
+  {"kind":"audio-shift","id":"<分离音频操作 ID>","seconds":-0.15}
+]
+```
+
+自定义字幕样式需要支持 v7 的客户端。逐轨混音与音频偏移需要支持 v8 的客户端。要交付给较早版本的用户，可另行导出 MP4。离线素材的目录扫描和逐项重连在桌面端完成。
