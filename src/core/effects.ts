@@ -1,4 +1,5 @@
 import type { Asset, Operation, Project } from './types'
+import { defaultVideo } from './mediaRoles'
 import { transitionStyles } from './transitions'
 import { graphicStyles, subtitleStyles } from './graphics'
 
@@ -273,8 +274,7 @@ export function effectDraft(id: string, p: Project, start: number, end: number) 
     end,
   }
   if (d.video) {
-    const videos = p.assets.filter((a) => a.kind === 'video')
-    const a = videos.find((a) => !p.sequence.includes(a.id)) ?? videos.at(-1)
+    const a = defaultVideo(p)
     item.assetId = a?.id
     if (id === 'camera' && a && start < a.duration) item.params!.offset = start
   }

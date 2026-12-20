@@ -30,6 +30,29 @@ export function mediaRoles(p: Project) {
   return roles
 }
 
+// Use the same pool for local matching and the model's numbered choices.
+// A sticker stays available to manual controls, but never becomes a default shot.
+export function bRollAssets(project: Project) {
+  const roles = mediaRoles(project)
+  const main = new Set(project.sequence)
+  return project.assets.filter(
+    (a) =>
+      a.kind === 'video' &&
+      !a.offline &&
+      a.duration > 0 &&
+      !main.has(a.id) &&
+      !['main', 'sticker'].includes(roles.get(a.id) ?? 'broll'),
+  )
+}
+
+export function defaultVideo(project: Project, except?: string) {
+  const available = (a: Asset) => a.kind === 'video' && !a.offline && a.id !== except
+  const extra = bRollAssets(project).find(available)
+  if (extra) return extra
+  const roles = mediaRoles(project)
+  return project.assets.find((a) => available(a) && roles.get(a.id) !== 'sticker')
+}
+
 export function retainRoles(p: Pick<Project, 'mediaRoles'>, keep: Set<string>) {
   if (!p.mediaRoles) return
   const rows = Object.entries(p.mediaRoles).filter(([id]) => keep.has(id))

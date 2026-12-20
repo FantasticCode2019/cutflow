@@ -279,19 +279,15 @@ export function roughCut(
         !soundtrackAssets(staged).some((a) => matchesMood(a.name, brief.musicMood!))
       )
         throw Error('未匹配到' + brief.musicMood + '配乐，已跳过自动配乐')
-      const pool =
-        choice && kind === 'music'
-          ? staged.assets.filter((a) => a.kind !== 'audio' || a.id === choice.track)
-          : choice && kind === 'overlay'
-            ? staged.assets.filter(
-                (a) => a.kind !== 'video' || staged.sequence.includes(a.id) || choice.overlays.has(a.id),
-              )
-            : staged.assets
+      // Restrict matching without removing media referenced by existing edits or roles.
+      const allowed =
+        choice && kind === 'music' ? new Set(choice.track ? [choice.track] : []) : choice?.overlays
       steps = finishingOps(
-        { ...staged, assets: pool },
+        staged,
         timeline,
         kind,
         kind === 'music' && brief.musicMood ? brief.musicMood + '的配乐' : brief.prompt,
+        allowed,
       )
     } catch (e) {
       if (!(e instanceof Error) || e instanceof TypeError) throw e

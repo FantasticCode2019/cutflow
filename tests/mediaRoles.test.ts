@@ -7,6 +7,9 @@ import { blank, checkProject, serialize } from '../src/core/document'
 import { batchAssets, mediaRoles } from '../src/core/mediaRoles'
 import { batchProjects } from '../src/core/delivery'
 import { finishingOps } from '../src/core/finishing'
+import { briefRequest } from '../src/core/modelBrief'
+import { roughCut, parseBrief } from '../src/core/roughCut'
+import { effectDraft } from '../src/core/effects'
 import { newSticker } from '../src/core/layerEditing'
 import { selectPackage } from '../src/core/packageScope'
 import { priorSteps } from '../src/core/history'
@@ -50,6 +53,35 @@ test('typed stickers, including unused images, are excluded from B-roll and batc
   assert.equal(finishingOps(p, checkProject(p), 'overlay', '匹配画面')[0].assetId, png.id)
   assert.equal(JSON.parse(serialize(p)).version, 6)
 })
+test('model and effect defaults respect roles and keep existing footage in the full project', async () => {
+  const p = await example()
+  const [movie, gif, png] = p.assets
+  p.transcript = [{ id: 'line', start: 0, end: Math.min(movie.duration, 4), text: '演示一个关键步骤' }]
+  const brief = { ...parseBrief('精简到5秒，保留产品演示重点')!, overlay: true }
+  assert.deepEqual(briefRequest(p, brief).payload.videos, [])
+  assert.equal(effectDraft('pip', p, 0, 1).assetId, movie.id)
+  p.mediaRoles![png.id] = 'main'
+  assert.deepEqual(briefRequest(p, brief).payload.videos, [])
+  p.mediaRoles![png.id] = 'broll'
+  const request = briefRequest(p, brief)
+  assert.equal(request.payload.videos.length, 1)
+  const choice = request.decode({ ids: [0], overlays: [0] })
+  assert.deepEqual([...choice.overlays], [png.id])
+  assert.throws(() => request.decode({ ids: [0], overlays: [1] }), /画面无效/)
+  assert.equal(effectDraft('pip', p, 0, 1).assetId, png.id)
+  const plan = roughCut(p, brief, [], choice)
+  assert.equal(plan.operations.find((o) => o.kind === 'overlay')?.assetId, png.id, plan.warnings.join())
+  assert.equal(p.mediaRoles![gif.id], 'sticker')
+  assert.equal(
+    roughCut(p, brief, [], request.decode({ ids: [0], overlays: [] })).operations.some(
+      (o) => o.kind === 'overlay',
+    ),
+    false,
+  )
+  png.offline = true
+  assert.deepEqual(briefRequest(p, brief).payload.videos, [])
+})
+
 test('media roles survive reloading, undo and portable project ID reassignment', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'cutflow-role-'))
   t.after(() => rm(dir, { recursive: true, force: true }))

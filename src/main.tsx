@@ -48,7 +48,7 @@ import { useAssistantActivity } from './ui/useAssistantActivity'
 import { useAssistantSession } from './ui/useAssistantSession'
 import { useAssistantCommands, type Suggestion } from './ui/useAssistantCommands'
 import { applyCaptionStyle, type CaptionScope } from './core/captionStyle'
-import { retainRoles } from './core/mediaRoles'
+import { defaultVideo, retainRoles } from './core/mediaRoles'
 import { Library, type LibraryPage } from './ui/Library'
 import { stickerPlacement } from './ui/stickerPlacement'
 import { stickerFilename } from './core/stickerCatalog'
@@ -237,9 +237,8 @@ function App() {
     if (tool === 'silence') return void submit('删除静音', true)
     if (tool === 'broll') {
       const start = range?.[0] ?? (clock.time >= edited.duration ? 0 : clock.time)
-      const a =
-        p.assets.find((a) => a.kind === 'video' && !p.sequence.includes(a.id)) ??
-        p.assets.find((a) => a.kind === 'video')!
+      const a = defaultVideo(p)
+      if (!a) return notify('请先添加可用的画面素材')
       const end = Math.min(range?.[1] ?? start + 3, edited.duration, start + a.duration)
       return show({
         id: crypto.randomUUID(),

@@ -1,4 +1,4 @@
-import { mediaRoles } from './mediaRoles'
+import { bRollAssets } from './mediaRoles'
 import { sourceSpans } from './sequence'
 import { outputSpan, toSource, validateAll } from './timeline'
 import { visualMentions, visualPhrase } from './visual'
@@ -101,8 +101,8 @@ export function soundtrackAssets(project: Project) {
   )
 }
 
-function soundtrack(project: Project, t: Timeline, prompt: string) {
-  const audio = soundtrackAssets(project)
+function soundtrack(project: Project, t: Timeline, prompt: string, allowed?: ReadonlySet<string>) {
+  const audio = soundtrackAssets(project).filter((a) => !allowed || allowed.has(a.id))
   if (!audio.length) throw new Error('请先导入音频素材，可在文件名中标注轻快或舒缓等风格')
   const ranked = namedAssets(audio, prompt).map(({ asset, priority }) => {
     const mood = matchesMood(asset.name, prompt)
@@ -144,17 +144,19 @@ export function isOverlayRequest(text: string) {
   return overlayTags(text) !== undefined
 }
 
-function bRoll(project: Project, t: Timeline, prompt: string, existing: Placement[]) {
-  const used = new Set([...project.sequence, ...existing.map((e) => e.assetId)])
-  const roles = mediaRoles(project)
+function bRoll(
+  project: Project,
+  t: Timeline,
+  prompt: string,
+  existing: Placement[],
+  allowed?: ReadonlySet<string>,
+) {
+  const used = new Set(existing.map((e) => e.assetId))
   const required = overlayTags(prompt) ?? []
-  const videos = project.assets.filter(
+  const videos = bRollAssets(project).filter(
     (a) =>
-      a.kind === 'video' &&
-      roles.get(a.id) !== 'sticker' &&
-      roles.get(a.id) !== 'main' &&
+      (!allowed || allowed.has(a.id)) &&
       !used.has(a.id) &&
-      a.duration > 0 &&
       required.every((tag) => a.visual?.tags.includes(tag)),
   )
   if (!videos.length)
@@ -229,6 +231,7 @@ export function finishingOps(
   timeline: Timeline,
   kind: Finish,
   prompt: string,
+  allowed?: ReadonlySet<string>,
 ): Operation[] {
   if (!timeline.duration || !timeline.clips.length) throw new Error('请先在时间线上保留一段视频')
   const t = timeline
@@ -242,9 +245,9 @@ export function finishingOps(
   let plans: Placement[]
   if (kind === 'music') {
     if (existing.length) throw new Error('时间线中已有配乐，请先停用或移除已有音乐，避免重复混音')
-    plans = soundtrack(project, t, prompt)
+    plans = soundtrack(project, t, prompt, allowed)
   } else if (kind === 'overlay') {
-    plans = bRoll(project, t, prompt, existing)
+    plans = bRoll(project, t, prompt, existing, allowed)
   } else if (kind === 'fade') {
     const points = joins(project, t)
     plans = []

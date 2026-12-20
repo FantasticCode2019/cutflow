@@ -1,6 +1,7 @@
 import type { Project } from './types'
 import type { Brief } from './roughCut'
 import { visibleCues } from './captionTranslation'
+import { bRollAssets } from './mediaRoles'
 import { matchesMood, soundtrackAssets } from './finishing'
 import { compile, outputSpan } from './timeline'
 
@@ -14,7 +15,7 @@ export function briefRequest(p: Project, brief: Brief) {
   }))
   if (!lines.length) throw Error('没有完整语句，可使用智能创作中的演示粗剪')
   const music = brief.music ? soundtrackAssets(p) : []
-  const videos = brief.overlay ? p.assets.filter((a) => a.kind === 'video' && !p.sequence.includes(a.id)) : []
+  const videos = brief.overlay ? bRollAssets(p) : []
   const payload = {
     request: brief.prompt,
     seconds: brief.seconds,

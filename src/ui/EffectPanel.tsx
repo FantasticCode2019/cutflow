@@ -3,6 +3,7 @@ import { Blend, Layers, SlidersHorizontal, Scan, Type, AudioLines, FileUp } from
 import type { Operation, Project } from '../core/types'
 import { effects, definition, effectDraft, parseCube } from '../core/effects'
 import { checkEffectDraft, frameEffects } from '../core/effectPreview'
+import { defaultVideo } from '../core/mediaRoles'
 import { compile } from '../core/timeline'
 import { Modal, stamp } from './common'
 import { EffectFrame } from './EffectFrame'
@@ -87,11 +88,7 @@ export function EffectPanel({
     const next = effectDraft(id, project, a, b)
     if (id === 'camera') {
       const active = compile(project).clips.find((c) => a >= c.sourceStart && a < c.sourceEnd)
-      const candidate =
-        project.assets.find(
-          (item) =>
-            item.kind === 'video' && item.id !== active?.assetId && !project.sequence.includes(item.id),
-        ) ?? project.assets.find((item) => item.kind === 'video' && item.id !== active?.assetId)
+      const candidate = defaultVideo(project, active?.assetId)
       if (candidate) {
         next.assetId = candidate.id
         const t = active ? active.in + a - active.sourceStart : a
