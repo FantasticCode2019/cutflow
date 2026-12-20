@@ -116,6 +116,7 @@ cutflow export tracked.cutflow -o tracked.mp4 --height 720 --json
   "folder": "inputs",
   "template": {
     "inputs": ["{file}"],
+    "steps": [{"kind":"caption","start":0,"end":2,"text":"{index} · {name}"}],
     "project": "outputs/{index}-{name}.cutflow",
     "renders": [
       {"file":"outputs/{index}-{name}-wide.mp4","height":1080},
@@ -126,12 +127,14 @@ cutflow export tracked.cutflow -o tracked.mp4 --height 720 --json
 ```
 
 ```sh
-cutflow workflow run workflow.json --dry-run --json
+cutflow workflow run workflow.json --dry-run --verify-edits --json
 cutflow workflow run workflow.json --background --json
 cutflow jobs wait "$JOB_ID" --progress --json
 ```
 
-工作流预检只检查清单和路径等条件。后台提交后用返回的 `result.id` 替换 `$JOB_ID`。等待结束后检查每项结果，失败时先 `jobs status`，核对已生成文件与可能的远程费用，再决定是否 `jobs retry`。中断等待不会取消任务。单份工程的 `batch` 按原始素材逐份导出可共享的处理，完整时间线使用 `export`。
+上例要用至少 2 秒的视频。用户也可以通过「导出队列 → 批量工作流」保存 JSON，或选一条在独立子目录实际试跑。先检查输入输出目录及清单内容。对只含本地剪辑的工作流，加 `--verify-edits` 逐条检查原片和剪辑结果，核对 `result.checked` 的 `input`、`duration`、`files`。它仅允许 `steps` 和 `task: edit`，不会写入成片。含助手、创作或服务步骤的工作流只用 `--dry-run` 做清单与路径预检，另行核实授权。
+
+后台提交后用返回的 `result.id` 替换 `$JOB_ID`。等待结束后检查每项结果，失败时先 `jobs status`，核对已生成文件与可能的远程费用，再决定是否 `jobs retry`。中断等待不会取消任务。单份工程的 `batch` 按原始素材逐份导出可共享的处理，完整时间线使用 `export`。
 
 导出成片第 2 到 5 秒用 `cutflow export demo.cutflow --start 2 --end 5 --height 720 -o preview.mp4 --json`。查看画幅模板用 `cutflow templates --json`。工程迁移用 `cutflow package demo.cutflow -o . --scope current --json`。该目录包含被引用的完整原片及已剪掉的内容，分享前核对数据范围。
 

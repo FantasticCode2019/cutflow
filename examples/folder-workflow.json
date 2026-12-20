@@ -1,0 +1,18 @@
+{
+  "folder": "inputs",
+  "template": {
+    "name": "{name}",
+    "inputs": ["{file}"],
+    "ratio": "original",
+    "fps": 30,
+    "steps": [
+      {"kind": "caption", "clock": "output", "start": 0, "end": 2, "text": "{index} · {name}"},
+      {"kind": "motion", "clock": "output", "start": 0, "end": 2, "value": 1.08}
+    ],
+    "project": "outputs/{index}-{name}.cutflow",
+    "renders": [
+      {"file": "outputs/{index}-{name}-wide.mp4", "height": 720, "template": "youtube", "codec": "h264"},
+      {"file": "outputs/{index}-{name}-short.mp4", "height": 720, "template": "shorts", "codec": "h264"}
+    ]
+  }
+}
