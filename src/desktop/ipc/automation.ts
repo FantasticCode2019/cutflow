@@ -1,11 +1,16 @@
 import { app, dialog } from 'electron'
 import { join } from 'node:path'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { automationCli } from '../automationCli'
+import { registerWorkflow } from './workflow'
 import { jobStatus, listJobs, cancelJob } from '../automation'
 import type { DesktopContext } from './context'
 
-export function registerAutomation({ router, win }: DesktopContext) {
+export function registerAutomation(context: DesktopContext) {
+  const { router, win } = context
+  const script = app.isPackaged
+    ? join(process.resourcesPath, 'cli', 'cli.cjs')
+    : join(app.getAppPath(), 'dist', 'cli.cjs')
+  registerWorkflow(context, script)
   router.handle('automationJobs', listJobs)
   router.handle('automationAction', async (action, id) => {
     const row = await jobStatus(id)
@@ -28,20 +33,6 @@ export function registerAutomation({ router, win }: DesktopContext) {
       cancelId: 0,
     })
     if (answer.response !== 1) return
-    const script = app.isPackaged
-      ? join(process.resourcesPath, 'cli', 'cli.cjs')
-      : join(app.getAppPath(), 'dist', 'cli.cjs')
-    const env = Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !/^CUTFLOW_(ASR|LLM|MCP|JSON|TTS)_/.test(k)),
-    )
-    try {
-      await promisify(execFile)(process.execPath, [script, 'jobs', action, id, '--json'], {
-        env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
-        windowsHide: true,
-        timeout: 15000,
-      })
-    } catch {
-      throw Error('操作未完成，请刷新任务列表或在终端检查任务状态')
-    }
+    await automationCli(script, ['jobs', action, id])
   })
 }

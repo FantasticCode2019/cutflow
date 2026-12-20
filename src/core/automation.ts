@@ -25,3 +25,7 @@ export type AutomationRow = {
 export const busyJob = (status: AutomationState) =>
   status === 'starting' || status === 'running' || status === 'cancelling'
 export const jobId = (id: string) => typeof id === 'string' && /^job_[a-f0-9]{32}$/.test(id)
+
+export type WorkflowItem = { input: string; duration: number; files: string[] }
+export type WorkflowCheck = { token: string; items: WorkflowItem[] }
+export type WorkflowSubmission = { id: string; directory: string }

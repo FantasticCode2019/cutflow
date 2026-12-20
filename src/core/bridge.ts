@@ -37,6 +37,7 @@ export const jobChannels = [
   'voice-preview',
   'dictation',
   'media-index',
+  'workflow-check',
   'scenes',
   'skill',
   'installer',
@@ -135,6 +136,19 @@ export interface Bridge {
     batchInputs?: string[],
   ): Promise<string | null>
   enqueueExport(request: QueueRequest): Promise<string | null>
+  chooseWorkflowFolder(role: 'folder' | 'destination'): Promise<string | null>
+  workflowSources(folder: string): Promise<string[]>
+  openWorkflow(): Promise<{
+    draft: import('./folderWorkflow').FolderWorkflow
+    reselect: ('folder' | 'destination')[]
+  } | null>
+  saveWorkflow(draft: import('./folderWorkflow').FolderWorkflow): Promise<string | null>
+  checkWorkflow(
+    draft: import('./folderWorkflow').FolderWorkflow,
+  ): Promise<import('./automation').WorkflowCheck>
+  onWorkflowProgress(callback: (value: number) => void): () => void
+  runWorkflow(token: string, trial: number | null): Promise<import('./automation').WorkflowSubmission | null>
+  revealWorkflowFolder(path: string): Promise<void>
   automationJobs(): Promise<import('./automation').AutomationRow[]>
   automationAction(action: 'cancel' | 'retry' | 'remove', id: string): Promise<void>
   exportQueue(): Promise<QueueItem[]>

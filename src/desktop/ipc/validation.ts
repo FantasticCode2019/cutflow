@@ -1,5 +1,6 @@
 import { isBrandCommand, isBrandItems } from '../../core/brandLibrary'
 import { jobId, jobStates } from '../../core/automation'
+import { validateWorkflow } from '../../core/folderWorkflow'
 import { jobChannels } from '../../core/bridge'
 import { isTranscriptionScope } from '../../core/transcriptionScope'
 import { templates } from '../../core/delivery'
@@ -42,6 +43,10 @@ function fields(rules: Record<string, Check>): Check {
   return (v) => record(v) && names.every((key) => rules[key](v[key]))
 }
 
+const workflow: Check = (value) => {
+  validateWorkflow(value)
+  return true
+}
 const fraction: Check = (v) => number(v) && v >= 0 && v <= 1
 const quality = oneOf(720, 1080, 2160)
 const platform: Check = (v) => typeof v === 'string' && Object.hasOwn(templates, v)
@@ -324,6 +329,22 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     nullable(id),
   ],
   enqueueExport: [[queueRequest], nullable(id)],
+  chooseWorkflowFolder: [[oneOf('folder', 'destination')], nullable(id)],
+  workflowSources: [[id], list(id, 500)],
+  openWorkflow: [
+    [],
+    nullable(fields({ draft: workflow, reselect: list(oneOf('folder', 'destination'), 2) })),
+  ],
+  saveWorkflow: [[workflow], nullable(id)],
+  checkWorkflow: [
+    [workflow],
+    fields({ token: id, items: list(fields({ input: id, duration: number, files: list(id, 21) }), 500) }),
+  ],
+  runWorkflow: [
+    [id, nullable(count)],
+    nullable(fields({ id: (v) => typeof v === 'string' && jobId(v), directory: id })),
+  ],
+  revealWorkflowFolder: [[id], none],
   automationJobs: [
     [],
     list(
@@ -363,6 +384,7 @@ export const eventChecks: Record<keyof Payloads, Check> = {
   'media-index-progress': text,
   'transcript-progress': text,
   'queue-changed': queue,
+  'workflow-progress': fraction,
   strip: fields({ id, strip: id }),
   peaks: fields({ id, peaks: list(number) }),
 }
