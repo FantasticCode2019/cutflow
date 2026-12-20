@@ -1,4 +1,7 @@
-import { basename, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { validSegmentSeconds, type SegmentProgress } from '../core/segments'
+import { segmentFolder } from '../desktop/segmentCache'
 import { batchAssets } from '../core/mediaRoles'
 import { delivery } from '../core/delivery'
 import { exportWindow } from '../core/exportRange'
@@ -11,7 +14,7 @@ import type { Project } from '../core/types'
 import { batchExport } from '../desktop/delivery'
 import { checkSources } from '../desktop/projectMedia'
 import { exportWarning } from '../desktop/exportSpace'
-import { render } from '../desktop/media/render'
+import { renderDelivery } from '../desktop/segmentedExport'
 import { movieSources } from '../desktop/media/renderInputs'
 import { qualityVersion } from '../desktop/qualityScan'
 import { inspectMovies, type InspectionTarget } from './inspection'
@@ -89,6 +92,16 @@ export function preflight(p: Project, input: unknown) {
     needsReview: issues.length > 0,
   }
 }
+function segmentDirectory() {
+  const custom = process.env.CUTFLOW_SEGMENT_DIR?.trim()
+  if (custom) return resolve(custom)
+  const base =
+    process.platform === 'win32'
+      ? process.env.APPDATA || join(homedir(), 'AppData', 'Roaming')
+      : join(homedir(), 'Library', 'Application Support')
+  return join(base, 'Cutflow', 'export-queue-v1', segmentFolder)
+}
+
 export async function movie(
   p: Project,
   path: string,
@@ -96,9 +109,16 @@ export async function movie(
   out: Outputs,
   signal: AbortSignal,
   progress: (v: number) => void,
-  { batch = false, inputs, inspect = false }: { batch?: boolean; inputs?: string[]; inspect?: boolean } = {},
+  {
+    batch = false,
+    inputs,
+    inspect = false,
+    segmentSeconds,
+  }: { batch?: boolean; inputs?: string[]; inspect?: boolean; segmentSeconds?: number } = {},
 ) {
   const { id, template, project, timeline, quality, encoding, size, selection } = renderSettings(p, options)
+  if (segmentSeconds !== undefined && (batch || !validSegmentSeconds(segmentSeconds)))
+    invalid('--segment-seconds 需为 10 至 600 的整数秒，仅支持单个成片', 'segment-seconds')
   if (!batch && !timeline.duration) throw Error('没有可导出的画面')
   if (batch && selection) invalid('批量导出不能使用选区')
   const file = batch ? resolve(path) : fileName(path, '.mp4')
@@ -141,11 +161,31 @@ export async function movie(
   }
   const temp = await out.stage(file)
   const frames = await cliFrames(timeline, size, signal)
-  const encoder = await render(project, timeline, temp, size, frames, rendered, signal, {
-    ...template,
-    encoding,
-    selection,
-  })
+  let segments: SegmentProgress | undefined
+  const encoder = await renderDelivery(
+    project,
+    timeline,
+    temp,
+    size,
+    frames,
+    rendered,
+    signal,
+    {
+      ...template,
+      encoding,
+      selection,
+    },
+    segmentSeconds
+      ? {
+          seconds: segmentSeconds,
+          directory: segmentDirectory(),
+          report: (state) => {
+            segments = state
+          },
+        }
+      : undefined,
+  )
+  if (segments?.stage === 'join') segments.stage = 'complete'
   const inspection = await inspected([{ file, staged: temp }])
   await checkSources({ ...project, assets }, true, signal)
   return {
@@ -155,6 +195,7 @@ export async function movie(
     encoder,
     selection,
     duration: selection ? selection[1] - selection[0] : timeline.duration,
+    ...(segments ? { segments } : {}),
     ...inspection,
   }
 }

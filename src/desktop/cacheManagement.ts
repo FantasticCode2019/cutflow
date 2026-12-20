@@ -8,6 +8,7 @@ import { clearTranscriptCache } from './transcription'
 
 const matches = {
   proxies: artifact,
+  segments: /^[a-f0-9]{64}\.(mp4|m4a|json)$/,
   proofs: /^[a-f0-9]{64}\.mp4$/,
   analysis: /^cutflow-(whisper|silence|scenes|speech)-v1-[a-f0-9]{64}\.json$/,
 }

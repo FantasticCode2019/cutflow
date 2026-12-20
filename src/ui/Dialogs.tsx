@@ -13,6 +13,7 @@ import { Modal, labels, stamp } from './common'
 import { captionFrames } from './Preview'
 import type { CaptionScope } from '../core/captionStyle'
 import { CaptionStyleEditor } from './CaptionStyleEditor'
+import { segmentLabel, type SegmentProgress } from '../core/segments'
 import { Preflight, usePreflight } from './Preflight'
 import { exportWindow } from '../core/exportRange'
 import { proofPlan, type ProofInfo } from '../core/proof'
@@ -293,6 +294,11 @@ export function Delivery({
     }
   }
   const [inspect, setInspect] = useState(false)
+  const [interval, setIntervalSeconds] = useState(0)
+  const [segments, setSegments] = useState<SegmentProgress>()
+  const length = selectedRange ? selectedRange[1] - selectedRange[0] : timeline.duration
+  const canSegment = video && !batch && !invalid && length > 10
+  const segmentSeconds = canSegment && interval > 0 && interval < length ? interval : undefined
   const checks = usePreflight(
     project,
     timeline,
@@ -317,7 +323,9 @@ export function Delivery({
     setProgress(0)
     setError('')
     busy(true)
+    setSegments(undefined)
     const stop = window.cutflow.onProgress(setProgress)
+    const stopSegments = window.cutflow.onSegments(setSegments)
     try {
       const frames = recipe || batch || portable ? {} : await captionFrames(timeline, size, ctrl.signal)
       ctrl.signal.throwIfAborted()
@@ -332,6 +340,7 @@ export function Delivery({
           selection: selectedRange,
           batchInputs: batch ? [...inputs] : undefined,
           inspect,
+          segmentSeconds,
         })
         if (id) queued()
         return
@@ -351,6 +360,7 @@ export function Delivery({
                 encoding,
                 selectedRange,
                 inspect,
+                segmentSeconds,
               )
       if (path) done(path, video && inspect)
     } catch (e) {
@@ -358,6 +368,7 @@ export function Delivery({
     } finally {
       job.current = null
       stop()
+      stopSegments()
       setProgress(null)
       busy(false)
     }
@@ -624,6 +635,33 @@ export function Delivery({
               )}
             </>
           )}
+          {canSegment && (
+            <div className="segment-settings">
+              <label>
+                <span>分段续算</span>
+                <select
+                  aria-label="分段续算"
+                  disabled={running}
+                  value={segmentSeconds ?? 0}
+                  onChange={(e) => setIntervalSeconds(Number(e.target.value))}
+                >
+                  <option value={0}>关闭</option>
+                  {[10, 30, 60, 120, 300]
+                    .filter((n) => n < length)
+                    .map((n) => (
+                      <option key={n} value={n}>
+                        约每 {n} 秒
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <small>
+                {segmentSeconds
+                  ? '视频段和混音会缓存在本机，建议加入后台队列。无法安全分段时自动连续导出。'
+                  : '长片可保存渲染进度，重新导出时复用未改动的片段。'}
+              </small>
+            </div>
+          )}
           {video && !invalid && (
             <Preflight
               checks={checks}
@@ -646,9 +684,11 @@ export function Delivery({
           <>
             <progress max="1" value={progress} />
             <small>
-              {selectedRange && !progress
-                ? '正在合成选区前的画面与混音…'
-                : '正在导出 ' + Math.round(progress * 100) + '%'}
+              {segments
+                ? segmentLabel(segments) + ' · ' + Math.round(progress * 100) + '%'
+                : selectedRange && !progress
+                  ? '正在合成选区前的画面与混音…'
+                  : '正在导出 ' + Math.round(progress * 100) + '%'}
             </small>
           </>
         )}

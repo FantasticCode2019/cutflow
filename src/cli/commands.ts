@@ -148,6 +148,7 @@ export async function execute(a: Args, ctx: Execution) {
       return movie(p, required('out'), options, out, signal, progress, {
         batch: cmd === 'batch',
         inspect: flag('inspect'),
+        segmentSeconds: number('segment-seconds'),
         inputs: optional('only')
           ?.split(',')
           .map((v) => resolveAsset(p, v.trim()).id),

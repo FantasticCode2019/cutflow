@@ -46,13 +46,23 @@ export function registerPreferences({
     jobs.run('diagnostics', (signal) => inspectRuntime(root, modelConfig.localPath(), signal)),
   )
   const store: Store = {
-    dirs: { proxies: join(root, 'proxies'), analysis: analysisDir, proofs: proofDir },
+    dirs: {
+      proxies: join(root, 'proxies'),
+      analysis: analysisDir,
+      proofs: proofDir,
+      segments: queue.segmentDirectory,
+    },
     busy: (kind) =>
-      kind === 'analysis'
-        ? jobs.has('media-index') || jobs.has('assistant') || jobs.has('scenes') || jobs.has('intelligence')
-        : kind === 'proofs'
-          ? jobs.has('proof') || jobs.has('warmProof')
-          : jobs.has('import') || jobs.has('skill'),
+      kind === 'segments'
+        ? jobs.has('export') ||
+          queue
+            .list()
+            .some((item) => !!item.segmentSeconds && ['waiting', 'running', 'paused'].includes(item.status))
+        : kind === 'analysis'
+          ? jobs.has('media-index') || jobs.has('assistant') || jobs.has('scenes') || jobs.has('intelligence')
+          : kind === 'proofs'
+            ? jobs.has('proof') || jobs.has('warmProof')
+            : jobs.has('import') || jobs.has('skill'),
     files: () => ({
       paths: queue.protectedMedia(),
       active: [...registry.paths.values(), ...Array.from(registry.assets.values(), (a) => a.path)],

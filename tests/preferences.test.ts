@@ -202,7 +202,12 @@ test('inspection uses local binaries only and reports unavailable model separate
 
 test('cache management preserves live assets, busy previews, foreign files, links and queued sources', () =>
   directory(async (root) => {
-    const dirs = { proxies: join(root, 'p'), proofs: join(root, 'v'), analysis: join(root, 't') }
+    const dirs = {
+      proxies: join(root, 'p'),
+      proofs: join(root, 'v'),
+      analysis: join(root, 't'),
+      segments: join(root, 'segments'),
+    }
     for (const dir of Object.values(dirs)) await mkdir(dir, { mode: 0o700 })
     const file = (dir: string, id: string, ext = '.mp4') => join(dir, id.repeat(64) + ext)
     const active = file(dirs.proxies, 'a')
@@ -210,6 +215,8 @@ test('cache management preserves live assets, busy previews, foreign files, link
     const queue = file(dirs.proxies, 'c')
     const unowned = join(dirs.proxies, 'test.cutflow')
     const output = file(dirs.proofs, 'a')
+    const segments = ['.mp4', '.m4a', '.json'].map((ext) => file(dirs.segments, 'b', ext))
+    for (const path of segments) await writeFile(path, 'render')
     const foreign = join(root, '原片')
     const pending = file(dirs.proxies, 'f', '.mp4.tmp')
     const analysis = join(dirs.analysis, 'cutflow-whisper-v1-' + 'b'.repeat(64) + '.json')
@@ -232,6 +239,8 @@ test('cache management preserves live assets, busy previews, foreign files, link
     await assert.rejects(readFile(proxy))
     // The active basename uses the same digest as the proof and protects it, too.
     await inspectCaches(store, 'proofs')
+    await inspectCaches(store, 'segments')
+    for (const path of segments) await assert.rejects(readFile(path))
     await inspectCaches(store, 'analysis')
     await assert.rejects(readFile(analysis))
     for (const path of [active, queue, poster, unowned, output, foreign, pending])

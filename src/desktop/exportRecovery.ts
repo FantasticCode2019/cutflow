@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { QueueRequest } from '../core/exportQueue'
+import { validSegmentProgress, type SegmentProgress } from '../core/segments'
 import { atomicWrite } from './projectStore'
 
 export const maxJobs = 32
@@ -96,8 +97,19 @@ export class ExportRecovery {
     await writeRecord(join(this.directory, id + '.batch'), state, progressLimit)
   }
 
+  async segments(id: string) {
+    const value = await readRecord(join(this.directory, id + '.segments'), 4096).catch(() => undefined)
+    // Optional UI hint. Reuse is decided only after checking the media bytes.
+    return validSegmentProgress(value) ? value : undefined
+  }
+
+  async saveSegments(id: string, state: SegmentProgress) {
+    await writeRecord(join(this.directory, id + '.segments'), state, 4096)
+  }
+
   async discard(id: string) {
     await unlink(join(this.directory, id + '.job')).catch(ignoreMissing)
     await unlink(join(this.directory, id + '.batch')).catch(ignoreMissing)
+    await unlink(join(this.directory, id + '.segments')).catch(ignoreMissing)
   }
 }

@@ -108,6 +108,7 @@ export interface Bridge {
     encoding?: Encoding,
     selection?: [number, number],
     inspect?: boolean,
+    segmentSeconds?: number,
   ): Promise<string | null>
   align(main: string, other: string): Promise<number>
   gradeFrame(
@@ -201,6 +202,7 @@ export interface Bridge {
     activeSticker?: string,
   ): Promise<Operation[]>
   onStatus(callback: (value: string) => void): () => void
+  onSegments(callback: (value: import('./segments').SegmentProgress) => void): () => void
   onProgress(callback: (value: number) => void): () => void
   onStrip(callback: (value: { id: string; strip: string }) => void): () => void
   onPeaks(callback: (value: { id: string; peaks: number[] }) => void): () => void

@@ -1,4 +1,4 @@
-import { statfs } from 'node:fs/promises'
+import { stat, statfs } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { validateEncoding, type Encoding } from '../core/encoding'
 import type { Project } from '../core/types'
@@ -34,6 +34,7 @@ export async function exportWarning(
   encoding?: Encoding,
   selection?: [number, number],
   inputs?: string[],
+  segmentDir?: string,
 ) {
   const times = batch
     ? batchAssets(p, inputs).map((a) => a.duration)
@@ -43,6 +44,33 @@ export async function exportWarning(
   const disk = await statfs(dir).catch(() => null)
   if (!disk || !disk.blocks) return '无法读取目标卷的可用空间。预计至少需要 ' + spaceLabel(required) + '。'
   const available = disk.bavail * disk.bsize
+  // Segments stay in the application profile, which can be on another
+  // volume. Estimate a cold run, since verified segments cost no new space.
+  if (segmentDir) {
+    let parent = segmentDir
+    while (
+      dirname(parent) !== parent &&
+      !(await stat(parent).then(
+        () => true,
+        () => false,
+      ))
+    )
+      parent = dirname(parent)
+    const segmentDisk = await statfs(parent).catch(() => undefined)
+    if (!segmentDisk?.blocks)
+      return '无法读取分段缓存磁盘的可用空间。首次渲染预计需要额外 ' + spaceLabel(output) + '。'
+    const same = (await stat(parent)).dev === (await stat(dir)).dev
+    const free = segmentDisk.bavail * segmentDisk.bsize
+    if (free < output + (same ? required : 0))
+      return (
+        '分段缓存盘可用 ' +
+        spaceLabel(free) +
+        '。首次缓存预计占用 ' +
+        spaceLabel(output) +
+        (same ? '，同盘成片及临时文件还需 ' + spaceLabel(required) : '') +
+        '。可复用的分段会减少占用。'
+      )
+  }
   if (available >= required) return
   return (
     dir +

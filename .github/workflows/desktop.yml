@@ -86,6 +86,7 @@ jobs:
             npm run test:desktop-skills
             npm run test:studio
             npm run test:queue-recovery
+            npm run test:segments
             npm run test:timeline-tools
             npm run test:settings-center
             npm run test:pro-editing

@@ -31,5 +31,6 @@ description: 用 Cutflow CLI 在本机剪辑视频，创建或修改 .cutflow �
 - [专业调色](references/editing.md#专业调色) 支持批量复制参数。[匹配参考镜头](references/workflows.md#匹配参考镜头) 可离线为每段素材计算独立参数。
 - [自然语言贴纸与关键帧](references/workflows.md) 支持离线规划、替换、动画和跨端审阅。
 - [剪辑示例](references/editing.md) 涵盖拼接、字幕、GIF / PNG、已有工程和 FFmpeg 工具。
+- [长片分段续算](references/workflows.md#长片分段续算) 用 `export --segment-seconds 60` 保留可复用的视频段和混音，查看 `result.segments`。
 - [交付质检](references/workflows.md#交付质检) 用 `preflight` 核对导出选区、离线素材与字幕，按需用 `inspect` 列出待复核的文件和时段。
 - [字幕、AI 审阅与自动化](references/workflows.md) 涵盖转录、提案、批量任务、MCP、选区导出和打包。

@@ -16,8 +16,6 @@ export type ProofInfo = ProofStats & { url: string }
 type Span = { start: number; end: number }
 type FrameRange = { fromFrame: number; toFrame: number }
 type Part = { timeline: Timeline; window: FrameRange; frames: number }
-const floorFrame = (seconds: number) => Math.floor(seconds * fps + 1e-7)
-const ceilFrame = (seconds: number) => Math.ceil(seconds * fps - 1e-7)
 const segment = 10 * fps
 const localEffects = new Set([
   'color',
@@ -31,6 +29,10 @@ const localEffects = new Set([
   'pip',
   'key',
 ])
+
+export function isLocalVideoEffect(id?: string) {
+  return localEffects.has(id ?? '')
+}
 
 function proofWindow(t: Timeline, selection?: [number, number]) {
   const rate = editFps(t.fps)
@@ -53,7 +55,9 @@ function proofWindow(t: Timeline, selection?: [number, number]) {
 
 // Keep both shots of a transition, complete tempo filters and the original
 // start of each animation. Merge overlapping guards before choosing cuts.
-function guards(t: Timeline, total: number) {
+export function renderGuards(t: Timeline, total: number, rate = fps) {
+  const floorFrame = (seconds: number) => Math.floor(seconds * rate + 1e-7)
+  const ceilFrame = (seconds: number) => Math.ceil(seconds * rate - 1e-7)
   const spans: FrameRange[] = []
   function protect(span: Span, padding = 0) {
     spans.push({
@@ -66,8 +70,11 @@ function guards(t: Timeline, total: number) {
   for (const clip of t.clips) if (clip.speed !== 1) protect(clip)
   for (const take of t.music) if (take.floating && (take.speed ?? 1) !== 1) protect(take)
   for (const effect of t.effects ?? []) if (effect.assetId) protect(effect)
+  // captionTrack samples the nine poses at the chosen output rate, starting
+  // on the first frame at or after the cue, including off-grid entrances.
+  const intro = Math.ceil((9 * rate) / 30) / rate
   for (const cue of t.captions)
-    if (cue.emphasis) protect({ start: cue.start, end: Math.min(cue.end, cue.start + 9 / fps) })
+    if (cue.emphasis) protect({ start: cue.start, end: Math.min(cue.end, cue.start + intro) })
   const result: FrameRange[] = []
   for (const span of spans.sort((a, b) => a.fromFrame - b.fromFrame)) {
     const last = result.at(-1)
@@ -77,17 +84,26 @@ function guards(t: Timeline, total: number) {
   return result
 }
 
-// Callers must place the origin on an exact frame and audio sample. Preserve
+// Start at an exact frame and, when mixing, an exact audio sample. Preserve
 // the original phase of media, motion and pre-rendered graphic bitmap keys.
-export function sliceTimeline(t: Timeline, first: number, after: number, fps = 30): Timeline {
+export function sliceTimeline(
+  t: Timeline,
+  first: number,
+  after: number,
+  fps = 30,
+  videoOnly = false,
+): Timeline {
   const from = first / fps,
     to = after === Math.round(t.duration * fps) ? t.duration : after / fps
   if (!first && to === t.duration) return t
   // Subtraction can turn an exact half frame into a value just below it,
   // e.g. (10.35 - 10) * 30. Match the full render's frame and sample indices.
+  // Video-only segments can start between samples, e.g. at 30000/1001.
+  // A sample rounding correction there would undo a half-frame video tie.
+  const rates = videoOnly ? [fps] : [fps, 48_000]
   const rebase = (time: number) => {
     const local = time - from
-    for (const rate of [fps, 48_000]) {
+    for (const rate of rates) {
       const delta = Math.round(time * rate) - Math.round(first * (rate / fps)) - Math.round(local * rate)
       if (delta) return local + delta * 1e-10
     }
@@ -181,7 +197,7 @@ export function proofPlan(
   const continuous = !!(
     template.lufs ||
     template.wave ||
-    t.effects?.some((o) => !localEffects.has(o.effect ?? ''))
+    t.effects?.some((o) => !isLocalVideoEffect(o.effect))
   )
   if (continuous || frames > segment * 360) {
     return {
@@ -192,7 +208,7 @@ export function proofPlan(
       imageRange: [0, t.duration] as [number, number],
     }
   }
-  const protectedRanges = guards(t, total)
+  const protectedRanges = renderGuards(t, total)
   const inside = (frame: number) => protectedRanges.find((r) => r.fromFrame < frame && frame < r.toFrame)
   const first = inside(fromFrame)?.fromFrame ?? fromFrame
   const after = inside(toFrame)?.toFrame ?? toFrame

@@ -1,5 +1,6 @@
 import { useState, type RefObject } from 'react'
 import { Ban, CircleAlert, CircleCheck, Clock3, ListVideo, LoaderCircle, RotateCcw, X } from 'lucide-react'
+import { segmentLabel } from '../core/segments'
 import { templates } from '../core/delivery'
 import type { QueueAction, QueueItem } from '../core/exportQueue'
 import { Icon, Modal, stamp } from './common'
@@ -141,7 +142,7 @@ export default function QueuePanel({
             )}
             {!!paused.length && (
               <p className="queue-recovery">
-                上次退出时有未完成的任务。确认恢复后将复查原片与目标，从头导出未完成的视频，跳过批次中已完成的文件。
+                上次退出时有未完成的任务。恢复时会复查原片和目标，复用通过校验的导出分段，跳过批次中已完成的文件。
               </p>
             )}
             {(error || issue) && (
@@ -177,6 +178,19 @@ export default function QueuePanel({
                           {encodingLabel(item.encoding)}
                           {item.inspect && ' · 导出后自动质检'}
                         </small>
+                        {item.segmentSeconds && (
+                          <small className="segment-summary">
+                            {item.status === 'paused' && item.segments
+                              ? '上次完成 ' +
+                                item.segments.completed +
+                                ' / ' +
+                                item.segments.total +
+                                ' 段 · 恢复时重新核验'
+                              : item.segments
+                                ? segmentLabel(item.segments)
+                                : '分段续算 · 每 ' + item.segmentSeconds + ' 秒'}
+                          </small>
+                        )}
                         <small className="queue-path" title={item.directory ?? path}>
                           <bdi dir="ltr">{item.directory ?? path}</bdi>
                         </small>

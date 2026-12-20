@@ -149,6 +149,16 @@ cutflow recipe demo.cutflow -o editable.json
 
 batch 按原始视频逐份导出，只带可共享的全片处理，已完成的成员在中断后保留。package 可选 all、current、referenced、variant:方案ID。它会复制完整引用素材，包括剪掉的内容。recipe 对无法无损表示的效果会报告冲突。
 
+### 长片分段续算
+
+```sh
+cutflow export demo.cutflow -o movie.mp4 --segment-seconds 60 --progress --json
+```
+
+仅 `export` 支持 `--segment-seconds`，取 10 至 600 的整数秒，默认关闭。可同时指定选区和 `--inspect`。中断后按原设置重跑，目标已存在时换新文件名。Mac 默认与客户端共用本机缓存，指定 `CUTFLOW_SEGMENT_DIR` 时重试应使用相同目录。
+
+查看 `result.segments` 中的 `stage`。`complete` 表示分段合并成功，可核对 `completed`、`total`、复用视频段数 `reused` 和混音复用标记 `audioReused`。`continuous` 表示采用连续导出，原因见 `reason`。详见[分段策略与缓存清理](segments.md)。
+
 ### 导出前检查与成片质检
 
 ```sh

@@ -20,7 +20,7 @@ export type ModelSettings = {
   unavailable?: boolean
 }
 export type LocalCheck = { label: string; ok: boolean; detail: string }
-export type CacheType = 'proxies' | 'proofs' | 'analysis'
+export type CacheType = 'proxies' | 'proofs' | 'analysis' | 'segments'
 export type CacheUsage = {
   kind: CacheType
   bytes: number

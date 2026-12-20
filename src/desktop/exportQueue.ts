@@ -15,7 +15,9 @@ import { canOpenOffline } from './offlineMedia'
 import { exportWindow } from '../core/exportRange'
 import { queuedBatch, publishNew } from './queuedBatch'
 import { ExportRecovery, maxBytes, maxJobs, type BatchCheckpoint, type StoredExport } from './exportRecovery'
-import { render } from './media/render'
+import { validSegmentSeconds, type SegmentProgress } from '../core/segments'
+import { renderDelivery, type ResumeSettings } from './segmentedExport'
+import { segmentFolder } from './segmentCache'
 import { movieSources, requireOnline } from './media/renderInputs'
 import { checkSources } from './projectMedia'
 import { qualityVersion } from './qualityScan'
@@ -105,6 +107,7 @@ async function execute(
   progress: (fraction: number) => void,
   checkpoint: (s: BatchCheckpoint) => Promise<void>,
   onMovie?: (path: string) => Promise<void>,
+  resume?: ResumeSettings,
 ) {
   const { mode, quality, platform, path, encoding } = job.item
   const { data, images } = job.snapshot!
@@ -144,12 +147,22 @@ async function execute(
   const movie = join(stage, 'movie.mp4')
   let recipe: string | undefined
   try {
-    await render(project, timeline, movie, frameSize(project, quality), images, progress, signal, {
-      ...template,
-      background: true,
-      encoding,
-      selection: job.item.selection,
-    })
+    await renderDelivery(
+      project,
+      timeline,
+      movie,
+      frameSize(project, quality),
+      images,
+      progress,
+      signal,
+      {
+        ...template,
+        background: true,
+        encoding,
+        selection: job.item.selection,
+      },
+      resume,
+    )
     signal.throwIfAborted()
     await checkSources({ ...project, assets }, false, signal)
     signal.throwIfAborted()
@@ -182,6 +195,11 @@ function makeJob(
   metadata?: Pick<StoredExport, 'canonical' | 'revision' | 'created'>,
 ): Job {
   const { project, mode, quality, platform, selection } = request
+  if (
+    request.segmentSeconds !== undefined &&
+    (!validSegmentSeconds(request.segmentSeconds) || mode === 'batch')
+  )
+    throw Error('仅成片和合成工程可按 10 至 600 秒分段')
   if (request.inspect !== undefined && typeof request.inspect !== 'boolean') throw Error('无效的质检设置')
   const encoding = projectEncoding(project, request.encoding)
   if (
@@ -215,6 +233,7 @@ function makeJob(
       quality,
       encoding,
       platform,
+      ...(request.segmentSeconds ? { segmentSeconds: request.segmentSeconds } : {}),
       ...(request.inspect ? { inspect: true } : {}),
       ...(selection ? { selection: [...selection] } : {}),
       ...(mode === 'batch' ? { total: batchNames.length, completed: 0 } : {}),
@@ -239,6 +258,8 @@ function setBatch(job: Job, state: BatchCheckpoint) {
 }
 
 function resumeProgress(item: QueueItem) {
+  if (item.segments?.total && item.segments.stage !== 'continuous')
+    return (0.87 * item.segments.completed) / item.segments.total
   return item.total ? (item.completed ?? 0) / item.total : 0
 }
 
@@ -260,6 +281,7 @@ function recoverable(job: Job) {
       project: JSON.parse(data) as Project,
       batchInputs: job.batchInputs,
       inspect: job.item.inspect,
+      segmentSeconds: job.item.segmentSeconds,
       frames: images,
     },
   }
@@ -311,6 +333,11 @@ export class ExportQueue {
     this.writes = this.ready.catch(() => {})
   }
 
+  get segmentDirectory() {
+    if (!this.archive) throw Error('请先配置导出缓存目录')
+    return join(this.archive.directory, segmentFolder)
+  }
+
   private async restore(archive: ExportRecovery) {
     const ids = await archive.ids()
     for (const id of ids) {
@@ -323,6 +350,7 @@ export class ExportQueue {
           const state = await archive.progress(id, job.item.total!)
           if (state) setBatch(job, state)
         }
+        if (job.item.segmentSeconds) job.item.segments = await archive.segments(id)
         job.item.progress = resumeProgress(job.item)
         this.jobs.push(job)
       } catch {
@@ -373,6 +401,7 @@ export class ExportQueue {
     return this.jobs.map(({ item }) => ({
       ...item,
       encoding: { ...item.encoding },
+      ...(item.segments ? { segments: { ...item.segments } } : {}),
       ...(item.selection ? { selection: [...item.selection] } : {}),
     }))
   }
@@ -397,6 +426,7 @@ export class ExportQueue {
   async enqueue(request: QueueRequest, destination: string): Promise<string> {
     if (this.closed) throw Error('导出队列已关闭')
     if (this.isReserved(destination)) throw Error('导出路径已被队列占用，请选择其他位置')
+    if (request.segmentSeconds !== undefined && !this.archive) throw Error('分段续算需要持久化队列')
     const id = randomUUID()
     const job = makeJob(id, request, destination)
     const commit = async () => {
@@ -528,11 +558,26 @@ export class ExportQueue {
         setBatch(job, s)
         this.changed(this.list())
       }
+      const report = async (s: SegmentProgress) => {
+        // Recheck each cached segment after resuming. A user may have cleared
+        // the cache or changed a source since the last checkpoint.
+        if (s.stage === 'video' && !s.completed) item.progress = 0
+        item.segments = s
+        if (s.stage === 'video' && s.completed) await this.archive!.saveSegments(item.id, s)
+        this.changed(this.list())
+      }
       let status: QueueItem['status']
       let result = item.path
       try {
-        result = await execute(job, controller.signal, progress, checkpoint, (path) =>
-          this.inspectMovie(job, path),
+        result = await execute(
+          job,
+          controller.signal,
+          progress,
+          checkpoint,
+          (path) => this.inspectMovie(job, path),
+          item.segmentSeconds
+            ? { seconds: item.segmentSeconds, directory: this.segmentDirectory, report }
+            : undefined,
         )
         status = 'done'
       } catch (e) {
@@ -553,6 +598,7 @@ export class ExportQueue {
       delete job.controller
       item.status = status
       if (status === 'done') {
+        if (item.segments?.stage === 'join') item.segments.stage = 'complete'
         item.path = result
         item.progress = 1
         delete job.snapshot

@@ -22,6 +22,7 @@ export function createRenderGraph(sources: Asset[], timeline: Timeline, output: 
       // Restore the source timebase for every cut sharing this decoder.
       inputs.push('-ss', String(mode.seek), '-noaccurate_seek', '-itsoffset', String(mode.seek))
     }
+    if (output.track) inputs.push(output.track === 'audio' ? '-vn' : '-an')
     inputs.push('-threads', '2', ...input(path, output.clock.rate))
     return nextSlot++
   }
@@ -43,9 +44,13 @@ export function applyWindow({ graph, output }: RenderGraph, picture: string, sou
   const { timeBase } = clock
   const { fromFrame, toFrame } = window
   const { first, after } = output.audioWindow!
-  graph.push(
-    `${picture}trim=start_frame=${fromFrame}:end_frame=${toFrame},settb=${timeBase},setpts=N[windowVideo]`,
-    `${sound}${stereo},apad=whole_len=${after},atrim=start_sample=${first}:end_sample=${after},asetpts=N/SR/TB[windowAudio]`,
-  )
+  if (output.track !== 'audio')
+    graph.push(
+      `${picture}trim=start_frame=${fromFrame}:end_frame=${toFrame},settb=${timeBase},setpts=N[windowVideo]`,
+    )
+  if (output.track !== 'video')
+    graph.push(
+      `${sound}${stereo},apad=whole_len=${after},atrim=start_sample=${first}:end_sample=${after},asetpts=N/SR/TB[windowAudio]`,
+    )
   return { picture: '[windowVideo]', sound: '[windowAudio]' }
 }

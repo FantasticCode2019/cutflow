@@ -42,8 +42,8 @@ const commands: Record<string, [string, string, string?]> = {
   inspect: ['<成片...>', '只读检查黑场、长静音、冻结与音频峰值，按文件列出待复核项', 'intentional'],
   export: [
     '<工程>',
-    '-o 新文件.mp4，可设 --start / --end 成片秒数，--inspect 检查成片',
-    'out ' + encode + ' start end inspect',
+    '-o 新文件.mp4，可设 --start / --end 成片秒数，--inspect 检查成片，--segment-seconds 60 分段续算',
+    'out ' + encode + ' start end inspect segment-seconds',
   ],
   batch: [
     '<工程>',
@@ -148,6 +148,7 @@ export function usage(cmd?: string) {
       ? [
           '  cutflow preflight demo.cutflow --template shorts --start 0 --end 3 --json',
           '  cutflow export demo.cutflow -o clip.mp4 --template shorts --start 0 --end 3 --inspect --json',
+          '  cutflow export demo.cutflow -o movie.mp4 --segment-seconds 60 --progress --json',
           '  cutflow inspect clip.mp4 other.mp4 --progress --json',
           `  cutflow inspect clip.mp4 --intentional '[{"kind":"black","start":0,"end":1.2}]' --json`,
           'preflight 检查 canExport 和 issues。inspect 查看 reports 和 reviewFiles，随导出执行时查看 inspection。',

@@ -48,18 +48,21 @@ export async function encodeComposition(
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ) {
-  const { encoding, clock, duration, intermediate, window, preview, background } = output
+  const { encoding, clock, duration, intermediate, window, preview, background, track } = output
+  const video = track !== 'audio'
+  const audio = track !== 'video'
   // Large silence-cut plans exceed Windows' command-line length limit.
   const script = join(staging, 'edit.ffgraph')
   await writeFile(script, graph.join(';\n'))
   let progress = 0
   onProgress(0)
   const preferHardware =
+    video &&
     appleSilicon &&
     !!encoding.macHardware &&
     !preview &&
     (await appleEncoders.available(encoding.codec, signal))
-  const stagedPath = (name: string) => join(staging, name + '.mp4')
+  const stagedPath = (name: string) => join(staging, name + (video ? '.mp4' : '.m4a'))
   const encoder = await encodeMovie(preferHardware, signal, async (engine, attemptSignal, frame) => {
     // Each attempt owns its staging output. No overwrite flag is needed.
     const temp = stagedPath(engine)
@@ -73,25 +76,23 @@ export async function encodeComposition(
         '2',
         '-/filter_complex',
         script,
-        '-map',
-        picture,
-        '-map',
-        sound,
+        ...(video ? ['-map', picture] : []),
+        ...(audio ? ['-map', sound] : []),
         '-map_metadata',
         '-1',
         '-map_chapters',
         '-1',
-        ...(engine === 'videotoolbox'
-          ? appleVideoArgs(encoding, clock)
-          : videoArgs(encoding, clock, preview)),
-        ...(intermediate ? ['-c:a', 'alac'] : ['-c:a', 'aac', '-b:a', '192k']),
-        ...(window
-          ? [
-              '-movie_timescale',
-              String(HZ),
-              '-video_track_timescale',
-              preview && clock.fps === 30 ? String(HZ) : clock.rate.split('/')[0],
-            ]
+        ...(!video
+          ? []
+          : engine === 'videotoolbox'
+            ? appleVideoArgs(encoding, clock)
+            : videoArgs(encoding, clock, preview)),
+        // No decode lead at a checkpoint, even for a one-frame tail.
+        ...(track === 'video' ? ['-bf', '0'] : []),
+        ...(!audio ? [] : intermediate ? ['-c:a', 'alac'] : ['-c:a', 'aac', '-b:a', '192k']),
+        ...(window || track ? ['-movie_timescale', String(HZ)] : []),
+        ...(video && (window || track)
+          ? ['-video_track_timescale', preview && clock.fps === 30 ? String(HZ) : clock.rate.split('/')[0]]
           : []),
         '-movflags',
         '+faststart',
@@ -116,7 +117,7 @@ export async function encodeComposition(
       'ffprobe',
       [
         '-show_entries',
-        'stream=codec_type,codec_name,width,height,avg_frame_rate,nb_frames,duration',
+        'stream=codec_type,codec_name,width,height,avg_frame_rate,nb_frames,duration,start_pts,time_base,duration_ts,has_b_frames,sample_rate,channels',
         '-of',
         'json',
         ...input(temp),

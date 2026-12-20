@@ -95,12 +95,18 @@ async function verify(zip) {
     await copyFile(join(root, from), join(cwd, to))
   // Discover the sticker shape from the installed binary. No local config or provider needed.
   const overview = call(['schema'])
+  assert(overview.commands.find((c) => c.id === 'export').options.some((o) => o.name === 'segment-seconds'))
   assert(overview.commands.some((item) => item.id === 'edit') && overview.example)
   assert(overview.entries.some((item) => item.section === 'step' && item.name === 'overlay'))
   const details = call(['schema', 'step', 'overlay'])
   const sample = details.example
   const doc = '预演.cutflow'
   call(['create', doc, 'a.mp4'])
+  for (const seconds of ['9', '601', '10.2']) {
+    const failure = call(['export', doc, '-o', 'invalid.mp4', '--segment-seconds', seconds], undefined, 2)
+    assert.equal(failure.code, 'USAGE')
+    assert(!existsSync(join(cwd, 'invalid.mp4')))
+  }
   call(['import', doc, 'heart.gif', '--library', '--role', 'sticker'])
   const initial = await readFile(join(cwd, doc))
   const trial = ['edit', doc, '--steps', '-', '--dry-run']

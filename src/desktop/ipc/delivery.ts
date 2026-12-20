@@ -11,7 +11,7 @@ import { projectEncoding, type Encoding } from '../../core/encoding'
 import { checkQuality, frameSize, type Quality } from '../../core/frameSize'
 import { batchAssets } from '../../core/mediaRoles'
 import { exportWarning } from '../exportSpace'
-import { render } from '../media/render'
+import { renderDelivery } from '../segmentedExport'
 import { movieSources, requireOnline } from '../media/renderInputs'
 import { packageProject } from '../portable'
 import { batchExport, proof } from '../delivery'
@@ -125,12 +125,22 @@ export function registerDelivery({
     signal: AbortSignal,
     selection?: [number, number],
     inputs?: string[],
+    segmentSeconds?: number,
   ) {
     for (;;) {
       const path = batch ? await chooseBatch() : await chooseVideo(p, platform, selection)
       signal.throwIfAborted()
       if (!path) return
-      const detail = await exportWarning(path, batch, p, quality, encoding, selection, inputs)
+      const detail = await exportWarning(
+        path,
+        batch,
+        p,
+        quality,
+        encoding,
+        selection,
+        inputs,
+        segmentSeconds ? queue.segmentDirectory : undefined,
+      )
       signal.throwIfAborted()
       if (!detail) return path
       const { response } = await dialog.showMessageBox(win, {
@@ -212,6 +222,7 @@ export function registerDelivery({
         signal,
         request.selection,
         request.batchInputs,
+        request.segmentSeconds,
       )
       signal.throwIfAborted()
       if (!path) return null
@@ -257,6 +268,7 @@ export function registerDelivery({
       encoding?: Encoding,
       selection?: [number, number],
       inspect?: boolean,
+      segmentSeconds?: number,
     ) =>
       job('export', async (signal, send) => {
         const timeline = registry.hydrate(p, true)
@@ -265,12 +277,22 @@ export function registerDelivery({
         const settings = projectEncoding(p, encoding)
         const assets = movieSources(project.assets, timeline, settings.fps, selection)
         if (!timeline.duration) throw Error('无效的导出设置')
-        const filePath = await location(p, quality, platform, settings, false, signal, selection)
+        const filePath = await location(
+          p,
+          quality,
+          platform,
+          settings,
+          false,
+          signal,
+          selection,
+          undefined,
+          segmentSeconds,
+        )
         if (!filePath) return null
         signal.throwIfAborted()
         return withDestination(filePath, async () => {
           await checkSources({ ...project, assets }, false, signal)
-          await render(
+          await renderDelivery(
             project,
             timeline,
             filePath,
@@ -279,6 +301,13 @@ export function registerDelivery({
             (v) => send('progress', v),
             signal,
             { ...template, encoding: settings, selection },
+            segmentSeconds
+              ? {
+                  seconds: segmentSeconds,
+                  directory: queue.segmentDirectory,
+                  report: (s) => send('export-segments', s),
+                }
+              : undefined,
           )
           if (inspect) review.add([filePath])
           if (flatten) {

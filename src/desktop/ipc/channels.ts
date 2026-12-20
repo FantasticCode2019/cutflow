@@ -104,6 +104,7 @@ export const messages = {
 export const events = {
   onStatus: 'status',
   onProgress: 'progress',
+  onSegments: 'export-segments',
   onProofProgress: 'proof-progress',
   onIndexProgress: 'media-index-progress',
   onTranscript: 'transcript-progress',

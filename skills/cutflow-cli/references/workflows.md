@@ -138,6 +138,16 @@ cutflow jobs wait "$JOB_ID" --progress --json
 
 导出成片第 2 到 5 秒用 `cutflow export demo.cutflow --start 2 --end 5 --height 720 -o preview.mp4 --json`。查看画幅模板用 `cutflow templates --json`。工程迁移用 `cutflow package demo.cutflow -o . --scope current --json`。该目录包含被引用的完整原片及已剪掉的内容，分享前核对数据范围。
 
+## 长片分段续算
+
+```sh
+cutflow export demo.cutflow -o movie.mp4 --segment-seconds 60 --progress --json
+```
+
+仅单片 `export` 支持，分段长度为 10 至 600 的整数秒。中断后保持素材、编码设置和缓存目录一致，重新运行并使用未占用的目标路径。默认缓存与 Mac 客户端共用，CLI 可通过 `CUTFLOW_SEGMENT_DIR` 指定独立目录。缓存含画面和声音，所有导出任务结束后可在「设置中心 → 缓存管理 → 导出分段」清理默认缓存。
+
+报告 `result.segments.stage`。若为 `complete`，核对 `completed` 和 `total`，列出实际复用的视频段数 `reused` 及是否复用混音 `audioReused`。若为 `continuous`，说明 `reason`，例如没有安全切点或防抖需要连续处理。
+
 ## 交付质检
 
 先在 `schema --json` 中核实当前 CLI 支持 `preflight` 和 `inspect`。预检时使用准备导出的模板、尺寸、帧率与选区。下面的命令假设工程至少长 5 秒。

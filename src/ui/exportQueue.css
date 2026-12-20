@@ -183,3 +183,9 @@ dialog:has(.export-queue) {
   display: block;
   color: var(--accent);
 }
+
+.export-queue .queue-info .segment-summary {
+  color: var(--teal);
+  white-space: normal;
+  line-height: 1.5;
+}

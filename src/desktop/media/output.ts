@@ -4,6 +4,11 @@ import { exportWindow } from '../../core/exportRange'
 import { HZ, ratio, type Stream } from './format'
 
 export type RenderOptions = {
+  // Final-quality video pieces keep an exact frame window. The soundtrack
+  // is mixed and encoded once on the original timeline, including its history.
+  track?: 'video' | 'audio'
+  window?: { fromFrame: number; toFrame: number }
+  matchTransitionFormat?: boolean
   selection?: [number, number]
   encoding?: Encoding
   lufs?: number
@@ -39,10 +44,15 @@ export function resolveOutput(
   const totalFrames = clock.frame(timeline.duration)
   if (!totalFrames) throw Error('视频时长不足一帧，请延长片段或提高导出帧率')
   if (options.preview && options.selection !== undefined) throw Error('选区导出不能使用预览设置')
+  if (options.track && (options.preview || options.wave)) throw Error('合成预览和波形视频需要音画同步渲染')
+  if (options.window && (options.track !== 'video' || options.selection !== undefined))
+    throw Error('分段帧范围仅适用于独立视频轨道')
   const window =
     options.selection !== undefined
       ? exportWindow(timeline.duration, encoding.fps, options.selection)
-      : (options.preview?.window ?? (intermediate ? { fromFrame: 0, toFrame: totalFrames } : undefined))
+      : (options.window ??
+        options.preview?.window ??
+        (intermediate ? { fromFrame: 0, toFrame: totalFrames } : undefined))
   if (
     window &&
     (!Number.isSafeInteger(window.fromFrame) ||
@@ -51,7 +61,7 @@ export function resolveOutput(
       window.toFrame <= window.fromFrame ||
       window.toFrame > totalFrames)
   )
-    throw Error('预览帧范围无效')
+    throw Error(options.track ? '分段帧范围无效' : '预览帧范围无效')
   const duration = window ? (window.toFrame - window.fromFrame) / clock.fps : timeline.duration
 
   const audioWindow = window && {
@@ -59,6 +69,8 @@ export function resolveOutput(
     after: Math.round((window.toFrame * HZ) / clock.fps),
   }
   return {
+    track: options.track,
+    matchTransitionFormat: options.track === 'video' && !!options.matchTransitionFormat,
     audioWindow,
     width,
     height,
@@ -76,23 +88,46 @@ export type Output = ReturnType<typeof resolveOutput>
 
 export class InvalidMovie extends Error {}
 
-export function verifyTracks(streams: Stream[], output: Output) {
-  const { width, height, encoding, clock, expectedFrames, window, duration, intermediate } = output
+export type EncodedStream = Stream & {
+  start_pts?: number
+  duration_ts?: number
+  time_base?: string
+  has_b_frames?: number
+  sample_rate?: string
+  channels?: number
+}
+
+export function verifyTracks(streams: EncodedStream[], output: Output) {
+  const { width, height, encoding, clock, expectedFrames, window, duration, intermediate, track } = output
   const expectedAudio = output.audioWindow
     ? (output.audioWindow.after - output.audioWindow.first) / HZ
     : duration
   const videoStream = streams.find((s) => s.codec_type === 'video')
   const audioStream = streams.find((s) => s.codec_type === 'audio')
-  if (
-    !videoStream ||
-    !audioStream ||
-    videoStream.codec_name !== encoding.codec ||
-    videoStream.width !== width ||
-    videoStream.height !== height ||
-    Math.abs(ratio(videoStream.avg_frame_rate) - clock.fps) > 1e-6 ||
-    Number(videoStream.nb_frames) !== expectedFrames ||
-    audioStream.codec_name !== (intermediate ? 'alac' : 'aac') ||
-    !(Math.abs(Number(audioStream.duration) - expectedAudio) <= (window ? 1e-6 : 0.1))
-  )
+  const validVideo =
+    videoStream &&
+    videoStream.codec_name === encoding.codec &&
+    videoStream.width === width &&
+    videoStream.height === height &&
+    Math.abs(ratio(videoStream.avg_frame_rate) - clock.fps) <= 1e-6 &&
+    Number(videoStream.nb_frames) === expectedFrames
+  const validAudio =
+    audioStream &&
+    audioStream.codec_name === (intermediate ? 'alac' : 'aac') &&
+    Math.abs(Number(audioStream.duration) - expectedAudio) <= (window ? 1e-6 : 0.1)
+  if ((track !== 'audio' && !validVideo) || (track !== 'video' && !validAudio))
     throw new InvalidMovie('导出文件校验失败，请检查编码、帧数与音视频轨道')
+  if (!track) return
+  const [numerator, denominator = '1'] = clock.rate.split('/')
+  const stream = streams[0]
+  if (
+    streams.length !== 1 ||
+    stream.start_pts !== 0 ||
+    (track === 'video'
+      ? stream.has_b_frames !== 0 ||
+        stream.time_base !== '1/' + numerator ||
+        stream.duration_ts !== expectedFrames * Number(denominator)
+      : Number(stream.sample_rate) !== HZ || stream.channels !== 2 || stream.time_base !== '1/' + HZ)
+  )
+    throw new InvalidMovie('导出轨道时间基、起点或分段格式无效')
 }

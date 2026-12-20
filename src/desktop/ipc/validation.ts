@@ -1,3 +1,4 @@
+import { validSegmentProgress, validSegmentSeconds } from '../../core/segments'
 import { isAbsolute } from 'node:path'
 import { isBrandCommand, isBrandItems } from '../../core/brandLibrary'
 import { jobId, jobStates } from '../../core/automation'
@@ -110,6 +111,7 @@ const queueRequest = fields({
   frames,
   batchInputs: optional(list(id, maxAssets)),
   inspect: optional(flag),
+  segmentSeconds: optional(validSegmentSeconds),
   selection: optional(selection),
 })
 // The asset registry and the quality desk both issue fresh session UUIDs.
@@ -182,6 +184,8 @@ const queue = list(
     encoding,
     platform,
     inspect: optional(flag),
+    segmentSeconds: optional(validSegmentSeconds),
+    segments: optional(validSegmentProgress),
     status: oneOf('waiting', 'running', 'done', 'failed', 'cancelled', 'paused'),
     selection: optional(selection),
     progress: fraction,
@@ -209,8 +213,8 @@ const modelSettings = fields({
   llm: serviceState,
   bundled: flag,
 })
-const cacheType = oneOf('proxies', 'proofs', 'analysis')
-const usage = list(fields({ kind: cacheType, bytes: count, retained: count, files: count, busy: flag }), 3)
+const cacheType = oneOf('proxies', 'proofs', 'analysis', 'segments')
+const usage = list(fields({ kind: cacheType, bytes: count, retained: count, files: count, busy: flag }), 4)
 
 // Each method must specify a check for every positional argument (including
 // optional arguments) and its return value. Deeper rules live in the domain.
@@ -401,6 +405,7 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
       optional(encoding),
       optional(selection),
       optional(flag),
+      optional(validSegmentSeconds),
     ],
     nullable(id),
   ],
@@ -463,6 +468,7 @@ export const eventChecks: Record<keyof Payloads, Check> = {
   status: text,
   progress: fraction,
   'proof-progress': fraction,
+  'export-segments': validSegmentProgress,
   'media-index-progress': text,
   'transcript-progress': text,
   'queue-changed': queue,

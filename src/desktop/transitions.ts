@@ -10,12 +10,19 @@ export function joinClips(
   audio: string[],
   timeline: Timeline,
   clock = frameClock(30),
+  matchTransitionFormat = false,
 ) {
   const { frame, timeBase, fps } = clock
   const { clips, transitions } = timeline
   if (!transitions?.length) {
-    graph.push(`${video.join('')}concat=n=${video.length}:v=1:a=0,settb=${timeBase},setpts=N[picture]`)
-    graph.push(`${audio.join('')}concat=n=${audio.length}:v=0:a=1[sound]`)
+    // Shots outside a transition still pass through the same chroma
+    // conversion in a continuous xfade graph. Preserve it for isolated pieces.
+    const format = matchTransitionFormat ? ',format=yuv444p,format=yuv420p' : ''
+    if (video.length)
+      graph.push(
+        `${video.join('')}concat=n=${video.length}:v=1:a=0,settb=${timeBase},setpts=N${format}[picture]`,
+      )
+    if (audio.length) graph.push(`${audio.join('')}concat=n=${audio.length}:v=0:a=1[sound]`)
     return
   }
 
@@ -36,15 +43,18 @@ export function joinClips(
       if (frame(c.end) > frame(c.start)) v++
       if (Math.round(c.end * HZ) > Math.round(c.start * HZ)) a++
     }
-    if (v <= v0 || a <= a0 || v > video.length || a > audio.length) throw Error('转场缺少有效的音视频片段')
+    if ((video.length && (v <= v0 || v > video.length)) || (audio.length && (a <= a0 || a > audio.length)))
+      throw Error('转场缺少有效的音视频片段')
     // Work on integer frame and sample clocks. concat otherwise supplies
     // microsecond timestamps, which can drift over many chained overlaps.
-    graph.push(
-      `${video.slice(v0, v).join('')}concat=n=${v - v0}:v=1:a=0,settb=${timeBase},setpts=N,format=yuv444p[shotV${i}]`,
-    )
-    graph.push(
-      `${audio.slice(a0, a).join('')}concat=n=${a - a0}:v=0:a=1,asettb=1/${HZ},asetpts=N/SR/TB[shotA${i}]`,
-    )
+    if (video.length)
+      graph.push(
+        `${video.slice(v0, v).join('')}concat=n=${v - v0}:v=1:a=0,settb=${timeBase},setpts=N,format=yuv444p[shotV${i}]`,
+      )
+    if (audio.length)
+      graph.push(
+        `${audio.slice(a0, a).join('')}concat=n=${a - a0}:v=0:a=1,asettb=1/${HZ},asetpts=N/SR/TB[shotA${i}]`,
+      )
     if (!i) continue
     const { style, start, end } = transitions[i - 1]
     // Use the same absolute boundaries as both source shots. Rounding the
@@ -63,11 +73,11 @@ export function joinClips(
     )
       throw Error('转场样式或时间无效')
     const blend = `xfade=transition=${style}:duration=${(frames / fps).toFixed(6)}:offset=${(offset / fps).toFixed(6)}`
-    graph.push(`${picture}[shotV${i}]${blend}[mixV${i}]`)
-    graph.push(`${sound}[shotA${i}]acrossfade=ns=${samples}:c1=tri:c2=tri[mixA${i}]`)
+    if (video.length) graph.push(`${picture}[shotV${i}]${blend}[mixV${i}]`)
+    if (audio.length) graph.push(`${sound}[shotA${i}]acrossfade=ns=${samples}:c1=tri:c2=tri[mixA${i}]`)
     picture = `[mixV${i}]`
     sound = `[mixA${i}]`
   }
-  graph.push(`${picture}format=yuv420p,settb=${timeBase},setpts=N[picture]`)
-  graph.push(`${sound}asetpts=N/SR/TB[sound]`)
+  if (video.length) graph.push(`${picture}format=yuv420p,settb=${timeBase},setpts=N[picture]`)
+  if (audio.length) graph.push(`${sound}asetpts=N/SR/TB[sound]`)
 }

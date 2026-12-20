@@ -35,9 +35,15 @@ const sections = {
   cache: { title: '缓存管理', icon: HardDrive },
 }
 type Section = keyof typeof sections
-const cacheLabels = { proxies: '媒体代理与缩略图', proofs: '合成预览', analysis: '转录与静音分析' }
+const cacheLabels = {
+  proxies: '媒体代理与缩略图',
+  proofs: '合成预览',
+  analysis: '转录与静音分析',
+  segments: '导出分段',
+}
 const cacheHints = {
   proxies: '代理视频、缩略图和音频波形',
+  segments: '已渲染的视频段和完整混音。清理后需重新渲染，不影响已导出的成片',
   proofs: '分段画面和已合成的预览视频',
   analysis: '本机转录文本、静音区间和镜头索引，最多保留 7 天',
 }
