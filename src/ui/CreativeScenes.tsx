@@ -1,32 +1,12 @@
+import { buildSceneIndex } from './buildSceneIndex'
 import { mediaRoles } from '../core/mediaRoles'
 import { useEffect, useRef, useState } from 'react'
 import { Lock, Play, Search, X } from 'lucide-react'
 import type { Asset } from '../core/types'
-import {
-  buildMontage,
-  descriptions,
-  indexes,
-  keyWidth,
-  keyHeight,
-  montage,
-  totalSeconds,
-  type KeyFrame,
-  type Shot,
-} from '../core/creative'
+import { buildMontage, indexes, montage, totalSeconds, type Shot } from '../core/creative'
 import { scenePartSeconds } from '../core/scenes'
 import { stamp } from './common'
 import type { Work } from './CreativeStudio'
-
-function jpeg(frame: KeyFrame) {
-  const canvas = document.createElement('canvas')
-  canvas.width = keyWidth
-  canvas.height = keyHeight
-  const ctx = canvas.getContext('2d')!
-  const image = ctx.createImageData(keyWidth, keyHeight)
-  image.data.set(frame.pixels)
-  ctx.putImageData(image, 0, 0)
-  return canvas.toDataURL('image/jpeg', 0.84)
-}
 
 type Props = Work & { cutting: boolean }
 export function CreativeScenes(props: Props) {
@@ -121,24 +101,7 @@ function VideoWindow({
   }, [asset.id, part])
   function index() {
     run('正在本机选取关键画面…', async (progress) => {
-      const { frames, token } = await window.cutflow.storyboard(asset.id, part)
-      const next: Shot[] = []
-      const batchId = crypto.randomUUID()
-      for (let i = 0; i < frames.length; i += 8) {
-        progress('正在理解镜头 · ' + (i + 1) + ' – ' + Math.min(i + 8, frames.length) + ' / ' + frames.length)
-        const batch = frames.slice(i, i + 8)
-        const result = await window.cutflow.intelligence('scenes', {
-          frames: batch.map(({ time }, k) => ({ id: i + k + 1, time })),
-          images: batch.map(jpeg),
-          batchId,
-          totalFrames: frames.length,
-        })
-        progress()
-        next.push(...descriptions(result, batch, i + 1))
-      }
-      const saved = await window.cutflow.sceneIndex(asset.id, part, { token, shots: next })
-      progress()
-      store(saved.shots)
+      store(await buildSceneIndex(asset.id, part, progress))
       show(undefined)
       select([])
       highlight(undefined)

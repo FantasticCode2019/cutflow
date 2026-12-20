@@ -22,7 +22,8 @@ export function registerAssistant({ router, jobs, win, registry, analysisDir }: 
     return job('assistant', (s) => transcribe(data, s))
   })
   handle('clearAnalysisCache', async () => {
-    if (jobs.has('assistant')) throw Error('请先暂停剪辑助手，再清理缓存')
+    if (jobs.has('assistant') || jobs.has('media-index') || jobs.has('scenes'))
+      throw Error('请先暂停剪辑助手和素材分析，再清理缓存')
     await clearTranscriptCache(analysisDir)
   })
   handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en', scope?: TranscriptionScope) =>

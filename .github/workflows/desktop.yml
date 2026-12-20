@@ -94,6 +94,7 @@ jobs:
             npm run test:tracking
             npm run test:sticker-plan
             npm run test:grade
+            npm run test:media-search
             npm run test:word-editing
             npm run test:services
             npm run test:mac-performance -- --independent --quick

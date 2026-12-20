@@ -85,6 +85,7 @@ const PlanReview = lazy(() => import('./ui/PlanReview').then((m) => ({ default: 
 const ProposalReview = lazy(() => import('./ui/ProposalReview'))
 const LayerInspector = lazy(() => import('./ui/LayerInspector').then((m) => ({ default: m.LayerInspector })))
 const StickerPanel = lazy(() => import('./ui/StickerPanel'))
+const MediaSearch = lazy(() => import('./ui/MediaSearch').then((m) => ({ default: m.MediaSearch })))
 const CreativeStudio = lazy(() => import('./ui/CreativeStudio').then((m) => ({ default: m.CreativeStudio })))
 const SettingsCenter = lazy(() => import('./ui/SettingsCenter').then((m) => ({ default: m.SettingsCenter })))
 const MixerPanel = lazy(() => import('./ui/Mixer').then((m) => ({ default: m.MixerPanel })))
@@ -110,11 +111,13 @@ function App() {
     | 'speakers'
     | 'proposal'
     | 'bilingual'
+    | 'media-search'
     | 'scenes'
     | 'skills'
     | Operation
   >()
   const [tracking, setTracking] = useState<TrackingSession>()
+  const [searchQuery, setSearchQuery] = useState('')
   const [grading, setGrading] = useState<GradeSession>()
   const [reframeShot, setReframeShot] = useState<Clip>()
   const [skill, setSkill] = useState<SkillLaunch>({ tool: 'freeze' })
@@ -387,6 +390,13 @@ function App() {
       if (dialog) throw e
       report(e)
     }
+  }
+  function openSearch(query = '') {
+    if (loading) return
+    clock.pause()
+    pause()
+    setSearchQuery(query)
+    show('media-search')
   }
   function openGrade(op?: Operation) {
     if (loading || candidate || !edited.duration) return
@@ -859,6 +869,7 @@ function App() {
           offline={offlineActions(api, editor, clipboard.clear, report, notify)}
           brand={brand}
           project={p}
+          openSearch={openSearch}
           scenesOpen={dialog === 'scenes'}
           openScenes={() => {
             pause()
@@ -1228,8 +1239,39 @@ function App() {
           <Speakers model={caps.llm} project={p} selection={speakerSelection} close={close} commit={commit} />
         )}
 
+        {dialog === 'media-search' && (
+          <MediaSearch
+            project={editor.lockedProject}
+            timeline={edited}
+            initial={searchQuery}
+            currentId={layer?.assetId ?? selected?.assetId}
+            time={clock.time}
+            caps={caps}
+            close={close}
+            save={
+              original || candidate
+                ? undefined
+                : (edit, action) => {
+                    if (!commit(edit.project, action)) throw Error('工程已变化，请重新检查时间线和锁轨状态')
+                    playback.selectAfterEdit(edit.time)
+                    close()
+                    notify(
+                      edit.splitText
+                        ? '已插入片段，跨切点的字幕已分段，请校对文字'
+                        : '已' + action + '，可按 ⌘/Ctrl Z 撤销',
+                    )
+                  }
+            }
+          />
+        )}
         {dialog === 'creative' && (
-          <CreativeStudio project={p} timeline={edited} close={close} commit={commit} />
+          <CreativeStudio
+            openSearch={() => openSearch()}
+            project={p}
+            timeline={edited}
+            close={close}
+            commit={commit}
+          />
         )}
         {dialog === 'settings' && (
           <SettingsCenter

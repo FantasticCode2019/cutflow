@@ -11,6 +11,7 @@ import { MusicStudio } from './MusicStudio'
 import './creativeStudio.css'
 
 type Props = {
+  openSearch: () => void
   project: Project
   timeline: Timeline
   close: () => void
@@ -29,7 +30,7 @@ const tabs = [
   { label: '音乐卡点', icon: Music2 },
   { label: '脚本动画', icon: Clapperboard },
 ]
-export function CreativeStudio({ project, timeline, close, commit }: Props) {
+export function CreativeStudio({ project, timeline, close, commit, openSearch }: Props) {
   const [tab, view] = useState(0)
   const [busy, setBusy] = useState('')
   const [message, warn] = useState('')
@@ -101,6 +102,10 @@ export function CreativeStudio({ project, timeline, close, commit }: Props) {
               {label}
             </button>
           ))}
+          <button type="button" disabled={!!busy} onClick={openSearch}>
+            <Search />
+            跨素材搜索
+          </button>
         </nav>
         <fieldset disabled={!!busy}>
           {tab < 2 ? (

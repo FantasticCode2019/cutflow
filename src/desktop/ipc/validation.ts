@@ -56,6 +56,16 @@ const encoding: Check = (v) => {
 const selection: Check = (v) => Array.isArray(v) && v.length === 2 && number(v[0]) && number(v[1])
 const asset = fields({ id, path: id, name: text, kind: oneOf('video', 'audio'), duration: number })
 const shots = fields({ token: id, shots: list(fields({ start: number, end: number, text: id }), 40) })
+const searchRanges = list(fields({ start: number, end: number }))
+const searchLines = list(fields({ start: number, end: number, text: id, speaker: optional(text) }))
+const searchIndex = fields({
+  assetId: id,
+  shotRanges: searchRanges,
+  speechRanges: searchRanges,
+  shots: searchLines,
+  speech: searchLines,
+  error: optional(text),
+})
 const cue = fields({ id, start: number, end: number, text })
 const operation = fields({
   id,
@@ -237,6 +247,8 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     [project, count, oneOf('grade-source', 'grade-preview', 'grade-reference')],
     fields({ width: count, height: count, data: recording }),
   ],
+  mediaIndex: [[list(id, 8)], list(searchIndex, 8)],
+  indexSpeech: [[id, count], searchIndex],
   storyboard: [
     [id, count],
     fields({
@@ -348,6 +360,7 @@ export const eventChecks: Record<keyof Payloads, Check> = {
   status: text,
   progress: fraction,
   'proof-progress': fraction,
+  'media-index-progress': text,
   'transcript-progress': text,
   'queue-changed': queue,
   strip: fields({ id, strip: id }),

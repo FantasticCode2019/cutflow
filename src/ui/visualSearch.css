@@ -222,3 +222,14 @@
   color: var(--accent);
   background: var(--tint);
 }
+.library .search .media-search-entry {
+  flex: none;
+  color: var(--accent);
+  background: var(--tint);
+  height: 24px;
+  font-size: 12px;
+  padding: 3px 6px;
+}
+.library .search:has(.media-search-entry) {
+  padding-right: 3px;
+}

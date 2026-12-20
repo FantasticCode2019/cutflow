@@ -9,6 +9,7 @@ import { gradeFrame } from '../media/gradeFrame'
 import { alignCamera } from '../sync'
 import { extractAudio } from '../detach'
 import { sceneIndex, storyboard, musicBeats } from '../creativeMedia'
+import { readMediaIndex, indexSpeech } from '../mediaIndex'
 import { analyzeScenes } from '../scenes'
 import { registerBrandLibrary } from './brandLibrary'
 import { registerSkills } from './skills'
@@ -99,6 +100,35 @@ export function registerMedia(ctx: DesktopContext) {
       const timeline = registry.hydrate(p, true)
       return gradeFrame(p, timeline, frame, signal)
     }),
+  )
+  handle('mediaIndex', (ids) =>
+    job('media-index', (signal) =>
+      Promise.all(ids.map((id) => readMediaIndex(ctx.analysisDir, registered(id), signal))),
+    ),
+  )
+  handle('indexSpeech', (id, part) =>
+    job('media-index', (signal, send) =>
+      indexSpeech(
+        ctx.analysisDir,
+        registered(id),
+        part,
+        signal,
+        (message) => send('media-index-progress', message),
+        async (detail) => {
+          signal.throwIfAborted()
+          const choice = await dialog.showMessageBox(win, {
+            type: 'question',
+            message: '将选定区间的原片音频发送到语音识别服务？',
+            detail,
+            buttons: ['取消', '发送音频并建立索引'],
+            cancelId: 0,
+            defaultId: 0,
+          })
+          signal.throwIfAborted()
+          return choice.response === 1
+        },
+      ),
+    ),
   )
   handle('storyboard', (id, part) => job('scenes', (signal) => storyboard(registered(id), part, signal)))
   handle('sceneIndex', (id, part, update) =>

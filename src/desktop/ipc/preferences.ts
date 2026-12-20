@@ -19,6 +19,7 @@ export function registerPreferences({
   handle('modelSettings', () => modelConfig.view())
   handle('saveModels', (revision, draft, migrate) => {
     if (
+      jobs.has('media-index') ||
       jobs.has('assistant') ||
       jobs.has('dictation') ||
       jobs.has('voice-preview') ||
@@ -48,7 +49,7 @@ export function registerPreferences({
     dirs: { proxies: join(root, 'proxies'), analysis: analysisDir, proofs: proofDir },
     busy: (kind) =>
       kind === 'analysis'
-        ? jobs.has('assistant') || jobs.has('scenes') || jobs.has('intelligence')
+        ? jobs.has('media-index') || jobs.has('assistant') || jobs.has('scenes') || jobs.has('intelligence')
         : kind === 'proofs'
           ? jobs.has('proof') || jobs.has('warmProof')
           : jobs.has('import') || jobs.has('skill'),

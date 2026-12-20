@@ -51,6 +51,7 @@ interface Props {
   extra: () => void
   currentId?: string
   scenesOpen: boolean
+  openSearch: (query: string) => void
   openScenes: () => void
   closeScenes: () => void
   appendScene?: AppendScene
@@ -74,6 +75,7 @@ export function Library({
   extra,
   currentId,
   scenesOpen,
+  openSearch,
   openScenes,
   closeScenes,
   appendScene,
@@ -194,11 +196,37 @@ export function Library({
               <div className="search">
                 <Search />
                 <input
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && videos.length) {
+                      e.preventDefault()
+                      openSearch(query)
+                    }
+                  }}
                   aria-label="搜索素材"
-                  placeholder={pictures.length ? '搜文件名、暖色、明亮…' : '搜索素材'}
+                  placeholder={pictures.length ? '文件名、颜色…' : '搜索素材'}
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
+                {!!videos.length && !query && (
+                  <button
+                    className="media-search-entry"
+                    aria-label="跨素材搜索"
+                    title="跨素材搜索镜头和台词"
+                    onClick={() => openSearch(query)}
+                  >
+                    镜头与台词
+                  </button>
+                )}
+                {!!videos.length && query && (
+                  <button
+                    className="media-search-entry"
+                    aria-label="跨素材搜索"
+                    title="按回车跨素材搜索镜头和台词"
+                    onClick={() => openSearch(query)}
+                  >
+                    <ScanSearch />
+                  </button>
+                )}
                 {query && (
                   <Icon title="清空搜索" onClick={() => search('')}>
                     <X />

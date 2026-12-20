@@ -36,6 +36,7 @@ export const jobChannels = [
   'grade-reference',
   'voice-preview',
   'dictation',
+  'media-index',
   'scenes',
   'skill',
   'installer',
@@ -140,6 +141,9 @@ export interface Bridge {
   queueAction(action: QueueAction, id?: string): Promise<void>
   onQueue(callback: (items: QueueItem[]) => void): () => void
   cancel(channel: JobChannel): void
+  mediaIndex(ids: string[]): Promise<import('./mediaSearch').SearchIndex[]>
+  indexSpeech(id: string, part: number): Promise<import('./mediaSearch').SearchIndex>
+  onIndexProgress(callback: (message: string) => void): () => void
   storyboard(id: string, part: number): Promise<import('./creative').FrameWindow>
   sceneIndex(
     id: string,
