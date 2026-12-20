@@ -78,7 +78,9 @@ cutflow export follow.cutflow -o follow.mp4 --height 720 --json
 cutflow creative demo.cutflow tracking --params '{"clip":1,"target":"mosaic","subject":"画面左侧演讲者的脸","width":25,"height":30,"strength":32}' --allow-remote --json
 ```
 
-检查 `result.params.keys`。自动点带有 `auto:true`，现有手动点优先。主体丢失、移出画面或模型返回不完整时会拒绝整组建议，可缩短范围或改为手动。将审阅后的完整 `result.params` 保存为 `track.json`，以下版本变量取 `result.revision`。
+检查 `result.params.keys`。自动点带有 `auto:true`，现有手动点优先。主体丢失、移出画面或模型返回不完整时会拒绝整组建议，可缩短范围或改为手动。若返回 `error.code` 为 `TRACKING_GAP`，请逐段检查 `error.reviewRanges`。`start` 和 `end` 标出相邻可见采样点之间的复查范围，`at` 指向第一个丢失点，三者均为绝对成片秒数。首尾没有可见点时使用选区边界。此时没有可应用的建议。
+
+将审阅后的完整 `result.params` 保存为 `track.json`，以下版本变量取 `result.revision`。
 
 ```sh
 cutflow creative demo.cutflow tracking --params @track.json --if-revision "$BASE_REVISION" --apply -o tracked.cutflow --json

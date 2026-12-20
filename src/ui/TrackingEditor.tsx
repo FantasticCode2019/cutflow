@@ -18,6 +18,7 @@ import { frameSize } from '../core/frameSize'
 import { layerSize, layerValues, maxLayerKeys } from '../core/layers'
 import { pictureRect, trackingAt, type TrackingDraft, type TrackingKey } from '../core/tracking'
 import { trackingLayer } from '../core/trackingEdit'
+import { TrackingGapError } from '../core/trackingFollow'
 import type { Clip, Operation, Project } from '../core/types'
 import { Icon, Modal, stamp, Transport } from './common'
 import { GifPreview } from './GifPreview'
@@ -117,9 +118,11 @@ export function TrackingEditor({ project, clip, time, initial, sticker, llm, sav
   const [subject, describe] = useState(sticker ? '人物' : '人脸')
   const [busy, setBusy] = useState(false)
   const [error, warn] = useState('')
+  const [gaps, setGaps] = useState<TrackingGapError>()
   const [clock] = useState(() => new Transport())
   const task = useRef<AbortController | null>(null)
   const video = useRef<HTMLVideoElement>(null)
+  const scrubber = useRef<HTMLInputElement>(null)
   const mask = useRef<HTMLCanvasElement>(null)
   const drag = useRef<{ id: number; dx: number; dy: number; resize?: Point; click: boolean } | undefined>(
     undefined,
@@ -296,11 +299,14 @@ export function TrackingEditor({ project, clip, time, initial, sticker, llm, sav
       const result = await followTracking(project, clip, keys, subject.trim(), job.signal)
       if (task.current !== job) return
       if (result.length > maximum) throw Error('建议超过 ' + maximum + ' 个关键帧。请减少手动点或缩短选区。')
+      setGaps(undefined)
       backup(keys)
       edit({ keys: result })
       setVisible(true)
     } catch (e) {
-      if (task.current === job) warn((e as Error).message)
+      if (task.current !== job) return
+      if (e instanceof TrackingGapError) setGaps(e)
+      else warn((e as Error).message)
     } finally {
       if (task.current === job) {
         task.current = null
@@ -324,7 +330,17 @@ export function TrackingEditor({ project, clip, time, initial, sticker, llm, sav
           <div className="tracking-view">
             <div className="tracking-heading">
               <b>主轨预览</b>
-              <small>点击定位，拖动修正关键帧</small>
+              {gaps ? (
+                <>
+                  <small className="tracking-warning" role="alert">
+                    {gaps.outside ? '跟踪目标超出成片画面' : '部分画面未找到跟踪目标'}
+                    ，未采用建议。点击橙色区间，用左右键逐帧复核。
+                  </small>
+                  <button onClick={() => setGaps(undefined)}>清除标记</button>
+                </>
+              ) : (
+                <small>点击定位，拖动修正关键帧</small>
+              )}
               <span className="spacer" />
               <Icon
                 title={visible ? '隐藏效果' : '显示效果'}
@@ -441,7 +457,26 @@ export function TrackingEditor({ project, clip, time, initial, sticker, llm, sav
               </Icon>
               <time>{stamp(elapsed)}</time>
               <div className="tracking-strip">
+                {gaps && (
+                  <div className="tracking-gaps">
+                    {gaps.ranges.map(({ start, end, at }, i) => (
+                      <button
+                        key={at}
+                        title={'复核区间 ' + (i + 1) + ' · ' + stamp(start) + ' – ' + stamp(end)}
+                        style={{
+                          left: (100 * start) / duration + '%',
+                          width: (100 * (end - start)) / duration + '%',
+                        }}
+                        onClick={() => {
+                          seek(at)
+                          scrubber.current?.focus()
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
                 <input
+                  ref={scrubber}
                   type="range"
                   min={0}
                   max={duration}

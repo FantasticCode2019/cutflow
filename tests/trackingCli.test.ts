@@ -9,6 +9,7 @@ import { Outputs } from '../src/cli/io'
 import { jobsCommand } from '../src/cli/jobs'
 import { load } from '../src/cli/projects'
 import { checkProject } from '../src/core/document'
+import { TrackingGapError } from '../src/core/trackingFollow'
 import type { TrackingKey } from '../src/core/tracking'
 
 const signal = new AbortController().signal
@@ -87,6 +88,25 @@ async function fixture(t: TestContext) {
   })
   return { dir, file, copy, locked, fetch }
 }
+
+test('tracking CLI points to the affected output seconds without modifying the project or returning a partial edit', async (t) => {
+  const { file, fetch } = await fixture(t)
+  const before = await readFile(file)
+  const centers = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, x: i ? 50 : null, y: i ? 50 : null }))
+  fetch.mock.mockImplementationOnce(() =>
+    Response.json({ choices: [{ message: { content: JSON.stringify({ centers }) } }] }),
+  )
+  await assert.rejects(track(file, { clip: 2, subject: '海浪', start: 2, end: 4 }, '--allow-remote'), (e) => {
+    assert(e instanceof TrackingGapError)
+    assert.equal(e.reviewRanges.length, 1)
+    const gap = e.reviewRanges[0]
+    assert.equal(gap.at, 2)
+    assert.equal(gap.start, 2)
+    assert(gap.end > 2 && gap.end < 2.5)
+    return true
+  })
+  assert.deepEqual(await readFile(file), before)
+})
 
 test('tracking CLI scopes a mask to the selected output interval, rejects stale reviews and applies the reviewed edit offline', async (t) => {
   const { dir, file, copy, locked, fetch } = await fixture(t)

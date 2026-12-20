@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { TrackingGapError } from '../core/trackingFollow'
 import { version } from '../../package.json'
 import { shutdownChildren } from '../desktop/childProcesses'
 import { parse } from './args'
@@ -68,8 +69,13 @@ main()
             : 'FAILED'
     const message = e instanceof Error ? e.message : String(e)
     process.exitCode = e instanceof CliError ? e.exit : code === 'CONFLICT' ? 3 : 1
-    if (json) process.stdout.write(JSON.stringify({ ok: false, error: { code, message } }) + '\n')
-    else process.stderr.write('Cutflow · ' + message + '\n')
+    if (json) {
+      const failure =
+        e instanceof TrackingGapError
+          ? { code: 'TRACKING_GAP', message, reviewRanges: e.reviewRanges }
+          : { code, message }
+      process.stdout.write(JSON.stringify({ ok: false, error: failure }) + '\n')
+    } else process.stderr.write('Cutflow · ' + message + '\n')
   })
   .finally(async () => {
     await shutdownChildren()

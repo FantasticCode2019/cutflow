@@ -44,11 +44,11 @@ function samples(asset: Asset, clip: Range) {
   return Array.from({ length: count }, (_, i) => clip.in + (last * i) / (count - 1))
 }
 
-function centers(raw: unknown, times: number[]) {
+export function followSamples(raw: unknown, times: number[]) {
   const rows = (raw as { centers?: unknown } | null)?.centers
   if (!Array.isArray(rows) || rows.length !== times.length || Object.keys(raw as object).length !== 1)
     throw Error('模型返回的构图数量与画面不匹配，请使用支持图像输入的模型重试')
-  const result: ReframeKey[] = []
+  const result: (ReframeKey | null)[] = []
   for (const [i, row] of rows.entries()) {
     if (
       !row ||
@@ -59,12 +59,14 @@ function centers(raw: unknown, times: number[]) {
     )
       throw Error('模型返回的构图编号或格式无效，请重试')
     const { x, y } = row
-    if (x === null && y === null) continue
+    if (x === null && y === null) {
+      result.push(null)
+      continue
+    }
     if (![x, y].every((v) => Number.isFinite(v) && v >= 0 && v <= 100))
       throw Error('模型返回的主体位置无效，请重试')
     result.push({ time: times[i], x, y, auto: true })
   }
-  if (!result.length) throw Error('没有找到指定主体，请换个描述或手动构图')
   return result
 }
 
@@ -89,7 +91,9 @@ export function reframeRequest(asset: Asset, clip: Range, current: Reframe | und
       // Avoid a one-frame jump back to an automatic suggestion immediately
       // beside a manual correction. Reanalysis only replaces automatic keys.
       const margin = Math.min(0.15, (clip.out - clip.in) / (2 * times.length))
-      const added = centers(raw, times).filter((k) => manual.every((m) => Math.abs(m.time - k.time) > margin))
+      const found = followSamples(raw, times).filter((k) => k !== null)
+      if (!found.length) throw Error('没有找到指定主体，请换个描述或手动构图')
+      const added = found.filter((k) => manual.every((m) => Math.abs(m.time - k.time) > margin))
       if (!added.length) throw Error('已保留手动构图，没有可添加的自动关键帧')
       if (manual.length + added.length > 64) throw Error('关键帧超过 64 个，请先减少手动构图点')
       const keys = [...manual, ...added].sort((a, b) => a.time - b.time)

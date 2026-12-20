@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { blank, checkProject } from '../src/core/document'
 import { reframeRange } from '../src/core/reframe'
-import { trackingRequest } from '../src/core/trackingFollow'
+import { TrackingGapError, trackingRequest } from '../src/core/trackingFollow'
 import type { Project } from '../src/core/types'
 import { createIntelligence } from '../src/desktop/aiTasks'
 import { followTracking } from '../src/ui/trackingFollow'
@@ -117,6 +117,44 @@ test('a lost, invalid or reordered tracking sample rejects the whole path even b
   assert.throws(() => request.decode({ centers: centers.slice(1) }))
   assert.throws(() => request.decode({ centers: frames.map(({ id }) => ({ id, x: null, y: null })) }))
   assert.deepEqual(manual, [{ time: 0, x: 50, y: 50 }])
+})
+
+test('missing samples bracket uncertain spans, including both ends, on selection and output clocks', () => {
+  const request = trackingRequest(project, clip, [], '物体')
+  const times = request.times.map((t) => (t - clip.in) / clip.speed)
+  const missing = (ids: number[]) =>
+    centers.map((k) => (ids.includes(k.id) ? { id: k.id, x: null, y: null } : k))
+  const ranges = [
+    { start: 0, end: times[1], at: 0 },
+    { start: times[2], end: times[5], at: times[3] },
+    { start: times[6], end: 4, at: times[7] },
+  ]
+  assert.throws(
+    () => request.decode({ centers: missing([1, 4, 5, 8]) }),
+    (e) => {
+      assert(e instanceof TrackingGapError)
+      assert.deepEqual(e.ranges, ranges)
+      assert.deepEqual(
+        e.reviewRanges,
+        ranges.map(({ start, end, at }) => ({ start: start + 8, end: end + 8, at: at + 8 })),
+      )
+      assert.match(e.message, /8\.000–.*12\.000 秒/)
+      return true
+    },
+  )
+  assert.throws(
+    () => request.decode({ centers: missing(frames.map((k) => k.id)) }),
+    (e) => {
+      assert(e instanceof TrackingGapError)
+      assert.deepEqual(e.ranges, [{ start: 0, end: 4, at: 0 }])
+      return true
+    },
+  )
+  assert.throws(
+    () => request.decode({ centers: [...missing([1]), centers[0]] }),
+    (e) => e instanceof Error && !(e instanceof TrackingGapError),
+  )
+  assert.equal(request.decode({ centers }).length, 8)
 })
 
 test('every tracking request confirms use of unmasked thumbnails and sends only subject and numbered JPEGs', async (t) => {

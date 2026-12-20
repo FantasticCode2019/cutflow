@@ -148,12 +148,14 @@ dialog:has(.tracking-editor) header {
 }
 .tracking-strip button {
   position: absolute;
-  margin-left: -6px;
   padding: 0;
-  width: 12px;
   height: 12px;
 }
-.tracking-strip button::before,
+.tracking-strip [data-auto] {
+  margin-left: -6px;
+  width: 12px;
+}
+.tracking-strip [data-auto]::before,
 .tracking-legend [data-auto]::before {
   content: '';
   width: 7px;
@@ -168,6 +170,23 @@ dialog:has(.tracking-editor) header {
 .tracking-strip [aria-pressed='true']::before {
   outline: 1px solid white;
   outline-offset: 1.5px;
+}
+.tracking-warning {
+  color: #ffc071;
+}
+.tracking-transport:has(.tracking-gaps) {
+  margin-top: 24px;
+}
+.tracking-strip .tracking-gaps {
+  top: -22px;
+}
+.tracking-gaps button {
+  background: repeating-linear-gradient(120deg, #ffc071 0 3px, #bf763a 3px 6px);
+  border-radius: 3px;
+  border-inline: 1px solid var(--panel);
+}
+.tracking-gaps button:hover:not(:disabled) {
+  background: #ffcf92;
 }
 .tracking-keys {
   gap: 4px;

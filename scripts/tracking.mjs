@@ -86,7 +86,10 @@ try {
         throw Error('Unexpected subject or thumbnails')
       globalThis.trackingCalls.push('model')
       const centers = frames.map(({ id }, i) => ({ id, x: 48 + (i * 20) / 7, y: 50 }))
-      if (globalThis.trackingMode === 'missing') centers[3] = { id: 4, x: null, y: null }
+      if (globalThis.trackingMode === 'missing') {
+        centers[3] = { id: 4, x: null, y: null }
+        centers[6] = { id: 7, x: null, y: null }
+      }
       return Response.json({ choices: [{ message: { content: JSON.stringify({ centers }) } }] })
     }
   }, file)
@@ -99,6 +102,7 @@ try {
   const slider = modal.getByLabel('片段时间')
   const manual = modal.locator('.tracking-strip button[data-auto=false]')
   const auto = modal.locator('.tracking-strip button[data-auto=true]')
+  const gaps = modal.getByRole('button', { name: /^复核区间/ })
   const clickIn = (name) => modal.getByRole('button', { name, exact: true }).click()
   const preview = page.locator('.tracking-preview [data-mask=mosaic]')
   const moveTo = async (x, y) => {
@@ -108,6 +112,20 @@ try {
   const shot = async (suffix) => {
     if (process.env.CUTFLOW_TRACKING_SHOT)
       await page.screenshot({ path: process.env.CUTFLOW_TRACKING_SHOT + suffix + '.png', scale: 'css' })
+  }
+  const checkLayout = async () => {
+    assert(
+      await modal.evaluate((e) => {
+        const b = e.getBoundingClientRect()
+        return (
+          b.top >= 0 &&
+          b.bottom <= innerHeight &&
+          e.scrollWidth <= e.clientWidth &&
+          e.scrollHeight <= e.clientHeight
+        )
+      }),
+      'Tracking must fit the compact window',
+    )
   }
   await click('跟踪打码')
   await page.waitForFunction(() => document.querySelector('.tracking-stage video')?.readyState >= 2)
@@ -143,24 +161,42 @@ try {
   await modal.getByRole('alert').filter({ hasText: '部分画面未找到' }).waitFor()
   assert.equal(await manual.count(), 1)
   assert.equal(await auto.count(), 0)
+  assert.equal(await gaps.count(), 2)
+  await gaps.last().click()
+  assert(Math.abs(Number(await slider.inputValue()) - 4.15) < 0.02)
+  await gaps.first().click()
+  const missingAt = Number(await slider.inputValue())
+  assert(Math.abs(missingAt - 2.07) < 0.02)
+  assert(await slider.evaluate((el) => el === document.activeElement))
+  await page.keyboard.press('ArrowRight')
+  assert(Math.abs(Number(await slider.inputValue()) - (Math.floor(missingAt * 30) + 1) / 30) < 0.001)
+  await page.keyboard.press('ArrowLeft')
+  assert(Math.abs(Number(await slider.inputValue()) - Math.floor(missingAt * 30) / 30) < 0.001)
+  await checkLayout()
+  await page.waitForFunction(() => !document.querySelector('.tracking-stage video').seeking)
+  await shot('-gap')
+  await clickIn('添加关键帧')
+  await manual.nth(1).waitFor()
+  assert.equal(await gaps.count(), 2)
+  await clickIn('删除关键帧')
+  await clickIn('清除标记')
+  assert.equal(await gaps.count(), 0)
+  await slider.press('Home')
+  await clickIn('智能跟踪')
+  await gaps.first().waitFor()
   await app.evaluate(() => {
     globalThis.trackingMode = 'valid'
   })
   await clickIn('智能跟踪')
   await auto.nth(6).waitFor()
+  assert.equal(await gaps.count(), 0)
   await clickIn('撤销建议')
   await auto.first().waitFor({ state: 'detached' })
   await clickIn('智能跟踪')
   await auto.nth(6).waitFor()
-  assert.deepEqual(await calls(), ['ask', 'ask', 'model', 'ask', 'model', 'ask', 'model'])
+  assert.deepEqual(await calls(), ['ask', 'ask', 'model', 'ask', 'model', 'ask', 'model', 'ask', 'model'])
   assert.equal(await manual.count(), 1)
-  assert(
-    await modal.evaluate((e) => {
-      const b = e.getBoundingClientRect()
-      return b.top >= 0 && b.bottom <= innerHeight && e.scrollWidth <= e.clientWidth
-    }),
-    'Tracking must fit the compact window',
-  )
+  await checkLayout()
   await shot('-mask')
   await clickIn('应用跟踪')
   await preview.waitFor()
