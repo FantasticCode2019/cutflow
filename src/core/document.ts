@@ -49,6 +49,8 @@ export function editVersion(
   >,
 ) {
   const edits = [project, ...(project.versions ?? [])]
+  if (edits.some((edit) => edit.operations.some((op) => op.kind === 'effect' && op.effect === 'grade')))
+    return 11
   if (
     edits.some((edit) =>
       edit.operations.some((op) => op.tracking || op.layer?.keys?.some((k) => k.auto !== undefined)),

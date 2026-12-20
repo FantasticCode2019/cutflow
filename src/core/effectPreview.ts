@@ -4,7 +4,7 @@ import { proofPlan } from './proof'
 import { compile, toOutput, validate } from './timeline'
 import type { Operation, Project } from './types'
 
-export const frameEffects = new Set(['color', 'lut', 'blur', 'mosaic'])
+export const frameEffects = new Set(['color', 'grade', 'lut', 'blur', 'mosaic'])
 
 // Check the same edit on preview and submit. Leave disabled/pending operations
 // untouched in the editor and retain filter order when editing an existing row.

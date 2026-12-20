@@ -1,10 +1,11 @@
-import type { Asset, Timeline } from '../core/types'
+import type { Asset, Operation, Timeline } from '../core/types'
 import type { FrameClock } from '../core/encoding'
-import { parseCube, validateEffect } from '../core/effects'
+import { definition, parseCube, validateEffect } from '../core/effects'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { overlaySource } from './overlaySource'
 import { positionCurve } from './media/positionCurve'
+import { gradeRenderer } from './media/gradeLut'
 import { even, seconds, stereo } from './media/format'
 
 // Decoder packets have different sizes for the same samples (e.g. MOV vs
@@ -27,7 +28,10 @@ export async function composeEffects(
   options: { lufs?: number; wave?: boolean; preview?: { scale: number } } = {},
 ) {
   let sound = '[sound]'
-  for (const [i, o] of (t.effects ?? []).entries()) {
+  const grades: Operation[] = []
+  const grade = gradeRenderer(graph, dir, signal, clock, t.duration)
+  const effects = t.effects ?? []
+  for (const [i, o] of effects.entries()) {
     validateEffect(o, assets)
     if (
       !Number.isFinite(o.start) ||
@@ -37,6 +41,16 @@ export async function composeEffects(
       o.start >= o.end
     )
       throw Error('无效的效果时间')
+    if (o.effect === 'grade') {
+      grades.push(o)
+      continue
+    }
+    // Audio and title passes are independent of the picture being graded.
+    // Ignore them here, as the frame sampler omits them as well.
+    if (grades.length && !['音频', '图文'].includes(definition(o.effect).group)) {
+      picture = await grade(grades, picture, 'grade' + i)
+      grades.length = 0
+    }
     const p = o.params!
     const first = clock.first(o.start),
       after = clock.first(o.end)
@@ -164,6 +178,7 @@ export async function composeEffects(
         break
     }
   }
+  if (grades.length) picture = await grade(grades, picture, 'grade' + effects.length)
   const duck = t.effects?.findLast((o) => o.effect === 'duck')?.params
   if (music.length) {
     graph.push(`${music.join('')}amix=inputs=${music.length}:duration=longest:normalize=0[bed]`)

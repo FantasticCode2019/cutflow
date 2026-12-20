@@ -1,4 +1,5 @@
 import type { Asset, Operation, Project } from './types'
+import { gradeFields } from './grade'
 import { validateTracking } from './tracking'
 import { defaultVideo } from './mediaRoles'
 import { transitionStyles } from './transitions'
@@ -86,6 +87,12 @@ export const effects: Record<string, Definition> = {
       contrast: num('对比度', 1.08, 0.2, 2, 0.01),
       saturation: num('饱和度', 1.1, 0, 3, 0.01),
     },
+  },
+  grade: {
+    group: '调色',
+    title: '专业调色',
+    info: '使用白平衡、曲线和 HSL 调整画面，或匹配参考镜头。',
+    fields: gradeFields,
   },
   lut: {
     group: '调色',
@@ -300,6 +307,9 @@ const aliases: Record<string, string[]> = {
   opacity: ['不透明度'],
   similarity: ['相似度'],
   blend: ['边缘柔化', '柔化'],
+  temperature: ['色温'],
+  tint: ['色调偏移', '色偏'],
+  mix: ['调色强度', '混合强度'],
   brightness: ['亮度'],
   contrast: ['对比度'],
   saturation: ['饱和度'],
@@ -328,6 +338,7 @@ export function parameterFragment(command: string) {
 const decimal = String.raw`([+-]?(?:\d+(?:\.\d+)?|\.\d+))`
 const assign = '(?:设置为|设置成|调到|调成|设为|调整为|调整到|改为|改成|为|是|到|=|:)?'
 const fieldUnits: Record<string, string[]> = {
+  mix: ['%'],
   width: ['%'],
   height: ['%'],
   x: ['%'],
@@ -473,6 +484,8 @@ export function effectPrompt(command: string, p: Project, literal?: string) {
   const { id, style } = match
   if (id === 'lut' || command.includes('lut')) throw Error('请在效果面板中导入 .cube 文件')
   const { scope, params } = effectOptions(command, id)
+  if (id === 'grade' && !Object.keys(params).length)
+    throw Error('请说明色温、色偏或在「专业调色」面板中选择参考镜头')
   const draft = effectDraft(id, p, 0, 0)
   Object.assign(draft.params!, params)
   if (style) draft.params!.style = style

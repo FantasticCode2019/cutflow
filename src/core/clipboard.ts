@@ -89,7 +89,7 @@ function copyVideo(p: Project, t: Timeline, clips: Clip[], independent: Set<stri
 
 function attributeGroup(op: Operation) {
   if (op.kind !== 'effect') return
-  if (op.effect === 'color' || op.effect === 'lut') return 'color'
+  if (op.effect === 'color' || op.effect === 'grade' || op.effect === 'lut') return 'color'
   if (['eq', 'voice', 'noise', 'compressor'].includes(op.effect!)) return 'sound'
 }
 

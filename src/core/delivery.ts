@@ -27,6 +27,7 @@ export function delivery(project: Project, id: string) {
 // reapplied. Never carry a title, private transcript or another clip across.
 export const batchIds = [
   'color',
+  'grade',
   'lut',
   'denoise',
   'stabilize',

@@ -125,7 +125,7 @@ function AttributePicker({ clipboard }: Pick<Props, 'clipboard'>) {
   const labels = {
     sound: ['声音', '原声音量、人声增强、均衡、降噪和压缩'],
     motion: ['运镜', '画面缩放和渐进推镜'],
-    color: ['调色', '基础调色和 LUT'],
+    color: ['调色', '基础调色、专业调色和 LUT'],
   }
   return (
     <Modal title="粘贴属性" close={clipboard.close}>

@@ -21,6 +21,7 @@ const ceilFrame = (seconds: number) => Math.ceil(seconds * fps - 1e-7)
 const segment = 10 * fps
 const localEffects = new Set([
   'color',
+  'grade',
   'lut',
   'blur',
   'mosaic',

@@ -32,6 +32,7 @@ const flattened = new Set([
   'key',
   'camera',
   'color',
+  'grade',
   'lut',
   'mosaic',
   'blur',
