@@ -1,6 +1,16 @@
-Cutflow 0.12.0 · Windows x64 体验版
+Cutflow 0.12.0 · Windows x64 使用说明
 
-1. 完整解压，然后双击 Cutflow.exe。请保留所有文件和子目录。内置 FFmpeg、FFprobe、whisper.cpp 和多语言 Base 模型。无需另行配置 PATH。系统若提示缺少 VCOMP140 或 VCRUNTIME140，可安装微软 Visual C++ 2015–2022 x64 运行库。
+1. 根据下载的文件选择安装或启动方式。
+
+   正式版使用 NSIS 安装包。从 https://github.com/FantasticCode2019/cutflow/releases/latest 下载文件名以 -Windows-x64.exe 结尾的安装程序和同一版本的 SHA256SUMS。在下载目录打开 PowerShell，运行下方命令，将文件名替换为实际下载的版本。
+
+   Get-FileHash .\Cutflow-0.12.0-Windows-x64.exe -Algorithm SHA256
+
+   核对摘要与 SHA256SUMS 中对应文件的记录一致后，双击安装程序，按向导选择安装目录并启动 Cutflow。签名状态以对应版本的发布说明为准。
+
+   如果下载的是 Actions 测试版 ZIP，请完整解压。若目录内仍有 Cutflow.zip，请继续解压。双击解压目录中的 Cutflow.exe。请保留所有文件和子目录。
+
+   两种构建都内置 FFmpeg、FFprobe、whisper.cpp 和多语言 Base 模型，无需另行配置 PATH。系统若提示缺少 VCOMP140 或 VCRUNTIME140，可安装微软 Visual C++ 2015–2022 x64 运行库。
 2. 打开示例工程，点击时间线上方的「效果」，选「交叠转场」和「向左擦除」，应用后点击「合成预览」。快速播放适合定位和检查图文。合成预览使用 CPU 生成包含特效与混音的 360p 视频。
 3. 双击效果轨上的色块修改参数。多机位请先用「导入补充画面或配乐」添加副机位，选择连续同速镜头，再到「多机位切换」中匹配原声或手动设置素材入点。
 4. 点击「试用口播样例」，在逐字稿中选择英语并点击「识别字幕」。本地识别无需账号。试试输入「开头两秒加马赛克」或「全片添加人声增强」。Esc 暂停，Ctrl+Z 撤销。
@@ -37,4 +47,4 @@ Cutflow 0.12.0 · Windows x64 体验版
 28. 素材库「场景检索」支持分段分析、筛选、预览和追加场景。每次选取最多 5 分钟，分析只在本机运行。
 29. 若新版提供 Windows 安装包和校验值，先用浏览器下载，再点「校验安装包」。通过后在资源管理器定位文件，保存工程并退出 Cutflow 后手动安装。未通过校验请勿运行。
 
-本构建未签名，仅供本地测试。
+Actions 测试版 ZIP 未签名，仅供测试。

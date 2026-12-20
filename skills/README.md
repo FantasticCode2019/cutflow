@@ -4,7 +4,9 @@
 
 ## 准备 Cutflow
 
-已有带 CLI 的 Cutflow.app 就够了。将应用放进「应用程序」或个人的 `~/Applications`。也可使用已安装在 PATH 上的 `cutflow` 命令。Skill 本身不含剪辑引擎、模型或用户配置。需要客户端时，可从 [Cutflow 的 macOS 构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml) 下载，含贴纸的工程请使用支持 v6 的构建。
+从 [Cutflow 最新正式版](https://github.com/FantasticCode2019/cutflow/releases/latest) 下载客户端和同一版本的 [Cutflow-CLI-Skill.zip](https://github.com/FantasticCode2019/cutflow/releases/latest/download/Cutflow-CLI-Skill.zip)。Apple Silicon Mac 请选择 `-macOS-arm64.dmg`，将 `Cutflow.app` 放进「应用程序」或个人的 `~/Applications`。Windows x64 请选择 `-Windows-x64.exe`，按向导安装后使用下方的手动安装方式。
+
+已有带 CLI 的 Cutflow.app 或 PATH 上的 `cutflow` 命令可直接使用。Skill 本身不含剪辑引擎、模型或用户配置。含贴纸的工程请使用支持 v6 的构建。
 
 ## 安装方式任选其一
 
