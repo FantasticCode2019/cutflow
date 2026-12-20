@@ -75,12 +75,16 @@ export function Transcript({
     }
   }, [p])
   const [lang, language] = useState<Language>('auto')
-  const [scope, setScope] = useState<TranscriptionScope['scope']>('output')
   const remote = caps.asr === 'remote'
-  const missingSelection = remote && scope === 'selection' && !selection
+  const [choice, setScope] = useState<TranscriptionScope['scope']>()
+  // Keep the existing local sequence default. Never carry a broader choice
+  // across a switch to a network service.
+  useEffect(() => setScope(undefined), [caps.asr])
+  const scope = choice ?? (remote ? 'output' : 'full')
+  const missingSelection = !!caps.asr && scope === 'selection' && !selection
   function recognize() {
     if (!caps.asr) return help()
-    if (!remote) return load(lang)
+    if (!remote && scope === 'full') return load(lang)
     if (scope === 'selection') {
       if (!selection) return notify('请在成片时间线上拖选要识别的范围')
       return load(lang, { scope, start: selection[0], end: selection[1] })
@@ -216,7 +220,7 @@ export function Transcript({
   }
   return (
     <div className="transcript">
-      {remote && (
+      {caps.asr && (
         <label className="transcription-scope">
           <span>转录范围</span>
           <select
@@ -227,7 +231,7 @@ export function Transcript({
           >
             <option value="output">仅成片</option>
             <option value="selection">仅选区</option>
-            <option value="full">原片整轨</option>
+            <option value="full">{remote ? '原片整轨' : '原片序列'}</option>
           </select>
           <small>
             {scope === 'selection'
@@ -270,7 +274,7 @@ export function Transcript({
             {!t.sourceDuration
               ? '先导入一段有原声的视频。'
               : caps.asr === 'local'
-                ? '本地识别原片语音，按时间生成字幕。'
+                ? '用本地 Whisper 识别语音，按时间生成字幕。'
                 : caps.asr === 'remote'
                   ? '使用配置的语音服务生成带时间码的字幕。'
                   : '配置语音识别，或导入现有字幕。'}

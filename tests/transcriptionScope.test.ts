@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { assist } from '../src/cli/assistant'
+import { defaultCaptionStyle } from '../src/core/captionStyle'
 import { blank, checkProject } from '../src/core/document'
+import { appendEdit, openHistory, restoreEdit } from '../src/core/editorHistory'
 import { captionOps } from '../src/core/transcript'
+import { reviewSelection } from '../src/core/transcriptionScope'
 import type { Project } from '../src/core/types'
 import { binary, probe } from '../src/desktop/media'
 import { transcribeTimeline } from '../src/desktop/transcription'
@@ -72,7 +75,7 @@ async function fixture(t: TestContext) {
       segments: [{ start: 0, end: samples.length / 32000, text: '段' + payloads.length }],
     })
   })
-  return { p, payloads, sends }
+  return { p, payloads, sends, dir }
 }
 function verify(pcm: Buffer, seconds: number, level: number) {
   assert.equal(pcm.length, seconds * 32000)
@@ -216,6 +219,126 @@ test('selection covers both sides of an overlapping transition on their own cloc
       [1.625, 1.875],
     ],
   )
+})
+
+test(
+  'local Whisper receives only the selected file samples and never asks to upload',
+  { skip: process.platform === 'win32' && 'fixture uses a POSIX shebang' },
+  async (t) => {
+    const { p, dir, sends } = await fixture(t)
+    const cli = join(dir, 'mock whisper')
+    const wav = join(dir, 'input.wav')
+    await writeFile(
+      cli,
+      `#!/usr/bin/env node
+      const fs = require('node:fs')
+      const arg = name => process.argv[process.argv.indexOf(name) + 1]
+      fs.copyFileSync(arg('-f'), ${JSON.stringify(wav)})
+      fs.writeFileSync(arg('-of') + '.srt', '1\\n00:00:00,000 --> 00:00:02,000\\nNew\\n')
+      `,
+      { mode: 0o700 },
+    )
+    process.env.CUTFLOW_WHISPER_BIN = cli
+    process.env.CUTFLOW_WHISPER_MODEL = join(dir, 'weights.bin')
+    await writeFile(process.env.CUTFLOW_WHISPER_MODEL, 'model')
+    const scope = { scope: 'selection', start: 3.25, end: 3.5 } as const
+    const cues = await transcribeTimeline(p, 'en', signal(), quiet, dir, scope, () =>
+      assert.fail('Local recognition requested upload approval'),
+    )
+    const buffer = await readFile(wav)
+    verify(buffer.subarray(buffer.indexOf('data') + 8), 0.5, 0.6)
+    assert.equal(sends.mock.callCount(), 0)
+    assert.deepEqual(
+      cues.map((c) => [c.text, c.start, c.end]),
+      [['New', 4.5, 5]],
+    )
+  },
+)
+
+test('selection preview flags both crossing edges, preserves untouched data and undoes as one edit', async (t) => {
+  const { p } = await fixture(t)
+  const scope = { scope: 'selection', start: 3.25, end: 3.75 } as const
+  p.transcript = [
+    {
+      id: 'previous',
+      start: 4,
+      end: 4.5,
+      text: '校对',
+      speaker: '甲',
+      translations: { en: 'Checked', ja: '確認' },
+      words: [{ text: '校对', start: 0, end: 0.4 }],
+    },
+    { id: 'left', start: 4.25, end: 4.75, text: '跨起点', translations: { en: 'Before' } },
+    { id: 'same', start: 4.75, end: 5.25, text: '保留', translations: { en: 'Keep' } },
+    { id: 'right', start: 5.25, end: 5.75, text: '跨终点' },
+    { id: 'next', start: 5.5, end: 6, text: '后句', speaker: '乙' },
+    { id: 'cut', start: 6, end: 9, text: '已剪掉' },
+  ]
+  p.subtitleLibrary = {
+    target: 'en',
+    layout: 'source-first',
+    unmatched: { en: [{ start: 0, end: 1, text: 'Review' }] },
+  }
+  const linked = captionOps(p.transcript)
+  linked[0].text = '校对\nChecked'
+  linked[0].captionStyle = defaultCaptionStyle(true)
+  linked[4].status = 'disabled'
+  p.operations.push(...linked, {
+    id: 'manual',
+    kind: 'caption',
+    start: 4.5,
+    end: 5.5,
+    text: '手工',
+    status: 'applied',
+  })
+  const snapshot = structuredClone(p)
+  const initial = openHistory(p, '打开')
+  const incoming = [
+    { id: 'a1', start: 4.5, end: 4.75, text: '新' },
+    { id: 'a2', start: 4.75, end: 5.25, text: '保留！' },
+    { id: 'a3', start: 5.25, end: 5.5, text: '后' },
+  ]
+  const { before, after, crossing, edit } = reviewSelection(p, incoming, scope)
+  assert.deepEqual(p, snapshot)
+  assert.equal(initial.history.length, 1)
+  assert.equal(crossing, 2)
+  assert.deepEqual(
+    before.map(({ cue, crossing }) => [cue.id, crossing]),
+    [
+      ['left', true],
+      ['same', false],
+      ['right', true],
+    ],
+  )
+  assert.deepEqual(
+    after.map(({ start, end }) => [start, end]),
+    [
+      [3.25, 3.375],
+      [3.375, 3.625],
+      [3.625, 3.75],
+    ],
+  )
+  assert.equal(after[1].cue.translations?.en, 'Keep')
+  assert.deepEqual(
+    edit.subtitleLibrary?.unmatched.en?.map((line) => line.text),
+    ['Review', 'Before'],
+  )
+  assert.deepEqual(
+    edit.transcript.filter((c) => !incoming.some((n) => n.id === c.id)),
+    [snapshot.transcript![0], ...snapshot.transcript!.slice(4)],
+  )
+  for (const op of p.operations) {
+    const removed = op.cueId && ['left', 'same', 'right'].includes(op.cueId)
+    assert.equal(edit.operations.includes(op), !removed)
+  }
+  const applied = appendEdit(initial, edit, '选区重新识别')
+  assert.equal(applied.history.length, 2)
+  assert.ok(checkProject(applied.history[1].project).captions.some((c) => c.text === '保留！\nKeep'))
+  assert.deepEqual(restoreEdit(applied, 0)!.history[0].project, snapshot)
+  assert.throws(() => reviewSelection(p, [], scope), /没有找到/)
+  assert.throws(() => reviewSelection(p, [{ ...incoming[0], start: 4 }], scope), /超出选区/)
+  assert.throws(() => reviewSelection(p, [{ ...incoming[0], id: 'previous' }], scope), /重复/)
+  assert.deepEqual(p, snapshot)
 })
 
 test('invalid ranges, a muted selection, declined consent and changed ASR service cannot cause any uploads', async (t) => {

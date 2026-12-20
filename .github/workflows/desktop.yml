@@ -74,6 +74,7 @@ jobs:
             npm run test:automation-ui
             npm run test:clipboard
             npm run test:caption-style
+            npm run test:local-scope
             npm run test:transcription-scope
             npm run test:mac-offline
             npm run test:layer-playback

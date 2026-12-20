@@ -63,6 +63,9 @@ const Edit = lazy(() => loadDialogs().then((m) => ({ default: m.Edit })))
 const Delivery = lazy(() => loadDialogs().then((m) => ({ default: m.Delivery })))
 const Proof = lazy(() => loadDialogs().then((m) => ({ default: m.Proof })))
 const Help = lazy(() => loadDialogs().then((m) => ({ default: m.Help })))
+const TranscriptionReview = lazy(() =>
+  import('./ui/TranscriptionReview').then((m) => ({ default: m.TranscriptionReview })),
+)
 const Transcript = lazy(() => import('./ui/Transcript').then((m) => ({ default: m.Transcript })))
 const Speakers = lazy(() => import('./ui/Speakers').then((m) => ({ default: m.Speakers })))
 const Bilingual = lazy(() => import('./ui/Bilingual').then((m) => ({ default: m.Bilingual })))
@@ -177,26 +180,27 @@ function App() {
       suggest(undefined)
     },
   })
-  const { submit, resume, loadScript, review, confirmReview, closeReview } = useAssistantCommands({
-    api,
-    caps,
-    activity,
-    assistant,
-    editor,
-    apply,
-    openSkill,
-    tab,
-    suggest,
-    report,
-    notify,
-  })
+  const { submit, resume, loadScript, review, transcriptionReview, confirmReview, closeReview } =
+    useAssistantCommands({
+      api,
+      caps,
+      activity,
+      assistant,
+      editor,
+      apply,
+      openSkill,
+      tab,
+      suggest,
+      report,
+      notify,
+    })
 
   const clipboard = useTimelineClipboard({
     editor,
     pause,
     notify,
     report,
-    blocked: !!loading || !!dialog || !!review || dragging,
+    blocked: !!loading || !!dialog || !!review || !!transcriptionReview || dragging,
   })
 
   function openSkill(launch: SkillLaunch) {
@@ -351,7 +355,9 @@ function App() {
     }
   }
   const placeSticker =
-    !loading && !dialog && !review ? stickerPlacement(editor, importMedia, report) : undefined
+    !loading && !dialog && !review && !transcriptionReview
+      ? stickerPlacement(editor, importMedia, report)
+      : undefined
   function overlayAsset(asset: Asset) {
     try {
       const start = range?.[0] ?? (clock.time >= edited.duration - 1e-8 ? 0 : clock.time)
@@ -470,7 +476,14 @@ function App() {
     asr: caps.asr,
     session: draftKey,
     model: assistant.controls.model,
-    blocked: !!dialog || !!review || !!loading || !!candidate || original || speech !== undefined,
+    blocked:
+      !!dialog ||
+      !!review ||
+      !!transcriptionReview ||
+      !!loading ||
+      !!candidate ||
+      original ||
+      speech !== undefined,
     interrupt: () => {
       pause()
       clock.pause()
@@ -501,6 +514,7 @@ function App() {
       if (
         dialog ||
         review ||
+        transcriptionReview ||
         loading ||
         e.isComposing ||
         e.defaultPrevented ||
@@ -512,7 +526,11 @@ function App() {
         clear()
         return
       }
-      if (e.target instanceof HTMLElement && (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return
+      if (
+        e.target instanceof HTMLElement &&
+        (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))
+      )
+        return
       if (e.ctrlKey || e.metaKey) {
         clipboard.shortcut(e)
         if (e.defaultPrevented) return
@@ -977,6 +995,7 @@ function App() {
           </div>
         }
       >
+        {transcriptionReview && <TranscriptionReview {...transcriptionReview} />}
         {review && (
           <PlanReview value={review} close={closeReview} accept={confirmReview} locate={playback.focusStep} />
         )}

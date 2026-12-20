@@ -1,0 +1,48 @@
+dialog:has(.transcription-review) {
+  width: min(760px, 92vw);
+}
+.transcription-review {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.transcription-review section {
+  max-height: 45vh;
+  overflow: auto;
+  padding: 0 12px;
+  background: var(--stage);
+  border-radius: var(--radius);
+}
+.transcription-review h3 {
+  position: sticky;
+  top: 0;
+  background: var(--stage);
+  font-size: 13px;
+  margin: 0;
+  padding: 10px 0;
+}
+.transcription-review section:last-child h3 {
+  color: var(--accent);
+}
+.transcription-review section div {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.transcription-review time {
+  color: var(--muted);
+  font: 12px var(--time);
+}
+.transcription-review b {
+  color: var(--danger);
+  margin-left: 8px;
+}
+.transcription-review :is(small, span) {
+  display: block;
+  margin-top: 4px;
+}
+.transcription-review small {
+  color: var(--teal);
+}

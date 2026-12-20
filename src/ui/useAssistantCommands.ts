@@ -13,7 +13,7 @@ import { reviewPlan } from '../core/planReview'
 import { markPlan } from '../core/replan'
 import { syncCaption } from '../core/bilingual'
 import { withTranscript } from '../core/scriptEdits'
-import { withScopedTranscript, type TranscriptionScope } from '../core/transcriptionScope'
+import { reviewSelection, type TranscriptionScope } from '../core/transcriptionScope'
 import { captionOps } from '../core/transcript'
 import { compile, outputSpan, validateAll } from '../core/timeline'
 import { describe } from './common'
@@ -83,6 +83,11 @@ export function useAssistantCommands({
     return () => clearTimeout(timer)
   }, [running, p, pending])
   const [review, setReview] = useState<{ source: Project; value: ReturnType<typeof reviewPlan> }>()
+  const [transcription, setTranscription] = useState<{
+    source: Project
+    value: ReturnType<typeof reviewSelection>
+    accept: () => void
+  }>()
   function confirmReview() {
     if (!review || review.value.conflict) return
     setReview(undefined)
@@ -110,14 +115,11 @@ export function useAssistantCommands({
   }
   async function loadScript(source: Language | 'file', scope?: TranscriptionScope, request?: string) {
     if (!edited.sourceDuration || busy) return
-    if (p.trackLocks?.includes('caption')) return notify('字幕轨已锁定，请先解锁')
+    if (editor.locks.has('caption')) return notify('字幕轨已锁定，请先解锁')
     if (
+      scope?.scope !== 'selection' &&
       p.transcript?.length &&
-      !window.confirm(
-        scope?.scope === 'selection'
-          ? '与选区相交的语句及其关联字幕会整句替换。其他语句、手工字幕和剪辑会保留。继续吗？'
-          : '重新生成逐字稿会替换之前由逐字稿生成的字幕，手工字幕和剪辑会保留。继续吗？',
-      )
+      !window.confirm('重新生成逐字稿会替换之前由逐字稿生成的字幕，手工字幕和剪辑会保留。继续吗？')
     )
       return
     pause()
@@ -134,21 +136,30 @@ export function useAssistantCommands({
     try {
       const cues = await (source === 'file' ? api.importSrt() : api.transcript(p, source, scope))
       if (id !== epoch.current || !cues) return
-      const edit = withScopedTranscript(p, cues, scope)
-      if (!commit(edit, source === 'file' ? '导入字幕' : '语音转录与字幕')) return
-      checkpoint(waiting?.kind === 'brief' ? { ...waiting, cues: undefined } : waiting)
-      if (source !== 'file') {
-        const generated = new Set(cues.map((cue) => cue.id))
-        remember(
-          request ?? '识别字幕',
-          '已生成 ' + cues.length + ' 条字幕',
-          edit.operations
-            .filter((o) => o.cueId && generated.has(o.cueId) && o.kind === 'caption')
-            .map((o) => o.id),
-        )
+      const applyScript = (edit: ReturnType<typeof withTranscript>) => {
+        if (id !== epoch.current || !editor.isCurrent()) return notify('工程已变化，请重新识别')
+        const action =
+          scope?.scope === 'selection' ? '选区重新识别' : source === 'file' ? '导入字幕' : '语音转录与字幕'
+        if (!commit(edit, action)) return
+        checkpoint(waiting?.kind === 'brief' ? { ...waiting, cues: undefined } : waiting)
+        if (source !== 'file') {
+          const generated = new Set(cues.map((cue) => cue.id))
+          remember(
+            request ?? (scope?.scope === 'selection' ? action : '识别字幕'),
+            '已生成 ' + cues.length + ' 条字幕',
+            edit.operations
+              .filter((o) => o.cueId && generated.has(o.cueId) && o.kind === 'caption')
+              .map((o) => o.id),
+          )
+        }
+        assistant.clearTextSharing()
+        notify('已生成 ' + cues.length + ' 条字幕，点击语句定位，勾选后可剪辑')
       }
-      assistant.clearTextSharing()
-      notify('已生成 ' + cues.length + ' 条字幕，点击语句定位，勾选后可剪辑')
+      if (scope?.scope === 'selection') {
+        const value = reviewSelection(p, cues, scope)
+        checkpoint(waiting)
+        setTranscription({ source: p, value, accept: () => applyScript(value.edit) })
+      } else applyScript(withTranscript(p, cues))
     } catch (e) {
       if (id === epoch.current) {
         if (String(e).includes('已取消转录')) checkpoint(waiting)
@@ -441,6 +452,17 @@ export function useAssistantCommands({
     submit,
     resume,
     loadScript,
+    transcriptionReview:
+      transcription?.source === p
+        ? {
+            value: transcription.value,
+            accept: () => {
+              setTranscription(undefined)
+              transcription.accept()
+            },
+            close: () => setTranscription(undefined),
+          }
+        : undefined,
     review: review?.source === p ? review.value : undefined,
     confirmReview,
     closeReview: () => setReview(undefined),

@@ -172,6 +172,9 @@ try {
     globalThis.scopeTest.allow = true
   })
   await recognize.click()
+  await page.locator('.transcription-review').getByText('选区新台词').waitFor()
+  assert.deepEqual(await lines.allInnerTexts(), ['保留原句', '旧台词'])
+  await click('确认替换')
   await lines.filter({ hasText: '选区新台词' }).waitFor()
   assert.deepEqual(await lines.allInnerTexts(), ['保留原句', '选区新台词'])
   const approved = await state()
