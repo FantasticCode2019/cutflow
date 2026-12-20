@@ -888,7 +888,7 @@ export function Tracks({
                   <div
                     key={i}
                     data-clip={i}
-                    className={'clip' + active(c, i)}
+                    className={'clip' + active(c, i) + (a.offline ? ' offline-clip' : '')}
                     style={{
                       ...position(c.start, c.end),
                       backgroundImage:
@@ -899,6 +899,7 @@ export function Tracks({
                       <Thumbnails strip={strips.get(a.id)!} asset={a} clip={c} />
                     )}
                     <span>
+                      {a.offline && '离线 · '}
                       {c.speed !== 1 ? c.speed + '× · ' : ''}
                       {a.name}
                     </span>

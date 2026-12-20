@@ -4,6 +4,7 @@ import { joinClips } from '../transitions'
 import { checkRange, type RenderGraph } from './renderGraph'
 import { prepareClipAudio } from './audioGraph'
 import { fit } from './videoGraph'
+import { HZ } from './format'
 
 function motion(multiplier: number, duration: number, offset: number, fps: number) {
   if (multiplier === 1) return ''
@@ -77,5 +78,22 @@ export async function appendMainTrack(
     if (audioLabel) audio.push(audioLabel)
   }
   if (!video.length || !audio.length) throw new Error('片段不足一帧，请增加视频长度')
+  // An offline prefix can end between common frame/sample boundaries. The
+  // alignment lead is strictly before the output, never a replacement shot.
+  const { start } = timeline.clips[0]
+  if (start > 0) {
+    const frames = clock.frame(start)
+    const samples = Math.round(start * HZ)
+    if (!output.window || frames > output.window.fromFrame || samples > output.audioWindow!.first)
+      throw Error('选区前缺少有效片段')
+    if (frames) {
+      graph.push(`${video[0]}tpad=start_mode=clone:start=${frames},setpts=PTS-STARTPTS[alignedVideo]`)
+      video[0] = '[alignedVideo]'
+    }
+    if (samples) {
+      graph.push(`${audio[0]}adelay=${samples}S:all=1[alignedAudio]`)
+      audio[0] = '[alignedAudio]'
+    }
+  }
   joinClips(graph, video, audio, timeline, clock)
 }

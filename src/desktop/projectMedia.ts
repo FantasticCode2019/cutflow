@@ -30,7 +30,7 @@ export async function mediaFingerprint(path: string) {
   }
 }
 
-export type Relink = (path: string, changed: boolean, required: boolean) => Promise<string | 'skip' | null>
+export type Relink = (path: string, changed: boolean, required: boolean, ref: Asset) => Promise<string | null>
 
 export async function locateMedia(
   p: Project,
@@ -77,10 +77,16 @@ export async function locateMedia(
       if (candidate && (await matches(candidate)) === 'ok') file = candidate
       else {
         const required = used.has(ref.id)
-        const selected = await choose(ref.path, status === 'changed', required)
+        const selected = await choose(ref.path, status === 'changed', required, ref)
         signal.throwIfAborted()
         if (!selected) return null
         if (selected === 'skip' && !required) continue
+        if (selected === 'offline') {
+          // Preserve ordering without ever treating the stored path as an input.
+          kept.push(ref)
+          files.push('')
+          continue
+        }
         if ((await matches(selected)) !== 'ok')
           throw Error('所选文件与工程记录不匹配，请选择原始素材：' + win32.basename(ref.path))
         file = selected
@@ -109,6 +115,10 @@ async function* unavailableSources(p: Project, all: boolean, signal?: AbortSigna
   for (const asset of p.assets) {
     signal?.throwIfAborted()
     if (!all && !used.has(asset.id)) continue
+    if (asset.offline) {
+      yield asset
+      continue
+    }
     const actual = await mediaFingerprint(asset.path).catch(() => null)
     signal?.throwIfAborted()
     if (!actual || (asset.fingerprint && actual !== asset.fingerprint)) yield asset
@@ -124,6 +134,8 @@ export async function checkRecipeSources(p: Project, signal: AbortSignal) {
 }
 
 export async function checkSources(p: Project, all = false, signal?: AbortSignal) {
-  for await (const asset of unavailableSources(p, all, signal))
+  for await (const asset of unavailableSources(p, all, signal)) {
+    if (asset.offline) throw Error('素材离线，请先重新连接 · ' + asset.name)
     throw Error('素材已移动或内容已变更，请保存工程后重新打开并关联原片：' + basename(asset.path))
+  }
 }

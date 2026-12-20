@@ -4,7 +4,8 @@ import { checkTrackLocks, type TrackId } from '../core/trackLocks'
 import { blank } from '../core/document'
 import { appendEdit, openHistory, restoreEdit, type EditorHistory } from '../core/editorHistory'
 import { priorSteps, type Entry } from '../core/history'
-import type { Project } from '../core/types'
+import { reconnectHistory } from '../core/reconnect'
+import type { Asset, Project } from '../core/types'
 import type { useAssistantSession } from './useAssistantSession'
 import { useDraftBackup } from './useDraftBackup'
 import { useEditorPlayback } from './useEditorPlayback'
@@ -117,6 +118,18 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     }
   }
 
+  function reconnect(id: string, replacement: Asset) {
+    if (!isCurrent() || playback.candidate) return false
+    const next = reconnectHistory(state, id, replacement)
+    // Positions do not change on a relink. Mapping by the old asset ID
+    // would jump to zero while previewing the very shot we just repaired.
+    pause()
+    playback.clock.pause()
+    playback.clear()
+    publish(next)
+    return true
+  }
+
   function restore(index: number) {
     if (!isCurrent()) return
     pause()
@@ -177,6 +190,7 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     isCurrent,
     canReplace,
     replace,
+    reconnect,
     commit,
     restore,
     undo,

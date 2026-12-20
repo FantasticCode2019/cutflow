@@ -11,10 +11,12 @@ import type { QueueAction, QueueItem, QueueRequest } from '../core/exportQueue'
 import type { Project } from '../core/types'
 import { batchFile } from './delivery'
 import { validMedia } from './assetRegistry'
+import { canOpenOffline } from './offlineMedia'
 import { exportWindow } from '../core/exportRange'
 import { queuedBatch, publishNew } from './queuedBatch'
 import { ExportRecovery, maxBytes, maxJobs, type BatchCheckpoint, type StoredExport } from './exportRecovery'
 import { render } from './media/render'
+import { movieSources, requireOnline } from './media/renderInputs'
 import { checkSources } from './projectMedia'
 
 const active = (item: QueueItem) => item.status === 'waiting' || item.status === 'running'
@@ -33,9 +35,11 @@ function snapshot({ project, frames, quality, mode, platform, selection, encodin
   checkQuality(quality)
   delivery(project, platform)
   const timeline = checkProject(project)
-  if (selection !== undefined)
+  if (selection !== undefined && mode === 'batch')
     exportWindow(timeline.duration, projectEncoding(project, encoding).fps, selection, mode)
   if (mode !== 'batch' && !timeline.duration) throw Error('没有可导出的视频')
+  if (mode !== 'batch')
+    movieSources(project.assets, timeline, projectEncoding(project, encoding).fps, selection)
   const data = JSON.stringify({
     ...project,
     operations: project.operations.map(({ prompt, ...op }) => op),
@@ -115,7 +119,9 @@ async function execute(
       progress,
       job.batchInputs,
     )
-  await checkSources(project, false, signal)
+  const timeline = checkProject(project)
+  const assets = movieSources(project.assets, timeline, encoding.fps, job.item.selection)
+  await checkSources({ ...project, assets }, false, signal)
   signal.throwIfAborted()
 
   // render() protects its own output, which here is a staging file. Check the
@@ -124,6 +130,7 @@ async function execute(
   if (previous) {
     for (const asset of project.assets) {
       signal.throwIfAborted()
+      if (asset.offline) continue
       const info = await stat(asset.path, { bigint: true })
       if (previous.dev === info.dev && previous.ino === info.ino)
         throw Error('导出路径与原始素材相同，请选择其他位置')
@@ -133,18 +140,14 @@ async function execute(
   const movie = join(stage, 'movie.mp4')
   let recipe: string | undefined
   try {
-    await render(
-      project,
-      checkProject(project),
-      movie,
-      frameSize(project, quality),
-      images,
-      progress,
-      signal,
-      { ...template, background: true, encoding, selection: job.item.selection },
-    )
+    await render(project, timeline, movie, frameSize(project, quality), images, progress, signal, {
+      ...template,
+      background: true,
+      encoding,
+      selection: job.item.selection,
+    })
     signal.throwIfAborted()
-    await checkSources(project, false, signal)
+    await checkSources({ ...project, assets }, false, signal)
     signal.throwIfAborted()
     if (mode === 'flat') {
       const output = path + '.' + randomUUID().slice(0, 8) + '.json'
@@ -184,6 +187,8 @@ function makeJob(
     throw Error('请选择有效的导出路径')
   path = resolve(path)
   const saved = snapshot(request)
+  if (mode !== 'batch' && project.assets.some((a) => key(a.path) === key(path)))
+    throw Error('导出路径与原始素材相同，请选择其他位置')
   if (mode !== 'batch' && request.batchInputs !== undefined) throw Error('仅批量导出可指定素材')
   // Before selection support, every visual source was an output. Preserve
   // that original order on recovery so existing checkpoints never shift.
@@ -193,6 +198,7 @@ function makeJob(
       : undefined
   const inputs = mode === 'batch' ? batchAssets(project, request.batchInputs ?? previous) : []
   if (mode === 'batch' && !inputs.length) throw Error('请先选择要批量处理的视频或图片')
+  requireOnline(inputs, '批量导出')
   const batchNames = inputs.map((a) => a.name)
   return {
     item: {
@@ -209,7 +215,7 @@ function makeJob(
       progress: 0,
     },
     snapshot: saved,
-    sources: project.assets.map((a) => a.path),
+    sources: project.assets.filter((a) => !a.offline).map((a) => a.path),
     batchNames,
     ...(mode === 'batch' && { batchInputs: inputs.map((a) => a.id) }),
     restored: !!metadata,
@@ -262,9 +268,9 @@ function validateStored(record: StoredExport) {
     throw Error('导出记录不完整')
   for (const a of record.request.project.assets) {
     if (
-      !validMedia(a.path) ||
-      !a.fingerprint ||
-      !/^[a-f0-9]{64}$/.test(a.fingerprint) ||
+      (a.offline === true
+        ? !canOpenOffline(a)
+        : !validMedia(a.path) || !a.fingerprint || !/^[a-f0-9]{64}$/.test(a.fingerprint)) ||
       typeof a.name !== 'string' ||
       typeof a.id !== 'string' ||
       !['audio', 'video'].includes(a.kind) ||

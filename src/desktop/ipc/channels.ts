@@ -30,6 +30,8 @@ export const requests = {
   smoothPreview: 'smooth-preview',
   pick: 'pick',
   gifBytes: 'gif-bytes',
+  scanOffline: 'scan-offline',
+  connectOffline: 'connect-offline',
   brandLibrary: 'brand-library',
   loadBrand: 'load-brand',
   builtinSticker: 'builtin-sticker',

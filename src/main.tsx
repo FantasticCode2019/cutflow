@@ -39,6 +39,7 @@ const Variants = lazy(() => import('./ui/Variants'))
 const Recent = lazy(() => import('./ui/Recent').then((m) => ({ default: m.Recent })))
 import { useEditorProject } from './ui/useEditorProject'
 import { useTimelineClipboard } from './ui/useTimelineClipboard'
+import { offlineActions } from './ui/offlineActions'
 import { useBrandLibrary } from './ui/useBrandLibrary'
 import { useProjectFiles } from './ui/useProjectFiles'
 import { useAssistantActivity } from './ui/useAssistantActivity'
@@ -520,7 +521,7 @@ function App() {
         loading ||
         e.isComposing ||
         e.defaultPrevented ||
-        document.querySelector('dialog .word-editor')
+        document.querySelector('dialog .word-editor, dialog .offline-files')
       )
         return
       if (e.key === 'Escape') {
@@ -730,6 +731,7 @@ function App() {
       </div>
       <div className="workspace">
         <Library
+          offline={offlineActions(api, editor, clipboard.clear, report, notify)}
           brand={brand}
           project={p}
           scenesOpen={dialog === 'scenes'}

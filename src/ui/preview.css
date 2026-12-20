@@ -1,3 +1,28 @@
+.screen > .preview-offline:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  background: var(--stage);
+  color: var(--muted);
+  pointer-events: none;
+}
+.preview-offline svg {
+  color: var(--danger);
+  width: 26px;
+  height: 26px;
+}
+.preview-offline strong {
+  color: var(--ink);
+}
+.preview-offline span {
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .screen > .preview-overlay {
   z-index: 1;
   visibility: hidden;

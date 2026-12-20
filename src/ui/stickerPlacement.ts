@@ -99,7 +99,7 @@ export function stickerPlacement(
         saveStickers('recent', [key, ...storedStickers('recent').filter((k) => k !== key)].slice(0, 40))
         return true
       }
-      const asset = project.assets.find((a) => isStickerAsset(a) && stickerId(a) === key)
+      const asset = project.assets.find((a) => !a.offline && isStickerAsset(a) && stickerId(a) === key)
       if (asset) place(asset)
       else if (stickerCatalog.some((s) => s.key === key)) void files({ builtin: key, place })
       else {

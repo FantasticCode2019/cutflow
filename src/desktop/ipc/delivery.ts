@@ -12,6 +12,7 @@ import { checkQuality, frameSize, type Quality } from '../../core/frameSize'
 import { batchAssets } from '../../core/mediaRoles'
 import { exportWarning } from '../exportSpace'
 import { render } from '../media/render'
+import { movieSources, requireOnline } from '../media/renderInputs'
 import { packageProject } from '../portable'
 import { batchExport, proof } from '../delivery'
 import { checkSources } from '../projectMedia'
@@ -33,7 +34,7 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
       selection?: [number, number],
     ) =>
       job('proof', async (signal, send) => {
-        registry.hydrate(p)
+        registry.hydrate(p, true)
         let stats: ProofStats | undefined
         const path = await proof(
           p,
@@ -149,13 +150,15 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
   handle('enqueueExport', (request: QueueRequest) =>
     job('export', async (signal) => {
       const { project, mode, quality, platform } = request
-      const timeline = registry.hydrate(project)
+      const timeline = registry.hydrate(project, true)
       checkQuality(quality)
       const encoding = projectEncoding(project, request.encoding)
-      if (request.selection !== undefined)
+      if (request.selection !== undefined && mode === 'batch')
         exportWindow(timeline.duration, encoding.fps, request.selection, mode)
       if (!timeline.duration || !['movie', 'batch', 'flat'].includes(mode)) throw Error('无效的导出设置')
       delivery(project, platform)
+      if (mode === 'batch') requireOnline(batchAssets(project, request.batchInputs), '批量导出')
+      else movieSources(project.assets, timeline, encoding.fps, request.selection)
       const path = await location(
         project,
         quality,
@@ -175,12 +178,14 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
   )
   handle('batch', (p: Project, q: Quality, id: string, encoding?: Encoding, inputs?: string[]) =>
     job('export', async (signal, send) => {
-      registry.hydrate(p)
+      registry.hydrate(p, true)
       checkQuality(q)
       encoding = projectEncoding(p, encoding)
+      const assets = batchAssets(p, inputs)
+      requireOnline(assets, '批量导出')
       const dir = await location(p, q, id, encoding, true, signal, undefined, inputs)
       if (!dir) return null
-      await checkSources({ ...p, assets: batchAssets(p, inputs) }, true, signal)
+      await checkSources({ ...p, assets }, true, signal)
       return batchExport(p, dir, q, id, (v) => send('progress', v), signal, false, encoding, inputs)
     }),
   )
@@ -196,17 +201,17 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
       selection?: [number, number],
     ) =>
       job('export', async (signal, send) => {
-        const timeline = registry.hydrate(p)
+        const timeline = registry.hydrate(p, true)
         const { template, project } = delivery(p, platform)
         checkQuality(quality)
         const settings = projectEncoding(p, encoding)
-        if (selection !== undefined) exportWindow(timeline.duration, settings.fps, selection)
+        const assets = movieSources(project.assets, timeline, settings.fps, selection)
         if (!timeline.duration) throw Error('无效的导出设置')
         const filePath = await location(p, quality, platform, settings, false, signal, selection)
         if (!filePath) return null
         signal.throwIfAborted()
         return withDestination(filePath, async () => {
-          await checkSources(project, false, signal)
+          await checkSources({ ...project, assets }, false, signal)
           await render(
             project,
             timeline,

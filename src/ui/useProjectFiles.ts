@@ -207,7 +207,9 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
         unused = files
         if (id !== importId.current || !isCurrent() || !files.length) return
         if (!files.every(isStickerAsset)) throw Error('请选择静态图片或 GIF 贴纸')
-        const seen = new Set(p.assets.filter(isStickerAsset).map((a) => a.fingerprint ?? a.path))
+        const seen = new Set(
+          p.assets.filter((a) => !a.offline && isStickerAsset(a)).map((a) => a.fingerprint ?? a.path),
+        )
         const added = files.filter((a) => {
           const key = a.fingerprint ?? a.path
           if (seen.has(key)) return false

@@ -9,6 +9,7 @@ import type { Project } from '../core/types'
 import { batchFile } from './delivery'
 import type { BatchCheckpoint } from './exportRecovery'
 import { render } from './media/render'
+import { requireOnline } from './media/renderInputs'
 import { checkSources, mediaFingerprint } from './projectMedia'
 
 // A hard link publishes a complete file only if the destination is still free.
@@ -47,6 +48,10 @@ export async function queuedBatch(
   inputs?: string[],
 ) {
   const docs = batchProjects(project, inputs)
+  requireOnline(
+    docs.flatMap((doc) => doc.assets),
+    '批量导出',
+  )
   verify()
   if (!state) {
     const dir = await mkdtemp(join(item.path, 'Cutflow-'))

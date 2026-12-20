@@ -70,6 +70,7 @@ jobs:
             npm run test:mcp-server
             npm run test:project-conflict
             npm run test:proposal-review
+            npm run test:offline-media
             npm run test:brand-library
             npm run test:stickers
             npm run test:automation-ui

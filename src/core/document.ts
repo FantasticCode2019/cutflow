@@ -110,12 +110,14 @@ export function serialize(project: Project) {
             ? 2
             : 1,
       ),
-      assets: project.assets.map(({ id, path, fingerprint, duration, recording }) => ({
-        id,
-        path,
-        ...(fingerprint ? { fingerprint, duration } : {}),
-        recording: recording || undefined,
-      })),
+      assets: project.assets.map(
+        ({ id, path, fingerprint, duration, recording, kind, width, height, fps, hasAudio, still, gif }) => ({
+          id,
+          path,
+          ...(fingerprint ? { fingerprint, duration, kind, width, height, fps, hasAudio, still, gif } : {}),
+          recording: recording || undefined,
+        }),
+      ),
     },
     null,
     2,

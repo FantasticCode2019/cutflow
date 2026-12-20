@@ -41,6 +41,7 @@ type Send = <K extends 'status' | 'strip' | 'peaks'>(name: K, data: Payloads[K])
 export class AssetRegistry {
   readonly paths = new Map<string, string>()
   readonly assets = new Map<string, Asset>()
+  private readonly placeholders = new Map<string, Asset>()
   private readonly tasks = new Map<string, AbortController>()
   private readonly closing = new AbortController()
   private readonly pending = new Set<Promise<unknown>>()
@@ -218,9 +219,34 @@ export class AssetRegistry {
     for (const [id, task] of this.tasks) if (!keep.has(id)) task.abort()
   }
 
-  hydrate(p: Project): Timeline {
+  // A missing reference is never a file capability. Keep it out of both
+  // assets (media jobs) and paths (the renderer's local media protocol).
+  registerOffline(asset: Asset, signal: AbortSignal) {
+    signal.throwIfAborted()
+    if (!asset.offline || this.tasks.has(asset.id)) throw Error('无效的离线素材')
+    const lifetime = new AbortController()
+    this.tasks.set(asset.id, lifetime)
+    this.placeholders.set(asset.id, asset)
+    AbortSignal.any([lifetime.signal, this.closing.signal, signal]).addEventListener(
+      'abort',
+      () => {
+        this.tasks.delete(asset.id)
+        this.placeholders.delete(asset.id)
+      },
+      { once: true },
+    )
+  }
+
+  offlineAsset(id: string) {
+    const asset = this.placeholders.get(id)
+    if (!asset) throw Error('该离线素材已失效，请刷新工程')
+    return asset
+  }
+
+  hydrate(p: Project, allowOffline = false): Timeline {
     p.assets = p.assets.map((a) => {
-      const asset = this.assets.get(a.id)
+      const asset = this.assets.get(a.id) ?? this.placeholders.get(a.id)
+      if (asset?.offline && !allowOffline) throw Error('素材离线，请先重新连接 · ' + asset.name)
       if (!asset) throw Error('请重新导入素材')
       return asset
     })

@@ -27,6 +27,7 @@ export const jobChannels = [
   'recipe-check',
   'import',
   'brand',
+  'reconnect',
   'sync',
   'proof',
   'voice-preview',
@@ -44,6 +45,8 @@ export interface Bridge {
   brandLibrary(
     command: import('./brandLibrary').BrandCommand,
   ): Promise<import('./brandLibrary').BrandItem[] | null>
+  scanOffline(ids: string[]): Promise<{ id: string; name: string }[] | null>
+  connectOffline(id: string, matched: boolean): Promise<Asset | null>
   loadBrand(id: string, currentCount: number, candidates?: string[]): Promise<Asset>
   readonly appleSilicon: boolean
   appVersion(): Promise<string>

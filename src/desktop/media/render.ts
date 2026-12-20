@@ -9,16 +9,22 @@ import { captionTrack } from './captions'
 import { resolveOutput, type RenderOptions } from './output'
 import { encodeComposition } from './encode'
 import { applyWindow, createRenderGraph } from './renderGraph'
+import { renderInputs, requireOnline } from './renderInputs'
+import { HZ } from './format'
 import { appendMainTrack } from './mainTrack'
 import { appendOverlays, appendManifest } from './videoGraph'
 import { appendMusic } from './audioGraph'
 
 async function protectSources(assets: Asset[], destination: string) {
+  const target = resolve(destination).normalize('NFC').toLowerCase()
+  if (assets.some((a) => resolve(a.path).normalize('NFC').toLowerCase() === target))
+    throw new Error('导出路径与原始素材相同，请选择其他位置')
   const output = await stat(destination).catch((err: NodeJS.ErrnoException) => {
     if (err.code !== 'ENOENT') throw err
   })
   if (!output) return
   for (const asset of assets) {
+    if (asset.offline) continue
     const source = await stat(asset.path)
     if (output.dev === source.dev && output.ino === source.ino)
       throw new Error('导出路径与原始素材相同，请选择其他位置')
@@ -38,10 +44,26 @@ export async function render(
   signal.throwIfAborted()
   const output = resolveOutput(timeline, size, options)
   const { width, height, clock } = output
+  const fades = timeline.fades
+  const scope = renderInputs(project.assets, timeline, clock, output.window)
+  const sources = project.assets.filter((a) => scope.ids.has(a.id))
+  requireOnline(sources, options.selection ? '选区' : options.preview ? '合成预览' : '全片')
+  timeline = scope.timeline
+  if (scope.origin && output.window && output.audioWindow) {
+    const samples = Math.round((scope.origin * HZ) / clock.fps)
+    output.window = {
+      fromFrame: output.window.fromFrame - scope.origin,
+      toFrame: output.window.toFrame - scope.origin,
+    }
+    output.audioWindow = {
+      first: output.audioWindow.first - samples,
+      after: output.audioWindow.after - samples,
+    }
+  }
   await protectSources(project.assets, destination)
-  const plan = createRenderGraph(project.assets, timeline, output)
+  const plan = createRenderGraph(sources, timeline, output)
   await appendMainTrack(plan, (asset, from) => seekStart(asset, from, signal), options.crop)
-  let picture = appendOverlays(plan)
+  let picture = appendOverlays(plan, fades, scope.origin)
   const mix = appendMusic(plan)
   const { assets, graph, inputs, addInput, span } = plan
 

@@ -34,7 +34,7 @@ function catalog(assets: Asset[], brand: BrandItem[]): Item[] {
   const imported = new Map<string, Item>()
   const bundled = new Map<string, Asset>()
   for (const asset of assets) {
-    if (!isStickerAsset(asset)) continue
+    if (asset.offline || !isStickerAsset(asset)) continue
     const stock = packagedSticker(asset)
     if (stock) {
       bundled.set(stock.key, asset)

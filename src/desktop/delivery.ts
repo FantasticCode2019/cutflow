@@ -1,14 +1,15 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { mkdir, mkdtemp, stat, readdir, unlink, utimes } from 'node:fs/promises'
-import type { Project, Timeline } from '../core/types'
+import type { Project } from '../core/types'
 import { editFps } from '../core/editClock'
 import { checkProject } from '../core/document'
 import { batchProjects, delivery } from '../core/delivery'
-import { projectEncoding, type Encoding } from '../core/encoding'
+import { frameClock, projectEncoding, type Encoding } from '../core/encoding'
 import { checkQuality, frameSize, type Quality } from '../core/frameSize'
 import { binary, run } from './media/runtime'
 import { render } from './media/render'
+import { renderInputs, requireOnline } from './media/renderInputs'
 import { proofPlan, type ProofStats } from '../core/proof'
 import { graphicCues } from '../core/graphics'
 import { joinProofs } from './proofMux'
@@ -37,6 +38,10 @@ export async function batchExport(
   const settings = projectEncoding(p, encoding)
   const jobs = batchProjects(delivery(p, id).project, batchInputs)
   if (!jobs.length) throw Error('请先导入视频')
+  requireOnline(
+    jobs.flatMap((doc) => doc.assets),
+    '批量导出',
+  )
   const dir = await mkdtemp(join(folder, 'Cutflow-'))
   for (const [i, doc] of jobs.entries()) {
     signal.throwIfAborted()
@@ -76,13 +81,6 @@ async function pruneProofs(dir: string, keep: string) {
     size += f.size
     if (size > 1024 ** 3 && f.file !== keep) await unlink(f.file).catch(() => {})
   }
-}
-function inputs(t: Timeline) {
-  const ids = new Set<string>()
-  for (const list of [t.clips, t.music, t.overlays, t.effects]) {
-    for (const item of list ?? []) if (item.assetId) ids.add(item.assetId)
-  }
-  return ids
 }
 
 async function sourceVersion(file: string) {
@@ -171,9 +169,11 @@ export async function proof(
     .update('proof-grid-v2')
     .update(binary('ffmpeg'))
     .update(JSON.stringify({ platform, quality, template, size, scale }))
-  const ids = plan.parts.map((part) => inputs(part.timeline))
+  const clock = frameClock(projectEncoding(project).fps)
+  const ids = plan.parts.map((part) => renderInputs(project.assets, part.timeline, clock, part.window).ids)
   const used = new Set(ids.flatMap((set) => [...set]))
   const assets = project.assets.filter((a) => used.has(a.id))
+  requireOnline(assets, selection ? '预览选区' : '全片预览')
   const versions = new Map<string, { path: string; version: string }>()
   const sources = new Map<string, string>()
   for (const a of assets) {

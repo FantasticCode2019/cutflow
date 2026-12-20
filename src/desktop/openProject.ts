@@ -7,6 +7,7 @@ import type { Asset, Project } from '../core/types'
 import { retainRoles } from '../core/mediaRoles'
 import { locateMedia, verifyLoaded, type Relink } from './projectMedia'
 import { maxFileBytes } from './projectStore'
+import { makeOffline } from './offlineMedia'
 import { validMedia } from './assetRegistry'
 
 // One import lifetime covers file reads, relinking, all media and final
@@ -14,6 +15,7 @@ import { validMedia } from './assetRegistry'
 export async function openProject(
   file: string,
   registry: {
+    registerOffline?(asset: Asset, signal: AbortSignal): void
     validatePaths?(files: string[]): Promise<void>
     ingest(files: string[], signal: AbortSignal, saved?: Asset[]): Promise<Asset[]>
   },
@@ -80,13 +82,23 @@ export async function openProject(
   if (registry.validatePaths) await registry.validatePaths(p.assets.map((a) => a.path))
   const found = await locateMedia(p, validMedia, chooseOriginal, signal)
   if (!found) return null
-  const loaded = await registry.ingest(found.files, signal, found.kept)
-  verifyLoaded(found.kept, loaded)
+  const ready = found.kept.filter((_, i) => found.files[i])
+  const online = ready.length ? await registry.ingest(found.files.filter(Boolean), signal, ready) : []
+  verifyLoaded(ready, online)
+  let cursor = 0
+  const loaded = found.kept.map((ref, i) => {
+    if (found.files[i]) return online[cursor++]
+    if (!registry.registerOffline) throw Error('此模式无法离线打开工程')
+    const placeholder = makeOffline(ref)
+    registry.registerOffline(placeholder, signal)
+    return placeholder
+  })
   loaded.forEach((a, i) => {
     if (a.kind === 'audio' && found.kept[i].recording === true) a.recording = true
   })
   const relinked =
-    found.kept.length !== p.assets.length || found.kept.some((a, i) => a.path !== found.files[i])
+    found.kept.length !== p.assets.length ||
+    found.kept.some((a, i) => found.files[i] && a.path !== found.files[i])
   if (p.mediaRoles !== undefined && found.kept.length !== p.assets.length)
     p.mediaRoles = retainRoles(p, new Set(found.kept.map((a) => a.id)))
   p.assets = found.kept

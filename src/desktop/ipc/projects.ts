@@ -6,6 +6,8 @@ import type { Project } from '../../core/types'
 import type { SavedStep } from '../../core/history'
 import { prepareRecipe } from '../../core/interchange'
 import { checkRecipeSources, checkSources, type Relink } from '../projectMedia'
+import { canOpenOffline } from '../offlineMedia'
+import { registerReconnect } from './reconnect'
 import { extensions } from '../assetRegistry'
 import { openProject } from '../openProject'
 import { compareProjectFile, saveProjectFile, maxFileBytes } from '../projectStore'
@@ -14,24 +16,35 @@ import { safeName, checkDestination } from './context'
 import type { DesktopContext } from './context'
 
 export function registerProjects({ router, jobs, win, registry, store }: DesktopContext) {
+  registerReconnect({ router, jobs, win, registry })
   const { handle } = router
   const { run: job } = jobs
-  const chooseOriginal =
-    (signal: AbortSignal): Relink =>
-    async (path, changed, required) => {
+  function chooseOriginal(signal: AbortSignal): Relink {
+    let leaveOffline = false
+    return async (path, changed, required, ref) => {
       signal.throwIfAborted()
+      const mayDefer = canOpenOffline(ref)
+      if (leaveOffline && mayDefer) return 'offline'
+      const buttons = ['选择原片', '取消打开']
+      if (!required) buttons.push('跳过此素材')
+      if (mayDefer) buttons.push('离线打开')
       const { response } = await dialog.showMessageBox(win, {
         type: 'warning',
         message: changed ? '素材内容已变更，请重新关联原片' : '找不到原始素材',
         detail:
           path +
           '\n选择原片后，同目录下内容匹配的其他素材会自动关联。' +
-          (required ? '' : '\n当前工程和所有方案均未使用此素材，可以跳过。'),
-        buttons: required ? ['选择原片', '取消打开'] : ['选择原片', '取消打开', '跳过此素材'],
+          (required ? '' : '\n当前工程和所有方案均未使用此素材，可以跳过。') +
+          (mayDefer ? '\n离线打开会保留缺失素材的时长和切点，可在素材库中集中重新连接。' : ''),
+        buttons,
         cancelId: 1,
       })
       signal.throwIfAborted()
-      if (response === 2) return 'skip'
+      if (buttons[response] === '离线打开') {
+        leaveOffline = true
+        return 'offline'
+      }
+      if (buttons[response] === '跳过此素材') return 'skip'
       if (response !== 0) return null
       const { filePaths } = await dialog.showOpenDialog(win, {
         title: '重新关联素材',
@@ -40,11 +53,12 @@ export function registerProjects({ router, jobs, win, registry, store }: Desktop
       })
       return filePaths[0] ?? null
     }
+  }
   const projects = [{ name: 'Cutflow 工程', extensions: ['cutflow'] }]
   handle('recent', () => store.list())
   handle('forget', (key: string) => store.forget(key))
   handle('backup', (key: string, p: Project, steps: SavedStep[]) => {
-    registry.hydrate(p)
+    registry.hydrate(p, true)
     return store.backup(key, p, steps)
   })
   async function readProject(file: string, signal: AbortSignal, draft = false, expected?: string) {
@@ -76,7 +90,7 @@ export function registerProjects({ router, jobs, win, registry, store }: Desktop
     }),
   )
   handle('save', async (p: Project, steps: SavedStep[], origin) => {
-    registry.hydrate(p)
+    registry.hydrate(p, true)
     const name = safeName(p.name)
     // Use the actual name chosen for a copy. Only suggest paths recorded
     // by the main process, never arbitrary locations supplied over IPC.

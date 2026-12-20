@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Film,
   Import,
+  Link2Off,
   Maximize,
   Pause,
   Play,
@@ -84,6 +85,7 @@ function player(
   error: (v: string) => void,
 ) {
   const videos = [...screen.querySelectorAll<HTMLVideoElement>(':scope > video')]
+  const placeholder = screen.querySelector<HTMLElement>('.preview-offline')!
   const overlay = screen.querySelector<HTMLVideoElement>('.preview-overlay')
   const fade = screen.querySelector<HTMLElement>('.preview-fade')
   const canvas = screen.querySelector<HTMLCanvasElement>(':scope > canvas')!
@@ -93,7 +95,12 @@ function player(
   const captionAt = playbackIndex(t.captions)
   let shown: (typeof inserts)[number] | undefined
   const byId = new Map(assets.map((a) => [a.id, a]))
-  const { separate, lanes } = recordingPlayback(t, byId)
+  // A transition can synthesize an extra original-sound lane. Only online
+  // recordings can supply that lane, even when a missing shot had audio.
+  const { separate, lanes } = recordingPlayback(
+    t,
+    new Map(assets.filter((a) => !a.offline).map((a) => [a.id, a])),
+  )
   const channel = (takes: Timeline['music'], loop: boolean) => {
     const el = new Audio()
     el.loop = loop
@@ -111,6 +118,7 @@ function player(
     caption = '',
     running = false
   const current = () => videos[front]
+  let offlineSince: number | undefined
   const stop = () => {
     running = false
     cancelAnimationFrame(frame)
@@ -181,7 +189,7 @@ function player(
     clock.tick(time)
     indicator.textContent = stamp(time)
     const clip = t.clips[index]
-    if (clip?.motion) {
+    if (clip?.motion && offlineSince === undefined) {
       const range = clip.motionRange ?? clip
       const progress = (time - range.start) / (range.end - range.start)
       const zoom = clip.zoom * (1 + (clip.motion - 1) * progress)
@@ -216,15 +224,13 @@ function player(
     syncAudio(time, force)
   }
   function load(v: HTMLMediaElement, assetId: string, position: number) {
-    const url = byId.get(assetId)!.url
+    const asset = byId.get(assetId)!
+    if (asset.offline) return
+    const url = asset.url
     if (v.src !== url) v.src = url
     if (Math.abs(v.currentTime - position) > 0.001) v.currentTime = position
   }
-  // Prepare the next discontinuous source in the spare decoder. Continuous
-  // boundaries (volume, speed, split) stay on the same media clock.
-  function show(n: number, time: number, advance = false) {
-    const c = t.clips[n]
-    if (!c) return
+  function showVideo(c: Timeline['clips'][number], time: number, advance: boolean) {
     const prev = t.clips[index]
     const continuous = advance && prev?.assetId === c.assetId && Math.abs(prev.out - c.in) < 0.0001
     if (!continuous) {
@@ -247,6 +253,24 @@ function player(
     v.volume = c.volume
     v.muted = muted || separate.has(c)
     if (running && v.paused) start(v)
+  }
+  // Prepare the next discontinuous source in the spare decoder. Continuous
+  // boundaries (volume, speed, split) stay on the same media clock.
+  function show(n: number, time: number, advance = false) {
+    const c = t.clips[n]
+    if (!c) return
+    const asset = byId.get(c.assetId)!
+    placeholder.hidden = !asset.offline
+    if (asset.offline) {
+      offlineSince = performance.now() - time * 1000
+      mainFrames.setSource()
+      current().pause()
+      videos[0].style.visibility = videos[1].style.visibility = 'hidden'
+      placeholder.querySelector('span')!.textContent = asset.name
+    } else {
+      offlineSince = undefined
+      showVideo(c, time, advance)
+    }
     if (index !== n) {
       index = n
       const next = t.clips[n + 1]
@@ -262,6 +286,17 @@ function player(
   }
   function loop() {
     if (!running) return
+    if (offlineSince !== undefined) {
+      // Placeholder playback uses output seconds. The timeline has already
+      // accounted for speed edits, cuts and the overlap of the next shot.
+      const now = Math.min(t.duration, (performance.now() - offlineSince) / 1000)
+      const target = clipAt(t, now)
+      if (now >= t.duration) stop()
+      if (target !== index) show(target, now)
+      else update(now)
+      if (running) frame = requestAnimationFrame(loop)
+      return
+    }
     const v = current(),
       c = t.clips[index]
     if (!v.seeking && t.transitions?.length) {
@@ -294,7 +329,8 @@ function player(
     if (clock.time >= t.duration - 0.001) seek(0)
     running = true
     onPlaying(true)
-    start(current())
+    if (offlineSince !== undefined) offlineSince = performance.now() - clock.time * 1000
+    else start(current())
     syncOverlay(clock.time, true)
     syncAudio(clock.time, true)
     frame = requestAnimationFrame(loop)
@@ -306,6 +342,7 @@ function player(
     if (playing) clock.play()
   } else {
     stop()
+    placeholder.hidden = true
     update(0)
     for (const video of videos) {
       video.style.visibility = 'hidden'
@@ -353,7 +390,18 @@ export function Preview({
   const [muted, setMuted] = useState(false),
     [playing, setPlaying] = useState(false)
   const size = frameSize(p, 720)
-  const quality = usePlaybackQuality(screen, t, p.assets, clock, playing)
+  // Keep the main track and the edit clock intact. Offline overlays and
+  // sounds are also excluded from decoder preloading and proxy lookahead.
+  const playable = useMemo(() => {
+    const missing = new Set(p.assets.filter((a) => a.offline).map((a) => a.id))
+    if (!missing.size) return t
+    return {
+      ...t,
+      overlays: t.overlays?.filter((o) => !missing.has(o.assetId)),
+      music: t.music.filter((m) => !missing.has(m.assetId)),
+    }
+  }, [p.assets, t])
+  const quality = usePlaybackQuality(screen, playable, p.assets, clock, playing)
   const mainFrames = useMemo(() => new PreviewFrames(), [t])
   function playbackError(message: string) {
     if (quality.media === p.assets) return error(message)
@@ -363,7 +411,7 @@ export function Preview({
   useLayoutEffect(() => {
     const layer = screen.current!
     return player(
-      t,
+      playable,
       quality.media,
       clock,
       layer,
@@ -374,7 +422,7 @@ export function Preview({
       setPlaying,
       playbackError,
     )
-  }, [t, muted, size.width, size.height, quality.media])
+  }, [playable, muted, size.width, size.height, quality.media])
   const step = (d: number) => {
     clock.pause()
     clock.seek(stepFrame(t, clock.time, d))
@@ -465,12 +513,17 @@ export function Preview({
         >
           <video playsInline preload="auto" />
           <video playsInline preload="auto" />
-          {t.overlays?.some((item) => !item.layer) && (
+          <div className="preview-offline" hidden role="status">
+            <Link2Off />
+            <strong>素材离线</strong>
+            <span />
+          </div>
+          {playable.overlays?.some((item) => !item.layer) && (
             <video className="preview-overlay" playsInline preload="auto" muted />
           )}
-          {!!t.overlays?.length && (
+          {!!playable.overlays?.length && (
             <LayerCanvas
-              timeline={t}
+              timeline={playable}
               mainFrames={mainFrames}
               assets={quality.media}
               frame={size}

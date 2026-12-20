@@ -18,6 +18,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import OfflineMedia from './OfflineMedia'
 import type { useBrandLibrary } from './useBrandLibrary'
 import { mediaRoles, type MediaRole } from '../core/mediaRoles'
 import { isStickerAsset } from '../core/stickers'
@@ -32,6 +33,7 @@ import './visualSearch.css'
 const BrandLibrary = lazy(() => import('./BrandLibrary'))
 export type LibraryPage = 'assets' | 'stickers' | 'script' | 'versions'
 interface Props {
+  offline: Pick<React.ComponentProps<typeof OfflineMedia>, 'scan' | 'connect' | 'pause'>
   brand: ReturnType<typeof useBrandLibrary>
   project: Project
   pick: () => void
@@ -54,6 +56,7 @@ interface Props {
   appendScene?: AppendScene
 }
 export function Library({
+  offline,
   brand,
   project: p,
   pick,
@@ -88,7 +91,8 @@ export function Library({
   const inferred = useMemo(() => mediaRoles({ ...p, mediaRoles: undefined }), [p])
   const roles = useMemo(() => (p.mediaRoles ? mediaRoles(p) : inferred), [p, inferred])
   const videos = useMemo(
-    () => p.assets.filter((a) => a.kind === 'video' && !a.still && roles.get(a.id) !== 'sticker'),
+    () =>
+      p.assets.filter((a) => !a.offline && a.kind === 'video' && !a.still && roles.get(a.id) !== 'sticker'),
     [p.assets, roles],
   )
   const [analyses, remember] = useState<SceneAnalysis[]>([])
@@ -157,12 +161,15 @@ export function Library({
           </button>
         </div>
       )}
+      {page === 'assets' && !shared && (
+        <OfflineMedia assets={p.assets.filter((a) => a.offline)} disabled={!setRole} {...offline} />
+      )}
       {page !== 'assets' ? (
         children
       ) : shared ? (
         <Suspense fallback={<span role="status">打开品牌库…</span>}>
           <BrandLibrary
-            assets={p.assets}
+            assets={p.assets.filter((a) => !a.offline)}
             items={brand.items}
             disabled={brand.busy || !setRole}
             update={brand.update}
@@ -301,6 +308,7 @@ export function Library({
                     </small>
                   </div>
                   <span>
+                    {a.offline && '离线 · '}
                     {roles.get(a.id) === 'sticker'
                       ? '贴纸 · '
                       : a.kind === 'video' && !p.sequence.includes(a.id) && roles.get(a.id) !== 'main'

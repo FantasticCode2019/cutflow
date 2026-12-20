@@ -45,7 +45,7 @@ export function usePlaybackQuality(
   // Proxy records are never added to a project or sent to the export API.
   // Retire references when the media library changes.
   useEffect(() => {
-    const ids = new Set(assets.map((a) => a.id))
+    const ids = new Set(assets.filter((a) => !a.offline).map((a) => a.id))
     update((current) =>
       [...current.keys()].every((id) => ids.has(id))
         ? current
@@ -64,6 +64,7 @@ export function usePlaybackQuality(
         .filter(
           (a) =>
             a.kind === 'video' &&
+            !a.offline &&
             !a.still &&
             !a.gif &&
             (Math.max(a.width, a.height) > 640 || Math.min(a.width, a.height) > 360),
@@ -129,7 +130,7 @@ export function usePlaybackQuality(
   const media = useMemo(
     () =>
       low && playing && proxies.size
-        ? assets.map((a) => (proxies.has(a.id) ? { ...a, url: proxies.get(a.id)! } : a))
+        ? assets.map((a) => (!a.offline && proxies.has(a.id) ? { ...a, url: proxies.get(a.id)! } : a))
         : assets,
     [low, playing, assets, proxies],
   )

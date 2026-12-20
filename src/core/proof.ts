@@ -74,7 +74,9 @@ function guards(t: Timeline, total: number) {
   return result
 }
 
-function slice(t: Timeline, first: number, after: number): Timeline {
+// Callers must place the origin on an exact frame and audio sample. Preserve
+// the original phase of media, motion and pre-rendered graphic bitmap keys.
+export function sliceTimeline(t: Timeline, first: number, after: number, fps = 30): Timeline {
   const from = first / fps,
     to = after === Math.round(t.duration * fps) ? t.duration : after / fps
   if (!first && to === t.duration) return t
@@ -83,7 +85,7 @@ function slice(t: Timeline, first: number, after: number): Timeline {
   const rebase = (time: number) => {
     const local = time - from
     for (const rate of [fps, 48_000]) {
-      const delta = Math.round(time * rate) - first * (rate / fps) - Math.round(local * rate)
+      const delta = Math.round(time * rate) - Math.round(first * (rate / fps)) - Math.round(local * rate)
       if (delta) return local + delta * 1e-10
     }
     return local
@@ -105,7 +107,8 @@ function slice(t: Timeline, first: number, after: number): Timeline {
     const tail = Math.max(0, c.end - to) * c.speed
     // The video frame clock and audio sample clock round a fractional
     // edit independently. Carry the original video phase into a new GOP.
-    const videoIn = lead > 0 ? c.in + ((first - Math.round(c.start * fps)) * c.speed) / fps : undefined
+    const videoIn =
+      lead > 0 ? (c.videoIn ?? c.in) + ((first - Math.round(c.start * fps)) * c.speed) / fps : c.videoIn
     return {
       ...local(c),
       in: c.in + lead,
@@ -117,6 +120,7 @@ function slice(t: Timeline, first: number, after: number): Timeline {
     }
   })
   return {
+    fps: t.fps,
     duration: rebase(to),
     sourceDuration: t.sourceDuration,
     clips,
@@ -137,7 +141,12 @@ function slice(t: Timeline, first: number, after: number): Timeline {
       }
     }),
     overlays: t.overlays?.filter(overlaps).map(layer),
-    effects: t.effects?.filter(overlaps).map(local),
+    effects: t.effects?.filter(overlaps).map((o) => {
+      const effect = local(o)
+      if (o.assetId && o.start < from && typeof o.params?.offset === 'number')
+        effect.params = { ...o.params, offset: o.params.offset + (from - o.start) }
+      return effect
+    }),
   }
 }
 
@@ -189,7 +198,7 @@ export function proofPlan(
       b = Math.min(end, toFrame)
     if (b > a)
       parts.push({
-        timeline: slice(t, start, end),
+        timeline: sliceTimeline(t, start, end, fps),
         frames: b - a,
         window: { fromFrame: a - start, toFrame: b - start },
       })

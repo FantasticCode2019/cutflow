@@ -23,7 +23,11 @@ export function fit(asset: Asset, width: number, height: number, zoom = 1, crop 
   )
 }
 
-export function appendOverlays({ timeline, assets, graph, addInput, span, output }: RenderGraph) {
+export function appendOverlays(
+  { timeline, assets, graph, addInput, span, output }: RenderGraph,
+  fades = timeline.fades,
+  origin = 0,
+) {
   const { width, height, clock } = output
   const { fps: FPS, first: frameAtOrAfter, timeBase } = clock
   // The main sequence remains the clock and the only source of original
@@ -64,17 +68,22 @@ export function appendOverlays({ timeline, assets, graph, addInput, span, output
     picture = `[layer${slot}]`
   }
 
-  for (const [i, fade] of (timeline.fades ?? []).entries()) {
-    span(fade.start, fade.end)
+  // Preserve a fade crossing a removed prefix by shifting timestamps only.
+  // No frames from the removed interval need to be decoded or synthesized.
+  for (const [i, fade] of (fades ?? []).entries()) {
+    if (origin && frameAtOrAfter(fade.end) <= origin) continue
+    span(origin ? Math.max(0, fade.start - origin / FPS) : fade.start, fade.end - origin / FPS)
     const half = (fade.end - fade.start) / 2
     if (half < 1e-6) continue
     const mid = fade.start + half
-    const first = frameAtOrAfter(fade.start)
-    const center = frameAtOrAfter(mid)
-    const after = frameAtOrAfter(fade.end)
+    const first = frameAtOrAfter(fade.start) - origin
+    const center = frameAtOrAfter(mid) - origin
+    const after = frameAtOrAfter(fade.end) - origin
+    const shift = origin ? `settb=${timeBase},setpts=N+${origin},` : ''
+    const reset = origin ? ',setpts=N' : ''
     graph.push(
-      `${picture}fade=t=out:st=${seconds(fade.start)}:d=${seconds(half)}:enable='between(n,${first},${center - 1})',` +
-        `fade=t=in:st=${seconds(mid)}:d=${seconds(half)}:enable='between(n,${center},${after - 1})'[fade${i}]`,
+      `${picture}${shift}fade=t=out:st=${seconds(fade.start)}:d=${seconds(half)}:enable='between(n,${first},${center - 1})',` +
+        `fade=t=in:st=${seconds(mid)}:d=${seconds(half)}:enable='between(n,${center},${after - 1})'${reset}[fade${i}]`,
     )
     picture = `[fade${i}]`
   }

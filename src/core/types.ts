@@ -1,4 +1,6 @@
 export interface Asset {
+  /** Session-only placeholder. Never a playable file or an authorized filesystem source. */
+  offline?: true
   id: string
   path: string
   fingerprint?: string
