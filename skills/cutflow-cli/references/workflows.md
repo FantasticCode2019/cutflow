@@ -53,6 +53,23 @@ cutflow creative speech.cutflow shorts --params @approved.json --select 1,3 --if
 
 这一步离线复核，向新工程追加独立方案，保留原来的长片时间线。省略 `--select` 会保留所有候选。用桌面端「方案」对比或采用后再导出。工程或逐字稿已变更时请重新审阅。
 
+## 竖版智能跟随
+
+先用 `info --full --json` 核对 `result.timeline.clips` 中从 1 开始的主轨片段编号。只在用户同意向已配置的视觉模型发送主体描述和抽样画面后使用。每次最多发送 8 张选中片段的原画缩略图，长边不超过 384 像素，**不含后加的遮挡或打码**。不发送音频、路径或时间。涉及敏感画面时用 [手动构图](editing.md#手动竖版构图)。
+
+```sh
+cutflow creative demo.cutflow reframe --params '{"clip":1,"subject":"靠左的演讲者","portrait":true}' --allow-remote --json
+```
+
+核对 `result.params.frame.keys` 的原文件秒数和取景中心，`auto:true` 标记模型建议。手动关键帧优先。将完整的 `result.params` 对象保存为 `framing.json`，用 `result.revision` 替换下方的版本变量。第二步离线应用刚审阅的建议，工程或素材变化时须重新核对。工作流中的 `creative` 构图任务只接受已审阅的参数。
+
+```sh
+cutflow creative demo.cutflow reframe --params @framing.json --apply --if-revision "$BASE_REVISION" -o follow.cutflow --json
+cutflow export follow.cutflow -o follow.mp4 --height 720 --json
+```
+
+主体移动较快时请检查中间帧，按需在客户端补关键帧或把长镜头切成短片段再分别构图。
+
 ## 批量和交付
 
 同一套剪辑逐个处理目录中的视频可使用 `workflow.json`。预先建立独立的 `inputs`、`outputs` 目录。

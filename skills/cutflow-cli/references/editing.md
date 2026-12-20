@@ -96,3 +96,18 @@ cutflow export branded.cutflow -o branded.mp4 --height 720 --json
 ```
 
 自定义字幕样式需要支持 v7 的客户端。逐轨混音与音频偏移需要支持 v8 的客户端。要交付给较早版本的用户，可另行导出 MP4。离线素材的目录扫描和逐项重连在桌面端完成。
+
+## 手动竖版构图
+
+先运行 `cutflow info demo.cutflow --full --json`，从 `result.timeline.clips` 找到要修改的主轨片段。`clip` 从 1 开始，按当前成片顺序编号。下面假设第一个片段在原文件中从第 1 秒到第 4 秒，取景框从左向右移动。
+
+```sh
+cutflow edit demo.cutflow --steps '[{"kind":"reframe","clip":1,"frame":{"x":25,"y":50,"keys":[{"time":1,"x":25,"y":50},{"time":4,"x":75,"y":50}]},"portrait":true}]' -o portrait.cutflow --json
+cutflow export portrait.cutflow -o portrait.mp4 --height 720 --json
+```
+
+- `x`、`y` 表示中心相对原画面左上角的百分比，范围 0 至 100。取景框会自动限制在画面内。省略 `keys` 固定构图，设置 `"frame":null` 移除该片段的构图。
+- 每个片段最多 64 个关键帧，按时间递增，帧间线性移动。`time` 取**原素材文件秒数**，在片段的 `in` 和 `out` 之间。变速后仍用原文件时间。切分、移动后应重新查询片段编号。
+- `portrait:true` 同步将整个工程切至 9:16。省略时保留当前画幅，可另用 `cutflow export portrait.cutflow --template shorts -o shorts.mp4 --json` 输出竖版。其他画幅保留设置，画面不受影响。
+- 画布上的局部打码和模糊区域不会自动跟随构图。导出前用合成预览逐段复核遮挡范围。
+- 含构图的工程需要支持 v9 的客户端。模型辅助构图见 [智能跟随](workflows.md#竖版智能跟随)。
