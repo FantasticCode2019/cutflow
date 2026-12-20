@@ -3,7 +3,8 @@ import { selectPackage, variantScope } from '../core/packageScope'
 import { Updates } from './Updates'
 import { batchAssets, mediaRoles, roleNames } from '../core/mediaRoles'
 import { templates, delivery, sharedProcessing } from '../core/delivery'
-import { useEffect, useRef, useState } from 'react'
+import { nearbyRange } from '../core/nearby'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Operation, Project, Timeline } from '../core/types'
 import { compile, validate } from '../core/timeline'
 import type { Capability } from '../core/bridge'
@@ -729,6 +730,7 @@ export function Help({ caps, close, cleared }: { caps: Capability; close: () => 
 }
 
 export function Proof({
+  nearby,
   subject,
   project,
   timeline,
@@ -744,15 +746,17 @@ export function Proof({
   time: number
   selection?: [number, number]
   subject?: string
+  nearby?: boolean
 }) {
+  const area = useMemo(() => nearbyRange(timeline, time), [timeline, time])
   const [result, setResult] = useState<ProofInfo>(),
-    [selectedOnly, setSelectedOnly] = useState(!!selection),
+    [scope, setScope] = useState(nearby && area ? 'nearby' : selection ? 'selection' : 'all'),
     [error, setError] = useState(''),
     [progress, setProgress] = useState(0)
   const [platform, setPlatform] = useState('current')
   const [quality, setQuality] = useState<Quality>(720)
-  const range = selectedOnly ? selection : undefined
-  const position = useRef(selection?.[0] ?? time)
+  const range = scope === 'selection' ? selection : scope === 'nearby' ? area : undefined
+  const position = useRef(range?.[0] ?? time)
   const { project: target, template } = delivery(project, platform)
   const size = frameSize(target, quality)
   const preview = frameSize(target, 360)
@@ -788,18 +792,21 @@ export function Proof({
     <Modal close={close} title={subject ?? '合成预览'}>
       <div className="proof">
         <div className="proof-range">
-          {selection ? (
-            <div role="group" aria-label="预览范围">
-              <button aria-pressed={selectedOnly} onClick={() => setSelectedOnly(true)}>
+          <div role="group" aria-label="预览范围">
+            {selection && (
+              <button aria-pressed={scope === 'selection'} onClick={() => setScope('selection')}>
                 选区
               </button>
-              <button aria-pressed={!selectedOnly} onClick={() => setSelectedOnly(false)}>
-                全片
+            )}
+            {area && (
+              <button aria-pressed={scope === 'nearby'} onClick={() => setScope('nearby')}>
+                附近
               </button>
-            </div>
-          ) : (
-            <span>全片</span>
-          )}
+            )}
+            <button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
+              全片
+            </button>
+          </div>
           <time>
             {stamp(result?.start ?? range?.[0] ?? 0)} –{' '}
             {stamp(result?.end ?? range?.[1] ?? timeline.duration)}

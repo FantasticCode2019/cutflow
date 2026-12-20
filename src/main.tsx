@@ -90,6 +90,7 @@ function App() {
     | 'creative'
     | 'settings'
     | 'proof'
+    | 'nearby'
     | 'queue'
     | 'speakers'
     | 'proposal'
@@ -101,6 +102,7 @@ function App() {
   const [skill, setSkill] = useState<SkillLaunch>({ tool: 'freeze' })
   const [deliveryTool, setDeliveryTool] = useState<string>()
   const [speakerSelection, setSpeakerSelection] = useState<string[]>([])
+  const [proofBands, setProofBands] = useState<import('./core/nearby').ReadyBand[]>([])
   const [exporting, setExporting] = useState(false)
   const [caps, setCaps] = useState<Capability>({ llm: null, asr: null })
   const [dragging, setDragging] = useState(false)
@@ -855,10 +857,12 @@ function App() {
             const target = p.operations.find((o) => o.id === id)
             if (isLayer(target)) saveLayer({ ...target, layer: pose })
           }}
-          proof={() => {
+          busy={!!dialog || !!loading || !!review || !!transcriptionReview || dragging || exporting}
+          onBands={setProofBands}
+          proof={(nearby) => {
             clock.pause()
             pause()
-            show('proof')
+            show(nearby ? 'nearby' : 'proof')
           }}
           compared={candidate?.name}
           project={displayed}
@@ -955,6 +959,7 @@ function App() {
         />
       </div>
       <Tracks
+        proofBands={original || candidate ? undefined : proofBands}
         clipboard={clipboard}
         placeSticker={placeSticker}
         project={displayed}
@@ -1109,8 +1114,9 @@ function App() {
             }}
           />
         )}
-        {dialog === 'proof' && (
+        {(dialog === 'proof' || dialog === 'nearby') && (
           <Proof
+            nearby={dialog === 'nearby'}
             project={displayed}
             timeline={t}
             close={close}

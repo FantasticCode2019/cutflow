@@ -20,6 +20,8 @@ import { paint, paintCaptions } from './captionPaint'
 import { graphicKey } from '../core/graphics'
 import { drawGraphics, graphicFrames } from './graphics'
 import { stepFrame, projectRates, editFps } from '../core/editClock'
+import { NearbyProof } from './NearbyProof'
+import type { ReadyBand } from '../core/nearby'
 import { frameSize } from '../core/frameSize'
 import type { Asset, Project, Timeline } from '../core/types'
 import { Icon, stamp, Transport } from './common'
@@ -36,7 +38,9 @@ type Props = LayerControls & {
   clock: Transport
   compared?: string
   original: boolean
-  proof: () => void
+  proof: (nearby?: boolean) => void
+  onBands: (bands: ReadyBand[]) => void
+  busy: boolean
   toggle: () => void
   setRate: (rate: number) => void
   setRatio: (r: Project['ratio']) => void
@@ -375,6 +379,8 @@ export function Preview({
   compared,
   toggle,
   proof,
+  busy,
+  onBands,
   setRate,
   setRatio,
   pick,
@@ -434,7 +440,7 @@ export function Preview({
           <button
             className="fx-preview"
             title="快速播放用于定位和检查图文。点击合成预览查看所有效果与混音"
-            onClick={proof}
+            onClick={() => proof()}
           >
             合成预览
           </button>
@@ -589,6 +595,17 @@ export function Preview({
           </Icon>
         </div>
         <div>
+          <div hidden={original || !t.duration || !!compared} className="nearby-slot">
+            <NearbyProof
+              project={p}
+              timeline={t}
+              clock={clock}
+              blocked={playing || busy || original || !!compared}
+              open={() => proof(true)}
+              frames={captionFrames}
+              onBands={onBands}
+            />
+          </div>
           <Icon title={muted ? '取消预览静音' : '预览静音'} onClick={() => setMuted(!muted)}>
             {muted ? <VolumeX /> : <Volume2 />}
           </Icon>

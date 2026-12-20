@@ -50,7 +50,7 @@ export function registerPreferences({
       kind === 'analysis'
         ? jobs.has('assistant') || jobs.has('scenes') || jobs.has('intelligence')
         : kind === 'proofs'
-          ? jobs.has('proof')
+          ? jobs.has('proof') || jobs.has('warmProof')
           : jobs.has('import') || jobs.has('skill'),
     files: () => ({
       paths: queue.protectedMedia(),

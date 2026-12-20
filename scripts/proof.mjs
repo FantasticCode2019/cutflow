@@ -111,6 +111,23 @@ try {
   assert.equal(await ready(), 12)
   await page.getByText('已使用预览缓存', { exact: true }).waitFor()
   await click('返回编辑')
+  // Idle work is optional. The first ready band must refer to this exact
+  // range, not to the 12 s movie or the earlier arbitrary selection.
+  const seek = (seconds) =>
+    page.locator('.ruler').click({ position: { x: Math.round((b.width * seconds) / 12), y: 8 } })
+  await seek(5)
+  await click('开启后台合成')
+  await page.locator('.proof-band').first().waitFor()
+  await click('合成播放头附近')
+  assert.equal(await ready(), 4)
+  assert.match(await page.locator('.proof-range').innerText(), /已使用预览缓存/)
+  await click('返回编辑')
+  await click('暂停后台合成')
+  await seek(10)
+  await click('合成播放头附近')
+  assert.equal(await ready(), 4)
+  await click('返回编辑')
+  assert.equal(await page.locator('.proof-band').count(), 1)
   assert.deepEqual(errors, [])
   console.log(
     'Desktop range, playback duration, full preview, cache hits, rapid switches and template framing passed',

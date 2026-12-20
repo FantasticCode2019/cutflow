@@ -10,7 +10,7 @@ import type {
 import type { Entry, SavedStep } from './history'
 import type { Encoding } from './encoding'
 import type { QueueAction, QueueItem, QueueRequest } from './exportQueue'
-import type { ProofInfo } from './proof'
+import type { ProofInfo, ProofStats } from './proof'
 import type { Asset, Clip, Operation, Project, Cue } from './types'
 import type { Quality } from './frameSize'
 
@@ -30,6 +30,7 @@ export const jobChannels = [
   'reconnect',
   'sync',
   'proof',
+  'warmProof',
   'voice-preview',
   'dictation',
   'scenes',
@@ -101,6 +102,11 @@ export interface Bridge {
     selection?: [number, number],
   ): Promise<string | null>
   align(main: string, other: string): Promise<number>
+  warmProof(
+    project: Project,
+    frames: Record<string, string>,
+    selection: [number, number],
+  ): Promise<ProofStats>
   proof(
     project: Project,
     frames: Record<string, string>,

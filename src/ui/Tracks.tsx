@@ -76,6 +76,7 @@ type Props = TrackControls & {
   mark: (range?: Range) => void
   trimRange?: (range: Range) => void
   moveClip?: (from: number, before: number) => void
+  proofBands?: import('../core/nearby').ReadyBand[]
   placeSticker?: PlaceSticker
   insertClip?: (assetId: string, before: number) => void
   detach?: (clip: Clip) => void
@@ -226,6 +227,7 @@ export function Tracks({
   moveClip,
   insertClip,
   placeSticker,
+  proofBands,
   detach,
   moveLayer,
   focus,
@@ -776,6 +778,14 @@ export function Tracks({
             onLostPointerCapture={cancelDrag}
           >
             <div className="ruler" style={{ backgroundSize: (step * pps) / 5 + 'px 5px' }}>
+              {proofBands?.map(({ range: [start, end] }) => (
+                <i
+                  className="proof-band"
+                  key={start}
+                  aria-label={'已合成 ' + stamp(start) + ' 至 ' + stamp(end)}
+                  style={position(start, end)}
+                />
+              ))}
               {Array.from({ length: Math.min(800, Math.ceil(length / step)) }, (_, i) => (
                 <span style={{ left: i * step * pps }} key={i}>
                   {stamp(i * step, step < 1)}

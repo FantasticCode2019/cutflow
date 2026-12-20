@@ -67,7 +67,7 @@ export async function batchExport(
   return dir
 }
 
-async function pruneProofs(dir: string, keep: string) {
+async function pruneProofs(dir: string, keep: string, visible?: string) {
   const files = await Promise.all(
     (await readdir(dir))
       .filter((f) => /^[a-f0-9]{64}\.mp4$/.test(f))
@@ -79,7 +79,7 @@ async function pruneProofs(dir: string, keep: string) {
   let size = 0
   for (const f of files.sort((a, b) => b.mtimeMs - a.mtimeMs)) {
     size += f.size
-    if (size > 1024 ** 3 && f.file !== keep) await unlink(f.file).catch(() => {})
+    if (size > 1024 ** 3 && f.file !== keep && f.file !== visible) await unlink(f.file).catch(() => {})
   }
 }
 
@@ -157,6 +157,7 @@ export async function proof(
   quality: Quality = 720,
   selection?: [number, number],
   report?: (stats: ProofStats) => void,
+  warming?: { visible?: string },
 ) {
   signal.throwIfAborted()
   checkQuality(quality)
@@ -264,6 +265,7 @@ export async function proof(
         signal,
         {
           ...template,
+          background: !!warming,
           preview: {
             scale,
             window: part.window,
@@ -288,7 +290,7 @@ export async function proof(
     progress(1)
   }
   signal.throwIfAborted()
-  await pruneProofs(dir, path).catch(() => {})
+  await pruneProofs(dir, path, warming?.visible).catch(() => {})
   report?.(stats)
   return path
 }

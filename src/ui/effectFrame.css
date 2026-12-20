@@ -1,0 +1,44 @@
+dialog:has(.fx-studio > .effect-frame) {
+  width: min(1080px, 96vw);
+}
+.fx-studio:has(> .effect-frame) {
+  grid-template-columns: 200px minmax(285px, 0.95fr) minmax(300px, 1.25fr);
+  column-gap: 18px;
+}
+.effect-frame {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 20px;
+  gap: 10px;
+}
+.effect-frame h2 {
+  margin: 2px 0 0;
+}
+.effect-frame-image {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--stage);
+}
+.effect-frame-image video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.effect-frame-image [role='status'] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 22px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.effect-frame small {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

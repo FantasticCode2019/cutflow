@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile, mkdir, stat } from 'node:fs/promises'
 import { cpus, tmpdir, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { measureScrub, observePresentation } from './mac-frame-latency.mjs'
 
 assert(process.platform === 'darwin' && process.arch === 'arm64', 'Apple Silicon Mac required')
 const executablePath = process.env.CUTFLOW_APP
@@ -275,8 +276,9 @@ async function play(app, page, seconds, result) {
     sharedDraws: end.shared.map((layer, i) => layer.draws - start.shared[i].draws),
     tracks: end.videos.map((v, i) => {
       const frames = v.frames - start.videos[i].frames
+      const drops = v.drops - start.videos[i].drops
       assert(frames > 0)
-      return { frames, drops: v.drops - start.videos[i].drops }
+      return { frames, drops, dropRate: drops / frames }
     }),
   }
   console.log('Playback complete', result.playback)
@@ -371,10 +373,14 @@ async function measure(file, cache) {
     }, run.offsets)
     const open = page.getByTitle('打开工程 ⌘/Ctrl O', { exact: true })
     await open.waitFor()
+    await open.evaluate(observePresentation)
     const start = performance.now()
     await open.click()
     await page.waitForFunction((args) => window.settled(args), { n: layers + 1, target: 0 })
+    // Preserve the original all-layer readiness metric for existing reports.
     run.firstFrameMs = Math.round(performance.now() - start)
+    run.firstPresentation = await (await page.waitForFunction(() => window.firstPresentation)).jsonValue()
+    assert(run.firstPresentation.ms >= 0 && Math.abs(run.firstPresentation.mediaTime) < 0.068)
     run.width = await page.evaluate(() => window.streams()[0].videoWidth)
     assert.equal(run.width, 1280)
     run.decoders = await page.evaluate(() => window.streams().length)
@@ -401,6 +407,14 @@ async function measure(file, cache) {
         )
         run.seeks.push({ target, ms: Math.round(performance.now() - t) })
       }
+      run.scrub = await measureScrub(
+        page,
+        ruler,
+        Number(source.duration),
+        layers,
+        quick,
+        run.seeks.at(-1).target,
+      )
     } finally {
       await page.keyboard.up('Alt')
     }
@@ -409,10 +423,17 @@ async function measure(file, cache) {
     console.log(
       run.clip,
       cache,
-      'first frame',
+      'all layers ready (ms)',
       run.firstFrameMs,
-      'P95',
+      'first presentation (ms)',
+      run.firstPresentation.ms,
+      'seek P95 (ms)',
       run.p95Ms,
+      'scrub P50/P95 (ms)',
+      run.scrub.p50Ms,
+      run.scrub.p95Ms,
+      'matched moves',
+      run.scrub.presented + '/' + run.scrub.samples.length,
       'decoders',
       run.decoders,
       'shared',

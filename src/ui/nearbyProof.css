@@ -1,0 +1,43 @@
+.nearby-proof {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  margin-right: 3px;
+  border-right: 1px solid var(--line);
+}
+.nearby-proof button {
+  font-size: 12px;
+  gap: 3px;
+  height: 25px;
+  color: var(--muted);
+  padding-inline: 5px;
+}
+.nearby-proof button svg {
+  width: 15px;
+  height: 15px;
+}
+.nearby-proof.ready .near-watch,
+.nearby-proof [aria-pressed='true'] {
+  color: var(--accent);
+  background-color: var(--tint);
+}
+.nearby-proof.manual .near-watch {
+  color: var(--ink);
+}
+.ruler .proof-band {
+  height: 3px;
+  position: absolute;
+  bottom: 0;
+  background: var(--accent);
+  opacity: 0.85;
+  pointer-events: none;
+}
+@media (max-width: 1230px) {
+  .nearby-proof span {
+    display: none;
+  }
+  .nearby-proof button {
+    padding-inline: 4px;
+  }
+}

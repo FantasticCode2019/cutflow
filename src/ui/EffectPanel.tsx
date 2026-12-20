@@ -1,9 +1,11 @@
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { Blend, Layers, SlidersHorizontal, Scan, Type, AudioLines, FileUp } from 'lucide-react'
 import type { Operation, Project } from '../core/types'
-import { checkAppliedEffects, effects, definition, effectDraft, parseCube } from '../core/effects'
-import { compile, validate } from '../core/timeline'
+import { effects, definition, effectDraft, parseCube } from '../core/effects'
+import { checkEffectDraft, frameEffects } from '../core/effectPreview'
+import { compile } from '../core/timeline'
 import { Modal, stamp } from './common'
+import { EffectFrame } from './EffectFrame'
 import './studio.css'
 
 const icons = [Blend, Layers, SlidersHorizontal, Scan, Type, AudioLines]
@@ -65,6 +67,7 @@ export function EffectPanel({
     }
   }
   const exists = project.operations.some((o) => o.id === op.id)
+  const preview = frameEffects.has(draft.effect ?? '')
   const d = definition(draft.effect)
   const total = useMemo(() => compile(project).sourceDuration, [project])
   const patch = (v: Partial<Operation>) => {
@@ -100,12 +103,7 @@ export function EffectPanel({
   }
   const check = () => {
     try {
-      validate(draft, project)
-      const edited = { ...draft, status: 'applied' as const }
-      const operations = exists
-        ? project.operations.map((x) => (x.id === op.id ? edited : x))
-        : [...project.operations, edited]
-      checkAppliedEffects([edited], compile({ ...project, operations }))
+      checkEffectDraft(project, draft)
       apply(draft)
     } catch (e) {
       setError((e as Error).message)
@@ -268,13 +266,16 @@ export function EffectPanel({
                 onChange={async (e) => {
                   const file = e.target.files?.[0]
                   if (!file) return
+                  e.target.value = ''
+                  const request = ++epoch.current
                   try {
                     if (file.size > 5_000_000) throw Error('文件不能超过 5 MB')
                     const cube = parseCube(await file.text())
+                    if (request !== epoch.current) return
                     setDraft((o) => (o.effect === 'lut' ? { ...o, params: { cube } } : o))
                     setError('')
                   } catch (e) {
-                    setError((e as Error).message)
+                    if (request === epoch.current) setError((e as Error).message)
                   }
                 }}
               />
@@ -286,8 +287,9 @@ export function EffectPanel({
             </div>
           )}
         </div>
+        {preview && <EffectFrame project={project} draft={draft} time={time} />}
         <footer>
-          <small>应用后可在「合成预览」中检查音画</small>
+          <small>{preview ? '360p 预览 · 按 720p 输出缩放效果' : '应用后可在「合成预览」中检查音画'}</small>
           <div className="spacer" />
           <button type="button" onClick={close}>
             取消

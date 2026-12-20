@@ -284,6 +284,10 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   ],
   silence: [[project], list(operation)],
 
+  warmProof: [
+    [project, frames, selection],
+    fields({ start: number, end: number, parts: count, reused: count, hit: flag, continuous: flag }),
+  ],
   proof: [
     [project, frames, optional(platform), optional(quality), optional(selection)],
     fields({ url: id, start: number, end: number, parts: count, reused: count, hit: flag, continuous: flag }),

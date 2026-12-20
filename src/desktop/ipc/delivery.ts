@@ -15,15 +15,19 @@ import { render } from '../media/render'
 import { movieSources, requireOnline } from '../media/renderInputs'
 import { packageProject } from '../portable'
 import { batchExport, proof } from '../delivery'
+import { deliveryJobs } from '../warmProof'
 import { checkSources } from '../projectMedia'
 import { safeName, checkDestination } from './context'
 import type { DesktopContext } from './context'
 
 export function registerDelivery({ router, jobs, win, registry, proofDir, store, queue }: DesktopContext) {
   const { handle } = router
-  const { run: job } = jobs
   const { paths } = registry
   let proofId: string | undefined
+  const { job, priority, warmProof } = deliveryJobs({ jobs, queue, registry, proofDir }, () =>
+    proofId ? paths.get(proofId) : undefined,
+  )
+  handle('warmProof', warmProof)
   handle(
     'proof',
     (
@@ -144,6 +148,7 @@ export function registerDelivery({ router, jobs, win, registry, proofDir, store,
         checkDestination(registry, item.path, '.mp4')
         if (writing.has(resolve(item.path).toLowerCase())) throw Error('此文件正在导出中')
       }
+      return priority(() => queue.action(action, id))
     }
     return queue.action(action, id)
   })

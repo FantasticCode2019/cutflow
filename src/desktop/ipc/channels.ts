@@ -67,6 +67,7 @@ export const requests = {
 
   exportVideo: 'export',
   proof: 'proof',
+  warmProof: 'warm-proof',
   packageProject: 'package',
   inspectRecipe: 'inspect-recipe',
   saveRecipe: 'recipe',
