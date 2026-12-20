@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Heart, Plus, Search, Sticker, Upload, X } from 'lucide-react'
+import type { BrandItem } from '../core/brandLibrary'
 import type { Asset } from '../core/types'
 import { isStickerAsset } from '../core/stickers'
 import { stickerCatalog, stickerFile } from '../core/stickerCatalog'
@@ -27,8 +28,9 @@ interface Item {
   thumb?: string
   animation?: string
   asset?: Asset
+  brand?: BrandItem
 }
-function catalog(assets: Asset[]) {
+function catalog(assets: Asset[], brand: BrandItem[]): Item[] {
   const imported = new Map<string, Item>()
   const bundled = new Map<string, Asset>()
   for (const asset of assets) {
@@ -55,10 +57,16 @@ function catalog(assets: Asset[]) {
     asset: bundled.get(entry.key),
     animation: entry.gif ? artwork(stickerFile(entry)) : undefined,
   }))
-  return [...imported.values(), ...designs]
+  const shared: Item[] = []
+  for (const item of brand) {
+    if (item.role !== 'sticker') continue
+    shared.push({ key: 'brand:' + item.id, brand: item, name: item.name, thumb: item.poster })
+  }
+  return [...imported.values(), ...shared, ...designs]
 }
 
 type Props = {
+  brand: BrandItem[]
   assets: Asset[]
   place?: PlaceSticker
   active?: string
@@ -68,24 +76,46 @@ type Props = {
   video: () => void
   toEdit?: () => void
 }
-export default function StickerPanel({ assets, active, place, ready, disabled, pick, video, toEdit }: Props) {
+export default function StickerPanel({
+  brand,
+  assets,
+  active,
+  place,
+  ready,
+  disabled,
+  pick,
+  video,
+  toEdit,
+}: Props) {
   const [query, search] = useState('')
   const [filter, choose] = useState<(typeof filters)[number]>('全部')
   const [hover, show] = useState('')
   const [favorites, setFavorites] = useState(() => storedStickers('favorites'))
   const [recent, setRecent] = useState(() => storedStickers('recent'))
-  const items = useMemo(() => catalog(assets), [assets])
-  const local = items.filter((a) => a.key.startsWith('asset:'))
+  const items = useMemo(() => catalog(assets, brand), [assets, brand])
+  const local = items.filter((a) => a.asset && a.key.startsWith('asset:'))
   const term = query.trim().toLowerCase()
   const visible = items.filter((a) => {
+    const dynamic = !!a.animation || !!a.brand?.gif
     if (
       term &&
-      ![a.name, a.animation ? 'GIF 动态' : '静态', a.asset?.name ?? ''].join(' ').toLowerCase().includes(term)
+      ![a.name, dynamic ? 'GIF 动态' : '静态', a.asset?.name ?? '', ...(a.brand?.tags ?? [])]
+        .join(' ')
+        .toLowerCase()
+        .includes(term)
     )
       return false
-    if (filter === '动态') return !!a.animation
-    if (filter === '静态') return !a.animation
-    if (filter === '收藏') return favorites.includes(a.key)
+    if (filter === '动态') return dynamic
+    if (filter === '静态') return !dynamic
+    if (filter === '收藏')
+      return (
+        favorites.includes(a.key) ||
+        !!(
+          a.brand &&
+          favorites.includes('asset:' + a.brand.fingerprint) &&
+          !local.some((v) => v.asset?.fingerprint === a.brand?.fingerprint)
+        )
+      )
     if (filter === '最近') return recent.includes(a.key)
     return true
   })
@@ -102,8 +132,11 @@ export default function StickerPanel({ assets, active, place, ready, disabled, p
       choose('全部')
     }
   }, [local.length])
-  function toggle(key: string) {
-    const next = favorites.includes(key) ? favorites.filter((k) => k !== key) : [key, ...favorites]
+  function toggle(key: string, previous?: string) {
+    const next =
+      favorites.includes(key) || (previous && favorites.includes(previous))
+        ? favorites.filter((k) => k !== key && k !== previous)
+        : [key, ...favorites]
     setFavorites(next)
     saveStickers('favorites', next)
   }
@@ -116,8 +149,13 @@ export default function StickerPanel({ assets, active, place, ready, disabled, p
           <small>{list.length}</small>
         </h3>
         <div className="sticker-grid">
-          {list.map(({ key, name, animation, thumb, asset }) => {
-            const marked = favorites.includes(key)
+          {list.map(({ key, name, animation, thumb, asset, brand }) => {
+            const offline = !asset && !!brand?.offline
+            const previous =
+              brand && !local.some((v) => v.asset?.fingerprint === brand.fingerprint)
+                ? 'asset:' + brand.fingerprint
+                : undefined
+            const marked = favorites.includes(key) || !!(previous && favorites.includes(previous))
             return (
               <div
                 className={'sticker-tile' + (asset && asset.id === active ? ' active' : '')}
@@ -127,10 +165,16 @@ export default function StickerPanel({ assets, active, place, ready, disabled, p
               >
                 <button
                   className="sticker-add"
-                  title={ready ? '添加贴纸 · ' + name : '请先在主轨添加画面'}
+                  title={
+                    offline
+                      ? '素材离线，请在品牌库重新连接'
+                      : ready
+                        ? '添加贴纸 · ' + name
+                        : '请先在主轨添加画面'
+                  }
                   aria-label={'添加贴纸 ' + name}
-                  disabled={disabled || !place}
-                  draggable={ready && !disabled}
+                  disabled={disabled || !place || offline}
+                  draggable={ready && !disabled && !offline}
                   onDragStart={(e) => {
                     e.dataTransfer.setData(stickerMime, key)
                     e.dataTransfer.effectAllowed = 'copy'
@@ -155,7 +199,7 @@ export default function StickerPanel({ assets, active, place, ready, disabled, p
                     ) : (
                       <Sticker />
                     )}
-                    {animation && <small>GIF</small>}
+                    {offline ? <small>离线</small> : (animation || brand?.gif) && <small>GIF</small>}
                     {ready && (
                       <span className="sticker-plus">
                         <Plus />
@@ -168,7 +212,7 @@ export default function StickerPanel({ assets, active, place, ready, disabled, p
                   className="sticker-favorite"
                   title={(marked ? '取消收藏 ' : '收藏 ') + name}
                   aria-pressed={marked}
-                  onClick={() => toggle(key)}
+                  onClick={() => toggle(key, previous)}
                 >
                   <Heart fill={marked ? 'currentColor' : 'none'} />
                 </Icon>
@@ -230,11 +274,15 @@ export default function StickerPanel({ assets, active, place, ready, disabled, p
           <>
             {group(
               '项目贴纸',
-              visible.filter((a) => a.key.startsWith('asset:')),
+              visible.filter((a) => a.asset && a.key.startsWith('asset:')),
+            )}
+            {group(
+              '品牌贴纸',
+              visible.filter((a) => a.brand && !a.asset),
             )}
             {group(
               '内置贴纸',
-              visible.filter((a) => !a.key.startsWith('asset:')),
+              visible.filter((a) => !a.brand && !a.key.startsWith('asset:')),
             )}
           </>
         )}

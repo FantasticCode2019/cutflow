@@ -39,6 +39,7 @@ const Variants = lazy(() => import('./ui/Variants'))
 const Recent = lazy(() => import('./ui/Recent').then((m) => ({ default: m.Recent })))
 import { useEditorProject } from './ui/useEditorProject'
 import { useTimelineClipboard } from './ui/useTimelineClipboard'
+import { useBrandLibrary } from './ui/useBrandLibrary'
 import { useProjectFiles } from './ui/useProjectFiles'
 import { useAssistantActivity } from './ui/useAssistantActivity'
 import { useAssistantSession } from './ui/useAssistantSession'
@@ -180,6 +181,7 @@ function App() {
       suggest(undefined)
     },
   })
+  const brand = useBrandLibrary(api, page, importMedia, report)
   const { submit, resume, loadScript, review, transcriptionReview, confirmReview, closeReview } =
     useAssistantCommands({
       api,
@@ -356,7 +358,7 @@ function App() {
   }
   const placeSticker =
     !loading && !dialog && !review && !transcriptionReview
-      ? stickerPlacement(editor, importMedia, report)
+      ? stickerPlacement(editor, importMedia, report, brand.items)
       : undefined
   function overlayAsset(asset: Asset) {
     try {
@@ -728,6 +730,7 @@ function App() {
       </div>
       <div className="workspace">
         <Library
+          brand={brand}
           project={p}
           scenesOpen={dialog === 'scenes'}
           openScenes={() => {
@@ -781,6 +784,7 @@ function App() {
           {page === 'stickers' ? (
             <Suspense fallback={<span role="status">打开贴纸…</span>}>
               <StickerPanel
+                brand={brand.items}
                 assets={p.assets}
                 active={layer?.layer.sticker ? layer.assetId : undefined}
                 ready={!!edited.duration && !original && !candidate}

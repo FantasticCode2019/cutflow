@@ -201,3 +201,24 @@
   margin-left: 88px;
   width: calc(100% - 88px);
 }
+
+.media-scope {
+  display: flex;
+  flex-shrink: 0;
+  margin: 9px 12px 0;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+}
+.media-scope button {
+  flex: 1;
+  height: 25px;
+  font-size: 12px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.media-scope button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}

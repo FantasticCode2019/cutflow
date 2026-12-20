@@ -30,6 +30,8 @@ export const requests = {
   smoothPreview: 'smooth-preview',
   pick: 'pick',
   gifBytes: 'gif-bytes',
+  brandLibrary: 'brand-library',
+  loadBrand: 'load-brand',
   builtinSticker: 'builtin-sticker',
   runSkill: 'run-skill',
   extractAudio: 'extract-audio',

@@ -19,6 +19,7 @@
     "test:automation": "node scripts/automation.mjs",
     "test:mcp-server": "node scripts/mcp-server.mjs",
     "test:project-conflict": "node scripts/project-conflict.mjs",
+    "test:brand-library": "node scripts/brand-library.mjs",
     "test:stickers": "node scripts/stickers.mjs",
     "test:clipboard": "node scripts/clipboard.mjs",
     "test:caption-style": "node scripts/caption-style.mjs",

@@ -9,11 +9,13 @@ import { alignCamera } from '../sync'
 import { extractAudio } from '../detach'
 import { sceneIndex, storyboard, musicBeats } from '../creativeMedia'
 import { analyzeScenes } from '../scenes'
+import { registerBrandLibrary } from './brandLibrary'
 import { registerSkills } from './skills'
 import type { DesktopContext } from './context'
 
 export function registerMedia(ctx: DesktopContext) {
   registerSkills(ctx)
+  registerBrandLibrary(ctx)
   const { router, jobs, win, registry } = ctx
   const { handle } = router
   const { run: job } = jobs

@@ -1,4 +1,5 @@
 import type { DragEvent } from 'react'
+import type { BrandItem } from '../core/brandLibrary'
 import type { Asset } from '../core/types'
 import { isStickerAsset } from '../core/stickers'
 import { stickerCatalog } from '../core/stickerCatalog'
@@ -63,6 +64,7 @@ export function stickerPlacement(
   editor: ReturnType<typeof useEditorProject>,
   files: ReturnType<typeof useProjectFiles>['importMedia'],
   report: (e: unknown) => void,
+  brand: BrandItem[] = [],
 ): PlaceSticker {
   const { project, edited, playback, locks } = editor
   const { clock, range } = playback
@@ -100,7 +102,11 @@ export function stickerPlacement(
       const asset = project.assets.find((a) => isStickerAsset(a) && stickerId(a) === key)
       if (asset) place(asset)
       else if (stickerCatalog.some((s) => s.key === key)) void files({ builtin: key, place })
-      else throw Error('找不到此贴纸，请重新导入')
+      else {
+        const item = brand.find((b) => b.role === 'sticker' && 'brand:' + b.id === key)
+        if (!item) throw Error('找不到此贴纸，请重新导入')
+        void files({ brand: item, place })
+      }
     } catch (e) {
       report(e)
     }

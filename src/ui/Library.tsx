@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AudioLines,
   Captions,
@@ -18,6 +18,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import type { useBrandLibrary } from './useBrandLibrary'
 import { mediaRoles, type MediaRole } from '../core/mediaRoles'
 import { isStickerAsset } from '../core/stickers'
 import { usedAssets } from '../core/document'
@@ -28,8 +29,10 @@ import { SceneBrowser, type AppendScene } from './SceneBrowser'
 import type { SceneAnalysis } from '../core/scenes'
 import './visualSearch.css'
 
+const BrandLibrary = lazy(() => import('./BrandLibrary'))
 export type LibraryPage = 'assets' | 'stickers' | 'script' | 'versions'
 interface Props {
+  brand: ReturnType<typeof useBrandLibrary>
   project: Project
   pick: () => void
   add: (a: Asset) => void
@@ -51,6 +54,7 @@ interface Props {
   appendScene?: AppendScene
 }
 export function Library({
+  brand,
   project: p,
   pick,
   add,
@@ -71,6 +75,10 @@ export function Library({
   closeScenes,
   appendScene,
 }: Props) {
+  const [shared, showShared] = useState(false)
+  useEffect(() => {
+    if (page !== 'assets') showShared(false)
+  }, [page])
   const [query, search] = useState(''),
     [list, setList] = useState(false)
   const [filter, setFilter] = useState('全部')
@@ -133,8 +141,35 @@ export function Library({
           方案
         </button>
       </header>
+      {page === 'assets' && (
+        <div className="media-scope" role="group" aria-label="素材范围">
+          <button aria-pressed={!shared} onClick={() => showShared(false)}>
+            当前工程
+          </button>
+          <button
+            aria-pressed={shared}
+            onClick={() => {
+              showShared(true)
+              void brand.update({ action: 'list' })
+            }}
+          >
+            品牌库
+          </button>
+        </div>
+      )}
       {page !== 'assets' ? (
         children
+      ) : shared ? (
+        <Suspense fallback={<span role="status">打开品牌库…</span>}>
+          <BrandLibrary
+            assets={p.assets}
+            items={brand.items}
+            disabled={brand.busy || !setRole}
+            update={brand.update}
+            useItem={brand.useItem}
+            roles={roles}
+          />
+        </Suspense>
       ) : (
         <>
           <div className="asset-controls">

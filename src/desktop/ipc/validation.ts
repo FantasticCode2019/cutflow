@@ -1,3 +1,4 @@
+import { isBrandCommand, isBrandItems } from '../../core/brandLibrary'
 import { jobId, jobStates } from '../../core/automation'
 import { jobChannels } from '../../core/bridge'
 import { isTranscriptionScope } from '../../core/transcriptionScope'
@@ -199,6 +200,8 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   smoothPreview: [[id, optional(flag)], nullable(id)],
   pick: [[count, optional(flag)], list(asset)],
   gifBytes: [[id], recording],
+  brandLibrary: [[isBrandCommand], nullable(isBrandItems)],
+  loadBrand: [[id, count, optional(list(id, maxAssets))], asset],
   builtinSticker: [[id, count], asset],
   runSkill: [
     [

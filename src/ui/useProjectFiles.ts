@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Bridge, ProjectOrigin, RecentFile } from '../core/bridge'
+import type { BrandItem } from '../core/brandLibrary'
 import { isStickerAsset } from '../core/stickers'
 import { stickerFilename } from '../core/stickerCatalog'
 import { blank, sample, checkAssetCount, checkProject } from '../core/document'
@@ -24,6 +25,7 @@ interface Options {
     | 'demo'
     | 'speechSample'
     | 'builtinSticker'
+    | 'loadBrand'
     | 'pick'
     | 'drop'
     | 'extractAudio'
@@ -137,7 +139,8 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
       | 'extra'
       | File[]
       | { stickers: true | File[] }
-      | { builtin: string; place: (a: Asset) => boolean },
+      | { builtin: string; place: (a: Asset) => boolean }
+      | { brand: BrandItem; place?: (a: Asset) => boolean },
     recent?: RecentFile,
   ) {
     if (loading || ((kind === 'open' || kind === 'demo' || kind === 'speech') && !canReplace())) return
@@ -166,6 +169,30 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
         return
       }
       if (typeof kind === 'object' && !Array.isArray(kind)) {
+        if ('brand' in kind) {
+          const { brand: item, place } = kind
+          if (item.offline) throw Error('素材已离线，请先到品牌库重新连接')
+          const candidates = p.assets.filter((a) => a.fingerprint === item.fingerprint).map((a) => a.id)
+          const asset = await api.loadBrand(item.id, p.assets.length, candidates)
+          const existing = p.assets.find((a) => a.id === asset.id)
+          if (!existing) unused = [asset]
+          if (id !== importId.current || !isCurrent()) return
+          if (existing) {
+            if (place) place(existing)
+            else notify('该素材已在当前工程中')
+            return
+          }
+          if (place) {
+            if (place(asset)) unused = []
+            return
+          }
+          const mediaRoles = item.role ? { ...p.mediaRoles, [asset.id]: item.role } : p.mediaRoles
+          if (commit({ assets: [...p.assets, asset], mediaRoles }, '使用品牌素材 · ' + asset.name)) {
+            unused = []
+            notify('已加入当前工程的素材库 · ' + asset.name)
+          }
+          return
+        }
         if ('builtin' in kind) {
           const asset = await api.builtinSticker(kind.builtin, p.assets.length)
           unused = [asset]

@@ -26,6 +26,7 @@ export const jobChannels = [
   'export',
   'recipe-check',
   'import',
+  'brand',
   'sync',
   'proof',
   'voice-preview',
@@ -40,6 +41,10 @@ export const jobChannels = [
 export type JobChannel = (typeof jobChannels)[number]
 
 export interface Bridge {
+  brandLibrary(
+    command: import('./brandLibrary').BrandCommand,
+  ): Promise<import('./brandLibrary').BrandItem[] | null>
+  loadBrand(id: string, currentCount: number, candidates?: string[]): Promise<Asset>
   readonly appleSilicon: boolean
   appVersion(): Promise<string>
   checkUpdate(): Promise<import('./updates').UpdateResult>
