@@ -1,5 +1,6 @@
 import { matchClips } from './grade'
-import { findMedia, indexMedia, findFields } from './find'
+import { findMedia, indexMedia } from './find'
+import { checkCreative } from './checkParameters'
 import { createHash } from 'node:crypto'
 import {
   animate,
@@ -37,21 +38,6 @@ import { musicBeats, storyboard } from '../desktop/creativeMedia'
 import { capabilities } from '../desktop/intelligence'
 import { resolveAsset } from './edit'
 import { CliError, invalid, object, text } from './io'
-
-const inputs = {
-  grade: ['reference', 'referenceTime', 'clips', 'source', 'grades'],
-  tracking: [...trackingFields, 'subject', 'source'],
-  reframe: ['clip', 'subject', 'portrait', 'frame', 'source'],
-  shorts: ['count', 'seconds', 'prompt', 'shorts', 'source'],
-  speakers: ['mode', 'local', 'assignments'],
-  scenes: ['assetId', 'part'],
-  index: ['assetId', 'part', 'kind'],
-  find: findFields,
-  search: ['assetId', 'part', 'query'],
-  montage: ['assetId', 'part', 'mode', 'ranges', 'prompt', 'seconds', 'pins'],
-  animation: ['script', 'includeText', 'layers'],
-  beats: ['musicId', 'part', 'radius', 'smart', 'matches'],
-}
 
 function windowFor(duration: number, part: number) {
   const start = part * scenePartSeconds
@@ -129,8 +115,7 @@ export async function creative(
   previewOnly = false,
 ): Promise<{ result: unknown; project?: Project }> {
   signal.throwIfAborted()
-  if (!Object.hasOwn(inputs, task)) invalid('创作任务支持 ' + Object.keys(inputs).join('、'))
-  object(data, task, inputs[task as keyof typeof inputs])
+  checkCreative(task, data)
   const t = checkProject(p)
   const ask = createIntelligence(async () => allowRemote === true)
   function authorize(scope: string) {
@@ -204,7 +189,6 @@ export async function creative(
       .digest('hex')
     let frame: Reframe
     if (data.frame !== undefined || data.source !== undefined) {
-      object(data, task, ['clip', 'portrait', 'frame', 'source'])
       if (data.source !== source) throw new CliError('CONFLICT', '工程或构图片段已变化，请重新审阅', 3)
       frame = data.frame as Reframe
       validateReframe(frame)
@@ -236,7 +220,6 @@ export async function creative(
       .digest('hex')
     let reply
     if (data.shorts !== undefined || data.source !== undefined) {
-      object(data, task, ['count', 'seconds', 'shorts', 'source'])
       if (!Array.isArray(data.shorts) || typeof data.source !== 'string')
         invalid('请传入审阅返回的完整 params，包含 shorts 与 source')
       if (data.source !== source) throw new CliError('CONFLICT', '工程、素材或台词已变化，请重新审阅短片', 3)
@@ -261,7 +244,6 @@ export async function creative(
     let conflicts = 0,
       skipped = 0
     if (data.assignments !== undefined) {
-      object(data, task, ['assignments'])
       if (
         !Array.isArray(data.assignments) ||
         !data.assignments.length ||
@@ -323,7 +305,7 @@ export async function creative(
         : []
       progress('正在编排图文动画')
       reply = await ask('animation', { script, duration: t.duration, styles: storyStyles, captions }, signal)
-    } else object(data, task, ['layers'])
+    }
     const selected = layers(reply, t.duration)
     return propose({ params: { layers: selected } }, animate(p, selected))
   }
@@ -395,7 +377,6 @@ export async function creative(
   if (mode === 'trim' && onTrack !== 1) invalid('精简时素材应在主轨中仅引用一次，否则请选择 append')
   let selected: Shot[]
   if (data.ranges !== undefined) {
-    object(data, task, ['assetId', 'part', 'mode', 'ranges'])
     selected = ranges(data.ranges, window)
   } else {
     const { seconds = 30, pins = [] } = data

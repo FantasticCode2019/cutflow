@@ -1,3 +1,4 @@
+import { ParameterError } from './parameters'
 import type { Music } from './types'
 
 export const busNames = { sound: '原声', recording: '分离音频', music: '音乐' }
@@ -25,7 +26,7 @@ export function validateMixer(m: unknown): asserts m is Mixer {
     )
       throw Error('混音轨或音量无效，每轨最多 64 个关键帧')
     let previous = -1
-    for (const key of c.keys) {
+    for (const [index, key] of c.keys.entries()) {
       if (
         !key ||
         Object.keys(key).some((k) => k !== 'time' && k !== 'gain') ||
@@ -35,7 +36,10 @@ export function validateMixer(m: unknown): asserts m is Mixer {
         key.time <= previous ||
         !level(key.gain)
       )
-        throw Error('音量关键帧需按时间递增，音量范围是 0 到 1')
+        throw new ParameterError(
+          'keys[' + index + ']' + (key && level(key.gain) ? '.time' : '.gain'),
+          '音量关键帧需按时间递增，音量范围是 0 到 1',
+        )
       previous = key.time
     }
   }

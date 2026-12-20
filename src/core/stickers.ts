@@ -1,3 +1,4 @@
+import { ParameterError } from './parameters'
 import type { Asset, VideoLayer } from './types'
 
 export const maxGifBytes = 32 * 1024 * 1024
@@ -10,7 +11,7 @@ export function isStickerAsset(asset: Asset) {
 // around a cycle. Its transform keys and split offsets keep advancing.
 export function layerDuration(asset: Asset, layer?: VideoLayer): number {
   if (!layer?.sticker) return asset.duration
-  if (!isStickerAsset(asset)) throw Error('贴纸仅支持静态图片和 GIF')
+  if (!isStickerAsset(asset)) throw new ParameterError('layer.sticker', '贴纸仅支持静态图片和 GIF')
   return Number.POSITIVE_INFINITY
 }
 

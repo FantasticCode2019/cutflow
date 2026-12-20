@@ -1,3 +1,4 @@
+import { ParameterError } from './parameters'
 import type { Asset, Clip, Operation, Project } from './types'
 
 type Focus = { x: number; y: number }
@@ -18,7 +19,7 @@ export function validateReframe(value: Reframe) {
   if (!Array.isArray(keys) || !keys.length || keys.length > 64)
     throw Error('请保留 1 至 64 个构图关键帧，或改用固定构图')
   let last = -1
-  for (const k of keys) {
+  for (const [index, k] of keys.entries()) {
     if (
       !point(k) ||
       !Number.isFinite(k.time) ||
@@ -28,7 +29,10 @@ export function validateReframe(value: Reframe) {
       (k.auto !== undefined && typeof k.auto !== 'boolean') ||
       Object.keys(k).some((n) => !['x', 'y', 'time', 'auto'].includes(n))
     )
-      throw Error('请检查构图关键帧的位置，时间需递增且不能重复')
+      throw new ParameterError(
+        'frame.keys[' + index + ']' + (point(k) ? '.time' : ''),
+        '请检查构图关键帧的位置，时间需递增且不能重复',
+      )
     last = k.time
   }
 }
@@ -106,8 +110,8 @@ export function clipReframe(clip: Clip): Reframe | undefined {
 export function setClipReframe(p: Project, clip: Clip, value: Reframe | undefined): Operation[] {
   if (value) {
     validateReframe(value)
-    if (value.keys?.some((k) => k.time < clip.in - eps || k.time > clip.out + eps))
-      throw Error('构图关键帧超出当前片段')
+    const index = value.keys?.findIndex((k) => k.time < clip.in - eps || k.time > clip.out + eps) ?? -1
+    if (index >= 0) throw new ParameterError('frame.keys[' + index + '].time', '构图关键帧超出当前片段')
   }
   const { sourceStart: start, sourceEnd: end } = clip
   const result: Operation[] = []

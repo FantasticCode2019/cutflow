@@ -1,3 +1,4 @@
+import { ParameterError } from './parameters'
 import { editFps } from './editClock'
 import { isLayer, type LayerOp } from './layerEditing'
 import { layerValues, maxLayerKeys } from './layers'
@@ -133,7 +134,8 @@ export function trackingOperations(p: Project, session: TrackingSession, draft: 
   const { clip, target, sticker } = session
   const { kind, width, height, strength, keys } = draft
   validateTracking({ keys })
-  if (keys.at(-1)!.time > clip.end - clip.start + eps) throw Error('跟踪关键帧超出所选范围')
+  const outside = keys.findIndex((k) => k.time > clip.end - clip.start + eps)
+  if (outside >= 0) throw new ParameterError('keys[' + outside + '].time', '跟踪关键帧超出所选范围')
   if (sticker) {
     if (kind !== 'sticker') throw Error('请选择贴纸跟随')
     const operation: Operation = {

@@ -163,6 +163,32 @@ CLI 默认不读取桌面端钥匙串，也不自动读取当前目录的配置�
 
 仅在明确加入 `--allow-remote` 后才访问配置的 HTTP 服务，包括本机回环地址。这个授权适用于本次命令中所有任务。使用 HTTPS 或本机回环 HTTP，密钥采用 Bearer。MCP 使用 Streamable HTTP。外部请求可能计费或改变远端数据，`--dry-run` 只阻止本地工程与成片写入，不能阻止已授权的模型处理。取消也不能撤回已发出的请求。更多细节见[数据范围与协议](ai-services.md)。
 
+## 查询参数
+
+参数目录随客户端一起打包。查询在本机完成，无需工程、模型配置或远程授权。先按分类查看 `result.entries`，再按名称获取 `result.schema` 和 `result.example`。
+
+| 命令 | 示例对象的用途 |
+| --- | --- |
+| `cutflow schema step overlay --json` | 一条完整剪辑步骤，可放入 `steps` 数组 |
+| `cutflow schema effect transition --json` | 一条含具体特效参数的剪辑步骤 |
+| `cutflow schema task transcribe --json` | 一个含 `task` 的任务，可放入 `tasks` 数组 |
+| `cutflow schema creative tracking --json` | 创作命令的 `--params`，应用时仍需遵循审阅规则 |
+
+例如，将视频和 GIF 依次导入一个新工程后，可以直接从本机获取带关键帧的贴纸步骤并预演。以下命令使用 Python 3 将单条示例包装为数组。示例需要至少 1.5 秒的原片和空闲的叠加轨。
+
+```sh
+cutflow create "贴纸.cutflow" "主视频.mp4"
+cutflow import "贴纸.cutflow" "爱心.gif" --library --role sticker
+cutflow schema step overlay --json | \
+  python3 -c 'import json,sys; print(json.dumps([json.load(sys.stdin)["result"]["example"]]))' | \
+  cutflow edit "贴纸.cutflow" --steps - --dry-run --json
+```
+
+- `protocol` 为 CLI 协议版本，`appVersion` 为当前客户端版本。参数使用 JSON Schema 2020-12 的子集。`x-unit` 表示单位，例如 `s` 是秒，`frame` 是帧。
+- `minProjectVersion` 是基本功能需要的最低工程格式版本，字段的 `x-projectVersion` 提示使用该能力时可能需要的更高版本。例如基础叠加为 v1，带图层为 v3，变换关键帧为 v4，循环贴纸为 v6。保存时根据实际内容和版本历史计算。工程格式与防止覆盖修改的 `revision` 各自独立。
+- 字段结构通过后仍会检查实际素材、可用时长、轨道冲突、切点和审阅状态。远程任务的授权要求不变。可用 [MCP 只读工具](mcp-server.md) 查询同一份目录并预演。
+- 错误包含可定位时的 `error.path` 和剪辑步骤编号 `error.step`。例如第二步轨道超出范围时返回 `{"code":"USAGE","step":2,"path":"steps[1].layer.track",…}`。数组下标从 0 开始，步骤编号从 1 开始。嵌套任务的路径形如 `tasks[0].steps[1].layer.track`。
+
 ## 给程序调用的约定
 
 - `cutflow schema --json` 返回协议版本、命令、选项和任务示例。加 `--json` 后，成功时 stdout 为 `{"ok":true,"command":"info","result":{...}}`，失败时为 `{"ok":false,"error":{"code":"USAGE","message":"..."}}`。输出可能含原片路径、台词和提示词，请按需保存。

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -54,8 +54,13 @@ async function session(flags, test) {
     })
     assert.equal(hello.result.serverInfo.name, 'cutflow')
     write({ method: 'notifications/initialized' })
-    const tools = (await ask('tools/list')).result.tools.map((t) => t.name)
-    await test(tools, call, ask)
+    const { tools } = (await ask('tools/list')).result
+    await test(
+      tools.map((t) => t.name),
+      call,
+      ask,
+      tools,
+    )
   } finally {
     child.stdin.end()
     const [code] = await ended
@@ -66,9 +71,11 @@ async function session(flags, test) {
 try {
   await mkdir(root)
   await copyFile(resolve('samples/veo_sea.mp4'), join(root, 'a.mp4'))
+  await copyFile(resolve('resources/stickers/heart.gif'), join(root, 'heart.gif'))
   const outside = join(cwd, 'outside.mp4')
   await copyFile(resolve('samples/veo_rain.mp4'), outside)
   const doc = { project: 'demo.cutflow', revision: 1 }
+  const sticker = { project: '贴纸.cutflow', revision: 1 }
   await session(['--allow-write', '--allow-export'], async (tools, call) => {
     assert(!tools.includes('cutflow_plan'))
     const create = { destination: doc.project, inputs: ['a.mp4'] }
@@ -83,6 +90,7 @@ try {
     const p = await call('create', create)
     assert.equal(p.revision, 1)
     assert(!JSON.stringify(p).includes(root))
+    await call('create', { destination: sticker.project, inputs: ['a.mp4', 'heart.gif'] })
     const projectFile = join(root, doc.project)
     const first = await readFile(projectFile, 'utf8')
     const bad = JSON.parse(first)
@@ -135,13 +143,70 @@ try {
     assert.equal(status.status, 'done', JSON.stringify(status))
     assert((await stat(join(root, '片段.mp4'))).size > 500)
   })
-  await session([], async (tools, call, ask) => {
-    assert.deepEqual(tools, ['cutflow_info', 'cutflow_preview'])
+  await session([], async (tools, call, ask, definitions) => {
+    assert.deepEqual(tools, ['cutflow_schema', 'cutflow_info', 'cutflow_preview'])
     assert.equal((await ask('tools/call', { name: 'cutflow_create', arguments: {} })).error.code, -32602)
     assert.equal((await call('info', { project: doc.project })).revision, 1)
+    const catalog = await call('schema')
+    assert.equal(catalog.protocol, 1)
+    const schema = definitions.find((tool) => tool.name === 'cutflow_schema').inputSchema
+    const preview = definitions.find((tool) => tool.name === 'cutflow_preview').inputSchema
+    assert.deepEqual(schema.required, [])
+    assert.deepEqual(schema.properties.section.enum, ['step', 'task', 'creative', 'effect'])
+    for (const section of schema.properties.section.enum) {
+      const { entries } = await call('schema', { section })
+      assert(entries.length)
+      assert.deepEqual(
+        entries,
+        catalog.entries.filter((entry) => entry.section === section),
+      )
+      assert(entries.every((entry) => !('schema' in entry) && !('example' in entry)))
+      if (section === 'step')
+        assert.deepEqual(
+          preview.properties.steps.items.properties.kind.enum.slice().sort(),
+          entries.map((entry) => entry.name).sort(),
+        )
+    }
+    const overlay = await call('schema', { section: 'step', name: 'overlay' })
+    const cliSchema = execFileSync(cli, [...script, 'schema', 'step', 'overlay', '--json'], {
+      env,
+      cwd,
+      encoding: 'utf8',
+    })
+    assert.deepEqual(overlay, JSON.parse(cliSchema).result)
+    assert.equal(overlay.example.assetId, '@2')
+    assert.equal(overlay.example.start, 0)
+    assert.equal(overlay.example.end, 1.5)
+    await call('schema', { name: 'overlay' }, true)
+    await call('schema', { section: 'unknown' }, true)
+    await call('schema', { section: 'step', name: 'unknown' }, true)
+    const path = join(root, sticker.project)
+    const before = await readFile(path, 'utf8')
+    const trial = await call('preview', { ...sticker, steps: [overlay.example] })
+    assert.equal(trial.canSave, false)
+    assert.equal(trial.before.assets[1].gif, true)
+    assert.equal(trial.changes[0].assetId, trial.before.assets[1].id)
+    assert.equal(trial.changes[0].kind, 'overlay')
+
+    const invalid = { ...overlay.example, layer: { ...overlay.example.layer, track: 9 } }
+    const failure = async (step) => {
+      const args = { ...sticker, steps: [{ kind: 'caption', start: 0, end: 1, text: 'secretCaption' }, step] }
+      const { result } = await ask('tools/call', { name: 'cutflow_preview', arguments: args })
+      assert.equal(result.isError, true)
+      assert.equal(result.content[0].type, 'text')
+      assert(!JSON.stringify(result).includes(root))
+      assert(!JSON.stringify(result).includes('secret'))
+      return result
+    }
+    const result = await failure(invalid)
+    assert.match(result.content[0].text, /steps\[1\]\.layer\.track/)
+    assert.deepEqual(result.structuredContent.error, { code: 'USAGE', path: 'steps[1].layer.track', step: 2 })
+    await failure({ ...overlay.example, layer: { ...overlay.example.layer, secretField: true } })
+    await failure({ ...overlay.example, assetId: 'secretAsset' })
+    assert.equal(await readFile(path, 'utf8'), before)
   })
   console.log(
-    'MCP stdio passed · negotiation, workspace checks, preview, save as, background export, read-only mode',
+    'MCP stdio passed · negotiation, workspace checks, read-only schema, GIF preview, field errors, save as, background export',
   )
 } finally {
   await rm(cwd, { recursive: true, force: true, maxRetries: 3 })

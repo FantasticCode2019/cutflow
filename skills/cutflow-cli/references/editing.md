@@ -4,6 +4,20 @@
 
 要用一句话添加、替换或移动贴纸，参见[自然语言贴纸与关键帧](workflows.md#自然语言贴纸与关键帧)。
 
+## 参数查询和贴纸预演
+
+```sh
+cutflow schema step --json
+cutflow schema step overlay --json
+cutflow schema effect transition --json
+cutflow schema task edit --json
+cutflow schema creative tracking --json
+```
+
+按名称查询时，`result.example` 是单个步骤、单个任务或创作参数对象。特效查询也返回完整的 `kind="effect"` 步骤。按 `result.schema` 读取 `required`、`enum`、最小值和最大值。`x-unit` 表示单位，`minProjectVersion` 和字段的 `x-projectVersion` 指工程格式版本。轨道锁、素材类型、时长、切点和已审阅方案仍需在本机核对。
+
+以贴纸为例，先用 `info --full` 确认工程中有主视频及贴纸。示例假设第 2 份素材为 GIF 或图片，原片至少 1.5 秒。把示例中的 `assetId` 改成实际素材 ID，选择 1 至 4 中没有冲突的轨道。将整个步骤放入数组，通过标准输入交给 `cutflow edit "工程.cutflow" --steps - --dry-run --json`。若 `error.step` 为 2、`error.path` 为 `steps[1].layer.track`，修正第二步的轨道后重新预演。预演成功再按用户要求另存。
+
 ## 拼接两段视频，叠加字幕和透明贴纸
 
 将下列任务保存为 `job.json`，与两段至少 4 秒的视频和一张透明 GIF 放在同一目录。相对路径以任务文件所在目录为准。

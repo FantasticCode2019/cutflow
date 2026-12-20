@@ -13,7 +13,6 @@ import { resolveAsset } from './edit'
 import { CliError, invalid, object } from './io'
 
 const selectionFields = ['source', 'picks', 'at']
-export const findFields = ['query', 'kind', 'assetIds', 'offset', 'limit', ...selectionFields]
 const maxHits = 200
 
 // Share the desktop analysis cache, never its credentials or model settings.

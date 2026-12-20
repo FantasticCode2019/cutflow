@@ -2,16 +2,19 @@ import { createHash } from 'node:crypto'
 import { trackingSession, trackingOperations } from '../core/trackingEdit'
 import { validateTracking, type TrackingDraft, type TrackingKey } from '../core/tracking'
 import type { Project, Timeline } from '../core/types'
-import { invalid, object, text } from './io'
+import { editParameters } from '../core/editParameters'
+import { invalid, text } from './io'
 
-export const trackingFields = ['clip', 'target', 'id', 'start', 'end', 'width', 'height', 'strength', 'keys']
+export const trackingFields = Object.keys(editParameters.tracking.schema.properties!).filter(
+  (key) => key !== 'kind',
+)
 export function trackingInput(p: Project, t: Timeline, data: Record<string, unknown>) {
   const { clip, id, start, end } = data
   if (typeof clip !== 'number' || !Number.isSafeInteger(clip) || clip < 1 || clip > t.clips.length)
-    invalid('请指定主轨片段编号 clip，从 1 开始')
+    invalid('请指定主轨片段编号 clip，从 1 开始', 'clip')
   const operationId = id === undefined ? undefined : text(id, 'id')
   const op = operationId === undefined ? undefined : p.operations.find((o) => o.id === operationId)
-  if (id !== undefined && !op) invalid('找不到目标操作，请用 info --full 查询 id')
+  if (id !== undefined && !op) invalid('找不到目标操作，请用 info --full 查询 id', 'id')
   let range: [number, number] | undefined
   if (start !== undefined || end !== undefined) {
     if (
@@ -84,7 +87,6 @@ export function trackingInput(p: Project, t: Timeline, data: Record<string, unkn
 }
 
 export function trackingEdit(p: Project, t: Timeline, step: Record<string, unknown>) {
-  object(step, 'tracking', ['kind', ...trackingFields])
   const { apply } = trackingInput(p, t, step)
   return { ...p, operations: apply(step.keys) }
 }

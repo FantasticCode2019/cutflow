@@ -30,6 +30,7 @@ import { fileName, fresh, invalid, object, readJson, readText, text } from './io
 import { movie, recipe } from './delivery'
 import { editProject, resolveAsset } from './edit'
 import { runJob, settings, type Execution } from './run'
+import { parameterCatalog } from './parameterCatalog'
 import { schema, type Args } from './args'
 import { reviewPlan } from '../core/planReview'
 import { reconcileTurns } from '../core/assistantSession'
@@ -41,8 +42,8 @@ export async function execute(a: Args, ctx: Execution) {
   const params = async () => readJson(optional('params') ?? '{}', signal)
   switch (cmd) {
     case 'schema':
-      count(0)
-      return schema()
+      count(0, 2)
+      return args.length ? parameterCatalog(file, second) : { ...schema(), ...parameterCatalog() }
     case 'doctor':
       count(0)
       return doctor(signal)

@@ -10,8 +10,16 @@ import { applyTransitions } from './transitions'
 import { stackLayers, validateLayer } from './layers'
 import { layerDuration } from './stickers'
 import { checkRecordings } from './detach'
+import { ParameterError } from './parameters'
 
 const EPS = 1e-8
+export const stepLimits = {
+  speed: [0.25, 4],
+  volume: [0, 1],
+  motion: [1, 1.5],
+  zoom: [1, 3],
+} satisfies Record<string, [number, number]>
+export const defaultMusicVolume = 0.25
 
 // The sequence may contain the same asset multiple times. Its position on the
 // unedited sequence, not its asset id, identifies an occurrence.
@@ -48,7 +56,8 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
     throw Error('分离音频偏移无效')
   if (op.detached !== undefined && (op.kind !== 'music' || typeof op.detached !== 'boolean'))
     throw Error('分离音频标记无效')
-  if (op.layer !== undefined && op.kind !== 'overlay') throw Error('只有叠加画面可以使用视频轨道')
+  if (op.layer !== undefined && op.kind !== 'overlay')
+    throw new ParameterError('layer', '只有叠加画面可以使用视频轨道')
   if (op.mediaOffset !== undefined) {
     const media = assets.get(op.assetId ?? '')
     if (
@@ -58,20 +67,20 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
       op.mediaOffset < 0 ||
       op.mediaOffset >= layerDuration(media, op.layer)
     )
-      throw Error('请检查图层的素材入点')
+      throw new ParameterError('mediaOffset', '请检查图层的素材入点')
   }
   const { start, end, value } = op
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > duration + EPS) {
-    throw new Error('指令时间超出素材范围')
-  }
+  if (!Number.isFinite(start) || start < 0) throw new ParameterError('start', '指令时间超出素材范围')
+  if (!Number.isFinite(end) || end > duration + EPS) throw new ParameterError('end', '指令时间超出素材范围')
   if (op.kind === 'split') {
-    if (start !== end || start <= 0 || start >= duration) throw new Error('请在视频内部选择一个分割点')
+    if (start !== end || start <= 0 || start >= duration)
+      throw new ParameterError(start !== end ? 'end' : 'start', '请在视频内部选择一个分割点')
     return
   }
-  if (end - start <= EPS) throw new Error('指令结束时间必须晚于开始时间')
+  if (end - start <= EPS) throw new ParameterError('end', '指令结束时间必须晚于开始时间')
   function range(min: number, max: number, name: string) {
     if (value === undefined || !Number.isFinite(value) || value < min || value > max) {
-      throw new Error(`${name}应在 ${min} 到 ${max} 之间`)
+      throw new ParameterError('value', `${name}应在 ${min} 到 ${max} 之间`)
     }
   }
   switch (op.kind) {
@@ -86,32 +95,34 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
       validateReframe(op.reframe)
       break
     case 'motion':
-      range(1, 1.5, '动态推近倍数')
+      range(...stepLimits.motion, '动态推近倍数')
       break
     case 'overlay': {
       const asset = op.assetId ? assets.get(op.assetId) : undefined
       if (!asset || asset.kind !== 'video' || !Number.isFinite(asset.duration) || asset.duration <= 0) {
-        throw new Error('请选择有效的补充视频素材')
+        throw new ParameterError('assetId', '请选择有效的补充视频素材')
       }
       if (op.layer !== undefined) validateLayer(op.layer, layerDuration(asset, op.layer))
       break
     }
     case 'speed':
-      range(0.25, 4, '倍速')
+      range(...stepLimits.speed, '倍速')
       break
     case 'volume':
-      range(0, 1, '音量')
+      range(...stepLimits.volume, '音量')
       break
     case 'zoom':
-      range(1, 3, '画面放大倍数')
+      range(...stepLimits.zoom, '画面放大倍数')
       break
     case 'caption':
-      if (/@[0-8]$/.test(op.id) || op.id.startsWith('@cutflow:graphics/')) throw Error('字幕编号与动画帧冲突')
-      if (typeof op.text !== 'string' || !op.text.trim()) throw new Error('请填写字幕内容')
+      if (/@[0-8]$/.test(op.id) || op.id.startsWith('@cutflow:graphics/'))
+        throw new ParameterError('id', '字幕编号与动画帧冲突')
+      if (typeof op.text !== 'string' || !op.text.trim()) throw new ParameterError('text', '请填写字幕内容')
       break
     case 'music':
-      if (!op.assetId || assets.get(op.assetId)?.kind !== 'audio') throw new Error('请先导入背景音乐')
-      if (value !== undefined) range(0, 1, '音乐音量')
+      if (!op.assetId || assets.get(op.assetId)?.kind !== 'audio')
+        throw new ParameterError('assetId', '请先导入背景音乐')
+      if (value !== undefined) range(...stepLimits.volume, '音乐音量')
       break
     default:
       throw new Error('无法识别这条剪辑指令')
@@ -470,7 +481,7 @@ export function compile(project: Project): Timeline {
         start,
         end,
         assetId: op.assetId!,
-        volume: op.value ?? 0.25,
+        volume: op.value ?? defaultMusicVolume,
         ...(op.mediaOffset ? { mediaOffset: op.mediaOffset } : {}),
       })
     else if (op.kind === 'fade') {

@@ -1,5 +1,6 @@
 import { templates } from './delivery'
 import { isFrameRate } from './encoding'
+import { stepLimits as timelineLimits } from './timeline'
 import type { Project } from './types'
 
 export type WorkflowStep = {
@@ -28,12 +29,7 @@ export type FolderWorkflow = {
   ratio: Project['ratio']
 }
 
-export const stepLimits: Partial<Record<WorkflowStep['kind'], [number, number]>> = {
-  speed: [0.25, 4],
-  volume: [0, 1],
-  motion: [1, 1.5],
-  zoom: [1, 3],
-}
+export const stepLimits: Partial<Record<WorkflowStep['kind'], [number, number]>> = timelineLimits
 export const maxWorkflowRenders = 20
 export function newWorkflow(): FolderWorkflow {
   return {

@@ -4,7 +4,7 @@ import { invalid, text } from './io'
 const change = 'out dry-run if-revision'
 const encode = 'out height fps codec quality hardware bitrate template'
 const commands: Record<string, [string, string, string?]> = {
-  schema: ['', '查看命令、参数、返回协议与任务样例'],
+  schema: ['[step|task|creative|effect] [名称]', '查询命令、字段约束、单位、工程格式版本和示例'],
   review: [
     '<工程>',
     '审阅助手暂停的后续剪辑，--apply 才执行',
@@ -134,6 +134,16 @@ export function usage(cmd?: string) {
     'Cutflow  ·  命令行剪辑',
     '',
     ...rows,
+    ...(cmd === 'schema'
+      ? [
+          '  cutflow schema step --json',
+          '  cutflow schema step overlay --json',
+          '  cutflow schema effect transition --json',
+          '  cutflow schema task transcribe --json',
+          '  cutflow schema creative tracking --json',
+          '先按类别查看 entries，再按名称获取 schema 和 example。参数查询无需工程或服务配置。',
+        ]
+      : []),
     ...(cmd === 'workflow'
       ? [
           '  cutflow workflow run 流程.json --dry-run --verify-edits --json --progress',

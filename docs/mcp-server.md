@@ -27,6 +27,7 @@
 
 | 启动参数 | 工具 | 用途 |
 | --- | --- | --- |
+| 默认 | cutflow_schema | 查询本机版本支持的剪辑步骤、任务、创作能力和特效参数。无需打开工程 |
 | 默认 | cutflow_info | 取得 revision、素材编号和工程摘要。可选 detail 为 true 时返回片段与操作，可能含台词 |
 | 默认 | cutflow_preview | 用 [steps](cli-editing.md) 本地预演，返回前后摘要、变化、移除项及临时提案编号 |
 | `--allow-write` | cutflow_create、cutflow_apply | 用 inputs 新建工程，或将预演通过的提案另存为新工程 |
@@ -34,6 +35,22 @@
 | `--allow-remote` | cutflow_plan | 调用[已配置的剪辑模型](cli.md)生成临时提案，可能计费。每次必须再传 confirmRemote 为 true |
 
 模型设置可用 `--config` 指定配置文件。请勿将密钥写入工程或工具参数。即使只用本地预演，外部客户端也可能把工具返回的素材名称、文字和时间线交给它自己的模型，请检查客户端设置。
+
+## 查询参数和示例
+
+`tools/list` 中的 `cutflow_preview` 列出可用的 `steps[].kind`。要了解某个操作的完整参数，调用 `cutflow_schema`。可以先查目录，也可以直接按名称查询。下面每行是一次调用的参数。
+
+```jsonl
+{"name":"cutflow_schema","arguments":{}}
+{"name":"cutflow_schema","arguments":{"section":"step"}}
+{"name":"cutflow_schema","arguments":{"section":"step","name":"overlay"}}
+```
+
+- `section` 可选 `step`（剪辑步骤）、`task`（任务）、`creative`（创作能力）、`effect`（特效）。省略 `name` 时，`structuredContent.entries` 返回对应目录，包含名称、标题和最低工程版本。
+- 同时传入 `section` 和 `name` 可取得 `schema` 与 `example`。上例与 `cutflow schema step overlay --json` 的 `result` 一致。查询参数不会调用模型或执行任务。
+- 只有 `step` 示例可以直接放进 `cutflow_preview` 的 `steps` 数组。以 `overlay` 为例，先用 `cutflow_info` 确认 `@2` 对应第二份素材、格式为 GIF，原片至少有 1.5 秒。根据实际素材调整示例的 `assetId` 和时间，再带上工程路径与最新 `revision` 预演。
+
+参数不合法时，工具返回 `isError: true` 和文字提示。客户端也可读取 `structuredContent.error`。例如第二步指定 `layer.track` 为 9 时，返回 `{"code":"USAGE","path":"steps[1].layer.track","step":2}`。字段路径中的数组下标从 0 开始，步骤序号从 1 开始。修正参数后重新预演，失败的预演不会修改工程。
 
 ## 从预演到导出
 

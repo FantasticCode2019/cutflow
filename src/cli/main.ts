@@ -24,7 +24,7 @@ async function main() {
   if (args.help) result = args.help
   else if (command === 'version') result = version
   else if (args.args) {
-    if (command !== 'jobs' && !(command === 'workflow' && args.flag('background')))
+    if (command !== 'schema' && command !== 'jobs' && !(command === 'workflow' && args.flag('background')))
       await configure(args.optional('config'), signal)
     if (command === 'mcp' && args.args[0] === 'serve') return serve(args, signal)
     if (command === 'mcp' && (args.optional('root') || args.flag('allow-write') || args.flag('allow-export')))
@@ -73,7 +73,9 @@ main()
       const failure =
         e instanceof TrackingGapError
           ? { code: 'TRACKING_GAP', message, reviewRanges: e.reviewRanges }
-          : { code, message }
+          : e instanceof CliError
+            ? { code, message, path: e.path, step: e.step }
+            : { code, message }
       process.stdout.write(JSON.stringify({ ok: false, error: failure }) + '\n')
     } else process.stderr.write('Cutflow · ' + message + '\n')
   })

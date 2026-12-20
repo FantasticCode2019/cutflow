@@ -8,6 +8,36 @@ type Reply = (response: Record<string, unknown>) => void
 const protocols = ['2025-11-25', '2025-06-18', '2025-03-26']
 const maxLine = 2 * 1024 * 1024
 
+type Tool = Awaited<ReturnType<typeof mcpTools>>['tools'][number]
+function toolError(tool: Tool, error: unknown) {
+  // CLI messages may contain private paths, asset names or arbitrary input.
+  // Only report locations supplied by the schema validator, never raw messages.
+  if (!(error instanceof CliError) || error.code !== 'USAGE')
+    return {
+      isError: true,
+      content: [{ type: 'text', text: '操作失败，请核对工作区、版本、参数和输出文件名' }],
+    }
+  const path =
+    error.path &&
+    (Object.hasOwn(tool.inputSchema.properties, error.path) ||
+      (tool.name === 'cutflow_preview' && /^steps\[\d+\](?:\[\d+\]|\.[a-zA-Z_][\w-]*)*$/.test(error.path)))
+      ? error.path
+      : undefined
+  const step = error.step
+  const hint =
+    tool.name === 'cutflow_schema'
+      ? '请先用空参数查询目录，再按 section 和 name 查询详情'
+      : tool.name === 'cutflow_preview' && (path === 'steps' || step)
+        ? '请用 cutflow_schema 查询该步骤参数，并核对素材与时间范围'
+        : '请核对工具参数和工作区相对路径'
+  const text = [step && '第 ' + step + ' 步', path, '参数无效，' + hint].filter(Boolean).join(' · ')
+  return {
+    isError: true,
+    content: [{ type: 'text', text }],
+    structuredContent: { error: { code: 'USAGE', path, step } },
+  }
+}
+
 // A local stdio session. No socket or service discovery, and no access to
 // arbitrary CLI options. Parsing, lifecycle and cancellation stay isolated
 // from individual tool implementations.
@@ -47,18 +77,20 @@ export async function serve(a: Args, signal: AbortSignal) {
           protocolVersion: protocols.includes(params.protocolVersion) ? params.protocolVersion : protocols[0],
           capabilities: { tools: {} },
           serverInfo: { name: 'cutflow', version },
-          instructions: '使用工作区相对路径。先读取，再预演，经用户确认后另存或导出。',
+          instructions:
+            '使用工作区相对路径。先读取工程，用 cutflow_schema 查询参数，再预演，经用户确认后另存或导出。',
         },
       })
     }
     if (phase !== 'ready') return error(id, -32002, 'Server not initialized')
     if (method === 'tools/list') return send({ id, result: { tools } })
     if (method !== 'tools/call') return error(id, -32601, 'Method not found')
-    if (!tools.some((t) => t.name === params?.name)) return error(id, -32602, 'Unknown or disabled tool')
+    const tool = tools.find((t) => t.name === params?.name)
+    if (!tool) return error(id, -32602, 'Unknown or disabled tool')
     if (active.size >= 4) return error(id, -32000, 'Too many active requests')
     const ctrl = new AbortController()
     const local = AbortSignal.any([signal, ctrl.signal])
-    const promise = invoke(params.name, params.arguments ?? {}, local)
+    const promise = invoke(params.name, params.arguments === undefined ? {} : params.arguments, local)
       .then((result) => {
         const value = JSON.stringify(result)
         if (value.length > maxLine) throw Error('响应过大，请缩小范围')
@@ -67,12 +99,7 @@ export async function serve(a: Args, signal: AbortSignal) {
       })
       .catch((e) => {
         if (local.aborted) return
-        // Never reflect filesystem errors, full local paths or request data.
-        const text =
-          e instanceof CliError && e.exit === 2 && !/[\\/]/.test(e.message)
-            ? e.message.slice(0, 260)
-            : '操作失败，请核对工作区、版本、参数和输出文件名'
-        send({ id, result: { isError: true, content: [{ type: 'text', text }] } })
+        send({ id, result: toolError(tool, e) })
       })
       .finally(() => active.delete(id))
     active.set(id, { ctrl, promise })

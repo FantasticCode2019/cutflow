@@ -36,7 +36,7 @@ npm run build:cli
 ./dist/cli.cjs run examples/cli-quickstart.json --json
 ```
 
-程序可用 `cutflow run - --json` 通过标准输入提交任务，或用 `cutflow schema --json` 查询命令和选项。外部服务需单独配置并显式传入 `--allow-remote`。参阅[命令行与程序调用指南](docs/cli.md)、[剪辑步骤](docs/cli-editing.md)和[示例任务](examples/cli-quickstart.json)。
+程序可用 `cutflow run - --json` 通过标准输入提交任务，或用 `cutflow schema --json` 查询命令和选项。运行 `cutflow schema step overlay --json` 即可查看贴纸的参数、单位和示例。[参数目录](docs/cli.md#查询参数)也可通过 MCP 的 `cutflow_schema` 读取。外部服务需单独配置并显式传入 `--allow-remote`。参阅[命令行与程序调用指南](docs/cli.md)、[剪辑步骤](docs/cli-editing.md)和[示例任务](examples/cli-quickstart.json)。
 
 在「导出队列 → [批量工作流](docs/automation.md)」里选择素材目录，编排剪辑步骤，同时输出横版、竖版和可编辑工程。先预检，再选一条试跑。保存的 JSON 可交给 CLI 复用，任务进度在「命令行任务」中可见。
 

@@ -13,9 +13,11 @@ description: 用 Cutflow CLI 在本机剪辑视频，创建或修改 .cutflow �
 
 - macOS 使用 `sh "/此技能的绝对路径/scripts/cutflow.sh"` 替代 `cutflow`。从本文件的位置确定技能目录，保留引号。启动器依次查找 `CUTFLOW_CLI`、安装时指定的路径、PATH、系统和用户的应用程序目录。单独传 `--locate` 可查看入口。它不会自动下载软件。
 - Windows 在 PowerShell 用 `Get-Command cutflow`，或用 `& "$env:CUTFLOW_CLI"` 执行已指定的 `resources\cutflow.cmd`。复杂参数用 UTF-8 JSON 文件和带引号的 `'@steps.json'`。
-- 首次使用或运行环境有变时执行 `cutflow doctor --json`。核对 FFmpeg、FFprobe，转录前检查 `result.asr`。入口缺失时可让用户指定已安装的 CLI 路径。按需用 `cutflow schema --json` 或 `cutflow edit --help` 核实当前版本支持的参数。
+- 首次使用或运行环境有变时执行 `cutflow doctor --json`。核对 FFmpeg、FFprobe，转录前检查 `result.asr`。入口缺失时可让用户指定已安装的 CLI 路径。用 `cutflow schema --json` 核实本机命令和参数目录。旧版缺少 `result.entries` 时使用本机帮助和随附示例。
 
 ## 剪辑与检查
+
+生成步骤前先查对应名称，例如 `cutflow schema step overlay --json`。按 `result.schema` 的必填字段、单位和范围修改 `result.example`。任务、创作参数和特效分别查 `task`、`creative`、`effect`。预演失败按 `error.path` 定位字段，检查当前素材和轨道后重新预演。详见[参数查询和贴纸预演](references/editing.md#参数查询和贴纸预演)。
 
 1. 新素材先执行 `cutflow probe "原片.mp4" --json`。已有工程读取 `cutflow info "工程.cutflow" --json`，需要操作列表、时间线或逐字稿时再加 `--full`。留意轨道锁、待审阅步骤、素材引用和 `revision`。
 2. 单次合成优先用 `run` 任务，多次修改用 `edit`。先核对任务里所有输入、输出和服务调用。任务文件中的相对路径以文件所在目录为准，`run -` 从标准输入读取时以当前目录为准。默认步骤用拼接原片秒数，`"clock":"output"` 用执行该步骤之前的成片秒数。

@@ -14,12 +14,14 @@ export class CliError extends Error {
     public code: string,
     message: string,
     public exit = 1,
+    public path?: string,
+    public step?: number,
   ) {
     super(message)
   }
 }
-export function invalid(message: string): never {
-  throw new CliError('USAGE', message, 2)
+export function invalid(message: string, path?: string, step?: number): never {
+  throw new CliError('USAGE', message, 2, path, step)
 }
 export function object(value: unknown, label: string, keys?: string[]) {
   if (

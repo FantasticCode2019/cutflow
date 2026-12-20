@@ -1,3 +1,6 @@
+import { editParameters } from '../core/editParameters'
+import { effectParameters } from '../core/effectParameters'
+import { ParameterError, validateParameters } from '../core/parameters'
 import { setClipReframe, validateReframe, type Reframe } from '../core/reframe'
 import { gradeRanges, gradeTargets, gradeOperations } from '../core/gradeEdit'
 import { gradeIndices, gradeParams } from './grade'
@@ -17,32 +20,18 @@ import { outputSpan, toSource, validateOutputCuts } from '../core/timeline'
 import { checkTrackLocks } from '../core/trackLocks'
 import type { Asset, OpKind, Operation, Project, Timeline } from '../core/types'
 import { cutWords, wordRange } from '../core/wordCuts'
-import { invalid, object, text } from './io'
+import { CliError, invalid, object, text } from './io'
 
 const epsilon = 1e-8
-const options: Record<OpKind, string[]> = {
-  cut: [],
-  split: [],
-  fade: [],
-  speed: ['value'],
-  volume: ['value'],
-  motion: ['value'],
-  reframe: [], // Addressed by visible clip, not a global time range.
-  zoom: ['value'],
-  caption: ['text', 'emphasis', 'captionStyle'],
-  music: ['assetId', 'mediaOffset', 'value'],
-  overlay: ['assetId', 'mediaOffset', 'layer'],
-  effect: ['effect', 'params', 'assetId', 'text'],
-}
-
 export function resolveAsset(p: Project, ref: unknown): Asset {
   const name = text(ref, 'assetId')
   const asset = p.assets.find((a) => a.id === name)
   if (asset) return asset
-  if (/^@[1-9]\d*$/.test(name)) return p.assets[Number(name.slice(1)) - 1] ?? invalid('找不到素材 ' + name)
+  if (/^@[1-9]\d*$/.test(name))
+    return p.assets[Number(name.slice(1)) - 1] ?? invalid('找不到素材 ' + name, 'assetId')
   const matches = p.assets.filter((a) => a.name === name)
-  if (!matches.length) invalid('找不到素材 ' + name)
-  if (matches.length > 1) invalid('多份素材同名，请用素材 ID 或 @序号指定 ' + name)
+  if (!matches.length) invalid('找不到素材 ' + name, 'assetId')
+  if (matches.length > 1) invalid('多份素材同名，请用素材 ID 或 @序号指定 ' + name, 'assetId')
   return matches[0]
 }
 
@@ -57,22 +46,21 @@ function styleCaption(op: Operation, value: unknown) {
 
 function seconds(value: unknown, label: string, maximum: number) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > maximum + epsilon)
-    invalid(label + ' 需要 0 至 ' + maximum + ' 范围内的秒数')
+    throw new ParameterError(label, '需要 0 至 ' + maximum + ' 范围内的秒数')
   return Math.min(value, maximum)
 }
 
 function operation(p: Project, t: Timeline, step: Step) {
   const kind = step.kind as OpKind
-  if (!Object.hasOwn(options, kind)) invalid('不支持的剪辑操作 ' + kind)
-  object(step, kind, ['kind', 'start', 'end', 'clock', 'id', ...options[kind]])
-  if (step.clock !== undefined && step.clock !== 'source' && step.clock !== 'output')
-    invalid('clock 仅支持 source 或 output')
   const output = step.clock === 'output'
   const duration = output ? t.duration : t.sourceDuration
   const start = seconds(step.start, 'start', duration)
   const end = kind === 'split' && step.end === undefined ? start : seconds(step.end, 'end', duration)
   if (kind === 'split' ? start !== end : end <= start)
-    invalid(kind === 'split' ? '分割点的 start 和 end 应相同' : '结束时间必须晚于开始时间')
+    throw new ParameterError(
+      'end',
+      kind === 'split' ? '分割点的 start 和 end 应相同' : '结束时间必须晚于开始时间',
+    )
   const id = step.id === undefined ? crypto.randomUUID() : text(step.id, 'id')
   const op: Operation = { id, kind, start, end, status: 'applied' }
   // A step on the output clock refers to the timeline after all prior
@@ -100,9 +88,8 @@ function operation(p: Project, t: Timeline, step: Step) {
     const def = definition(op.effect)
     if (!def.text && op.text !== undefined) invalid('此效果不支持 text')
     if (def.whole && (start !== 0 || Math.abs(end - duration) > epsilon))
-      invalid(def.title + ' 只能作用于全片')
+      invalid(def.title + ' 只能作用于全片', start !== 0 ? 'start' : 'end')
     const params = step.params === undefined ? {} : object(step.params, 'params')
-    if (op.effect === 'grade') gradeParams(params)
     op.params = defaults(op.effect)
     for (const [key, value] of Object.entries(params)) {
       if (
@@ -113,14 +100,7 @@ function operation(p: Project, t: Timeline, step: Step) {
       op.params[key] = value
     }
   }
-  if (step.layer !== undefined) {
-    const pose = ['x', 'y', 'scale', 'rotation', 'opacity']
-    const layer = object(step.layer, 'layer', ['track', ...pose, 'keys', 'sticker'])
-    if (Array.isArray(layer.keys)) {
-      for (const key of layer.keys) object(key, '关键帧', [...pose, 'time', 'easing'])
-    }
-    op.layer = structuredClone(step.layer) as Operation['layer']
-  }
+  if (step.layer !== undefined) op.layer = structuredClone(step.layer) as Operation['layer']
   return op
 }
 
@@ -144,14 +124,21 @@ function selection(value: unknown, label: string): unknown[] {
 
 function applyStep(p: Project, t: Timeline, value: unknown): { project: Project; added?: Operation[] } {
   const step = object(value, '剪辑操作')
-  const kind = text(step.kind, 'kind')
+  const kind = step.kind
+  if (typeof kind !== 'string' || !Object.hasOwn(editParameters, kind))
+    throw new ParameterError('kind', '不支持的剪辑操作' + (typeof kind === 'string' ? ' ' + kind : ''))
+  // Direct dispatch avoids testing each conditional branch for a known effect.
+  const spec =
+    kind === 'effect' && typeof step.effect === 'string' && Object.hasOwn(effectParameters, step.effect)
+      ? effectParameters[step.effect]
+      : editParameters[kind]
+  validateParameters(spec.schema, step, '')
   const modified = (operations: Operation[], added?: Operation[]) => ({
     project: { ...p, operations },
     added,
   })
   switch (kind) {
     case 'grade': {
-      object(step, kind, ['kind', 'clips', 'params'])
       const targets = gradeTargets(p, t, gradeRanges(t, gradeIndices(t, step.clips)))
       const value = step.params === null ? null : gradeParams(step.params)
       if (!value && !targets.some((a) => a.existing)) invalid('所选片段没有可移除的专业调色')
@@ -160,16 +147,14 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     case 'tracking':
       return { project: trackingEdit(p, t, step) }
     case 'reframe': {
-      object(step, kind, ['kind', 'clip', 'frame', 'portrait'])
       const clip = t.clips[ordinal(step.clip, 'clip')]
-      if (!clip) invalid('找不到需要构图的片段')
+      if (!clip) invalid('找不到需要构图的片段', 'clip')
       if (step.portrait !== undefined && typeof step.portrait !== 'boolean') invalid('portrait 应为布尔值')
       if (step.frame !== null) validateReframe(step.frame as Reframe)
       const operations = setClipReframe(p, clip, step.frame === null ? undefined : (step.frame as Reframe))
       return { project: { ...p, operations, ratio: step.portrait === true ? '9:16' : p.ratio } }
     }
     case 'mixer': {
-      object(step, kind, ['kind', 'bus', 'gain', 'muted', 'solo', 'keys'])
       const key = text(step.bus, 'bus')
       if (!Object.hasOwn(busNames, key)) invalid('bus 仅支持 sound、recording 或 music')
       const bus = key as AudioBus
@@ -180,15 +165,13 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
       return { project: applyMix(p, mixer, {}) }
     }
     case 'audio-shift': {
-      object(step, kind, ['kind', 'id', 'seconds'])
       if (typeof step.seconds !== 'number') invalid('请提供分离音频偏移秒数')
       return { project: applyMix(p, p.mixer, { [text(step.id, 'id')]: step.seconds }) }
     }
     case 'caption-style': {
-      object(step, kind, ['kind', 'id', 'scope', 'captionStyle'])
       const id = text(step.id, 'id')
       const match = p.operations.find((op) => op.id === id && op.kind === 'caption')
-      if (!match) invalid('找不到字幕 ' + id)
+      if (!match) invalid('找不到字幕 ' + id, 'id')
       const scope = step.scope === undefined ? 'single' : step.scope
       if (scope !== 'single' && scope !== 'speaker' && scope !== 'all')
         invalid('scope 仅支持 single、speaker 或 all')
@@ -199,7 +182,6 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     }
     case 'insert': {
       const at = step.at !== undefined
-      object(step, kind, ['kind', 'assetId', at ? 'at' : 'before'])
       const target = at
         ? { time: seconds(step.at, 'at', t.duration) }
         : { before: ordinal(step.before, 'before') }
@@ -207,7 +189,6 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     }
     case 'move': {
       const main = step.clips !== undefined
-      object(step, kind, main ? ['kind', 'clips', 'before', 'ids'] : ['kind', 'ids', 'frames'])
       const clips = main ? selection(step.clips, 'clips').map((n) => ordinal(n, 'clip')) : []
       const ids = main && step.ids === undefined ? [] : selection(step.ids, 'ids').map((v) => text(v, 'id'))
       const move = main
@@ -218,11 +199,10 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     case 'trim':
     case 'extend':
     case 'roll': {
-      object(step, kind, ['kind', 'clip', 'edge', 'frames'])
       const index = ordinal(step.clip, 'clip')
       const edge = step.edge
       const clip = t.clips[index]
-      if (!clip) invalid('找不到片段 ' + step.clip)
+      if (!clip) invalid('找不到片段 ' + step.clip, 'clip')
       if (edge !== 'start' && edge !== 'end') invalid('edge 仅支持 start 或 end')
       const delta = frameDelta(t, step.frames, kind === 'roll')
       if (kind !== 'trim')
@@ -232,7 +212,7 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
           delta: kind === 'extend' && edge === 'start' ? -delta : delta,
           roll: kind === 'roll',
         })
-      if (clip.end - clip.start - delta < 1 / editFps(t.fps) - epsilon) invalid('片段至少保留一帧')
+      if (clip.end - clip.start - delta < 1 / editFps(t.fps) - epsilon) invalid('片段至少保留一帧', 'frames')
       const start = edge === 'start' ? clip.start : clip.end - delta
       const end = edge === 'start' ? clip.start + delta : clip.end
       const op = operation(p, t, { kind: 'cut', clock: 'output', start, end })
@@ -241,10 +221,9 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     case 'enable':
     case 'disable':
     case 'remove': {
-      object(step, kind, ['kind', 'id'])
       const id = text(step.id, 'id')
       const match = p.operations.find((o) => o.id === id)
-      if (!match) invalid('找不到剪辑指令 ' + id)
+      if (!match) invalid('找不到剪辑指令 ' + id, 'id')
       if (kind === 'remove') return modified(p.operations.filter((o) => o !== match))
       const op: Operation = { ...match, status: kind === 'enable' ? 'applied' : 'disabled' }
       return modified(
@@ -254,17 +233,15 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     }
     case 'cut-lines':
     case 'keep-lines': {
-      object(step, kind, ['kind', 'cueIds'])
       const ids = selection(step.cueIds, 'cueIds')
       const cues = new Map(p.transcript?.map((c) => [c.id, c]))
       const lines = ids.map((id) => cues.get(text(id, 'cueId')) ?? invalid('找不到语句 ' + id))
       return modified([...p.operations, ...selectLines(p, lines, kind === 'keep-lines')])
     }
     case 'cut-words': {
-      object(step, kind, ['kind', 'cueId', 'first', 'last', 'start', 'end'])
       const cueId = text(step.cueId, 'cueId')
       const cue = p.transcript?.find((c) => c.id === cueId)
-      if (!cue) invalid('找不到语句 ' + cueId)
+      if (!cue) invalid('找不到语句 ' + cueId, 'cueId')
       const first = ordinal(step.first, '字词')
       const last = step.last === undefined ? first : ordinal(step.last, '字词')
       const span = wordRange(cue, first, last)
@@ -273,7 +250,6 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
       return modified(cutWords(p, cue, first, last, start, end))
     }
     case 'command': {
-      object(step, kind, ['kind', 'text', 'at'])
       const at = step.at === undefined ? 0 : seconds(step.at, 'at', t.duration)
       const command = text(step.text, 'text')
       if (command.length > 2000) invalid('剪辑指令最多 2000 个字符')
@@ -292,7 +268,7 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
 
 /** No writes, revision updates or history changes until every step succeeds. */
 export function editProject(p: Project, steps: unknown): Project {
-  if (!Array.isArray(steps) || !steps.length) invalid('请提供非空剪辑步骤数组')
+  if (!Array.isArray(steps) || !steps.length) invalid('请提供非空剪辑步骤数组', 'steps')
   let current = p
   let timeline = checkProject(current)
   const locks = new Set(p.trackLocks)
@@ -307,7 +283,15 @@ export function editProject(p: Project, steps: unknown): Project {
       current = next
       timeline = after
     } catch (error) {
-      invalid('第 ' + (index + 1) + ' 步 · ' + (error instanceof Error ? error.message : String(error)))
+      const field = error instanceof ParameterError || error instanceof CliError ? error.path : undefined
+      const path = 'steps[' + index + ']' + (field ? '.' + field : '')
+      const reason =
+        error instanceof ParameterError
+          ? error.reason
+          : error instanceof Error
+            ? error.message
+            : String(error)
+      invalid('第 ' + (index + 1) + ' 步 · ' + path + ' · ' + reason, path, index + 1)
     }
   }
   return current

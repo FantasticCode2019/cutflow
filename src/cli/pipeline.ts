@@ -5,7 +5,8 @@ import { expandJobs, folderVideos } from '../desktop/folderExpansion'
 import { maxFileBytes } from '../desktop/projectStore'
 import { checkTrackLocks } from '../core/trackLocks'
 import type { Project } from '../core/types'
-import { assistantFields, assist } from './assistant'
+import { assist } from './assistant'
+import { checkTask } from './checkParameters'
 import { creative } from './creative'
 import { editProject } from './edit'
 import { exportOptions, exportKeys } from './delivery'
@@ -151,63 +152,15 @@ export function validatePipeline(
 
 export function taskSteps(job: JobSpec, workflow: boolean, verifyEdits = false): JobSpec[] {
   if (job.tasks === undefined) return []
-  if (!Array.isArray(job.tasks) || job.tasks.length > 50) invalid('tasks 应为最多 50 项的数组')
-  return job.tasks.map((item) => {
-    const row = object(item, '步骤')
-    const task = text(row.task, 'task')
-    if (verifyEdits && task !== 'edit') invalid('--verify-edits 仅支持本地 edit 步骤，无法执行 ' + task)
-    if (task === 'edit') {
-      object(row, task, ['task', 'steps'])
-      if (!Array.isArray(row.steps) || !row.steps.length) invalid('edit 需要剪辑步骤')
-    } else if (task === 'creative') {
-      object(row, task, ['task', 'kind', 'params'])
-      const p = object(row.params, 'params')
-      const kind = text(row.kind, 'kind')
-      if (kind === 'grade') {
-        if (
-          typeof p.source !== 'string' ||
-          !/^[0-9a-f]{64}$/.test(p.source) ||
-          !Array.isArray(p.grades) ||
-          !p.grades.length
-        )
-          invalid('请提供已审阅的镜头匹配参数')
-        return row
-      }
-      if (kind === 'tracking') {
-        if (
-          typeof p.source !== 'string' ||
-          !/^[0-9a-f]{64}$/.test(p.source) ||
-          !Array.isArray(p.keys) ||
-          !p.keys.length
-        )
-          invalid('请提供已审阅的跟踪参数')
-        return row
-      }
-      if (kind === 'reframe') {
-        if (typeof p.source !== 'string' || !/^[0-9a-f]{64}$/.test(p.source) || !p.frame)
-          invalid('请提供已审阅的竖版构图参数')
-        return row
-      }
-      const required = new Map([
-        ['animation', 'layers'],
-        ['shorts', 'shorts'],
-        ['montage', 'ranges'],
-        ['speakers', 'assignments'],
-        ['beats', 'matches'],
-      ]).get(kind)
-      if (!required || !Array.isArray(p[required]))
-        invalid('仅支持已审阅的动画、短片、蒙太奇、说话人或卡点参数')
-      if (kind === 'shorts' && (typeof p.source !== 'string' || !/^[0-9a-f]{64}$/.test(p.source)))
-        invalid('请提供已审阅短片参数中的 source')
-    } else if (task === 'tts' && workflow) {
-      object(row, task, ['task', 'file', 'text', 'voice'])
-      if (text(row.text, 'text').length > 4096) invalid('配音文本最多 4096 字')
-      text(row.file, 'file')
-      if (row.voice !== undefined) text(row.voice, 'voice')
-    } else {
-      if (!Object.hasOwn(assistantFields, task)) invalid('未知的助手任务 ' + task)
-      object(row, task, ['task', ...assistantFields[task as keyof typeof assistantFields]])
-    }
+  if (!Array.isArray(job.tasks) || job.tasks.length > 50) invalid('tasks 应为最多 50 项的数组', 'tasks')
+  return job.tasks.map((item, index) => {
+    const path = 'tasks[' + index + ']'
+    if (!item || typeof item !== 'object' || Object.getPrototypeOf(item) !== Object.prototype)
+      invalid(path + ' 必须为 JSON 对象', path)
+    const row = item as JobSpec
+    if (verifyEdits && row.task !== 'edit') invalid('--verify-edits 仅支持本地 edit 步骤', path + '.task')
+    if (row.task === 'tts' && !workflow) invalid('配音步骤仅用于 workflow', path + '.task')
+    checkTask(row, path)
     return row
   })
 }

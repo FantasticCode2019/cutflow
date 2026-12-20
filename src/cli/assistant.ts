@@ -22,15 +22,11 @@ import { capabilities, plan } from '../desktop/intelligence'
 import { analyzeSilence } from '../desktop/silence'
 import { transcribeTimeline } from '../desktop/transcription'
 import { translateCaptions } from '../desktop/translation'
-import { CliError, invalid, object, text } from './io'
+import { CliError, invalid, text } from './io'
+import { checkTask } from './checkParameters'
+import { assistantFields } from './taskParameters'
 
-export const assistantFields = {
-  transcribe: ['language', 'scope', 'start', 'end'],
-  plan: ['prompt', 'at', 'includeText', 'local', 'sticker'],
-  translate: ['target', 'layout'],
-  silence: [],
-  rough: ['prompt', 'local'],
-}
+export { assistantFields }
 
 // Pre-existing paused steps stay paused when an automation runs a new batch.
 function apply(p: Project, steps: Operation[]) {
@@ -55,7 +51,8 @@ export async function assist(
 ): Promise<Project> {
   signal.throwIfAborted()
   if (!Object.hasOwn(assistantFields, task)) invalid('未知的助手任务')
-  object(data, task, assistantFields[task as keyof typeof assistantFields])
+  if (Object.hasOwn(data, 'task')) invalid('不支持字段 task', 'task.task')
+  checkTask({ ...data, task }, 'task')
   const timeline = checkProject(p)
   if (!timeline.duration) throw Error('请先在时间线添加视频')
   const locks = new Set(p.trackLocks)

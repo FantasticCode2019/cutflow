@@ -7,6 +7,7 @@ import { editProject } from './edit'
 import { renderSettings } from './delivery'
 import { create, addInputs, describe, load, save, updated, type Session } from './projects'
 import { fileName, invalid, object, Outputs, text } from './io'
+import { parameterCatalog, parameterSections, stepKinds } from './parameterCatalog'
 import { Workspace } from './workspace'
 import type { Args } from './args'
 import type { Project } from '../core/types'
@@ -33,9 +34,9 @@ const steps = {
   type: 'array',
   minItems: 1,
   maxItems: 100,
-  items: { type: 'object', required: ['kind'], properties: { kind: { type: 'string' } } },
+  items: { type: 'object', required: ['kind'], properties: { kind: { type: 'string', enum: stepKinds } } },
   description:
-    '按顺序执行的 Cutflow 编辑步骤，如 [{"kind":"cut","start":0,"end":1}]，默认原片秒数。可加 clock="output"。中文指令可用 kind="command" 和 text。',
+    '先用 cutflow_schema 查询 section="step" 和对应的 name。按数组顺序执行，默认原片秒数，可加 clock="output"。中文指令可用 kind="command" 和 text。',
 }
 function tool(
   name: string,
@@ -65,6 +66,15 @@ export async function mcpTools(a: Args) {
   const drafts = new Map<string, Draft>()
   const ownJobs = new Set<string>()
   const tools = [
+    tool(
+      'cutflow_schema',
+      '查询本地参数。空参数列出目录，指定 section 列出该类条目，再加 name 获取字段规则和示例。无需工程或写权限。',
+      {
+        section: { type: 'string', enum: parameterSections },
+        name: { type: 'string', minLength: 1, description: '与 section 一起使用，例如 step 下的 overlay' },
+      },
+      [],
+    ),
     tool(
       'cutflow_info',
       '读取工程摘要、素材编号、时长与轨道锁。可用 detail 查询剪辑指令和片段。',
@@ -108,7 +118,9 @@ export async function mcpTools(a: Args) {
     const def = tools.find((t) => t.name === name)
     if (!def) invalid('工具不存在或未获启动授权')
     const input = object(args, name, Object.keys(def.inputSchema.properties))
-    for (const key of def.inputSchema.required) if (!Object.hasOwn(input, key)) invalid('缺少参数 ' + key)
+    for (const key of def.inputSchema.required)
+      if (!Object.hasOwn(input, key)) invalid('缺少参数 ' + key, key)
+    if (name === 'cutflow_schema') return parameterCatalog(input.section, input.name)
     if (name === 'cutflow_job_status' || name === 'cutflow_job_cancel') {
       const id = text(input.id, 'id')
       if (!ownJobs.has(id)) invalid('未知任务')
@@ -149,7 +161,12 @@ export async function mcpTools(a: Args) {
       }
     }
     if (name !== 'cutflow_info' && (!Number.isSafeInteger(input.revision) || Number(input.revision) < 0))
-      invalid('请传入正确的工程版本')
+      invalid('请传入正确的工程版本', 'revision')
+    if (
+      name === 'cutflow_preview' &&
+      (!Array.isArray(input.steps) || !input.steps.length || input.steps.length > 100)
+    )
+      invalid('一次可预演 1 至 100 步', 'steps')
     const source = text(input.project, 'project')
     const path = fileName(await workspace.input(source), '.cutflow')
     const doc = await load(path, signal, input.revision as number | undefined, workspace)
@@ -185,10 +202,7 @@ export async function mcpTools(a: Args) {
       next = await assist(p, 'plan', { prompt: input.prompt }, signal, true, () => {})
       // A saved MCP document must reopen within the granted workspace.
       if (next.assets.length !== p.assets.length) await workspace.media(next.assets.map((a) => a.path))
-    } else {
-      if (!Array.isArray(input.steps) || input.steps.length > 100) invalid('一次最多预演 100 步')
-      next = editProject(p, input.steps)
-    }
+    } else next = editProject(p, input.steps)
     const proposal = randomUUID()
     const previous = new Map(p.operations.map((op) => [op.id, op]))
     const before = summary(p)

@@ -1,3 +1,4 @@
+import { ParameterError } from './parameters'
 import { frameSize } from './frameSize'
 import { reframeAt, reframeRect } from './reframe'
 import type { Clip, Operation, Project } from './types'
@@ -37,7 +38,7 @@ export function validateTracking(value: Tracking) {
   )
     throw Error('跟踪起始位置或速度无效')
   let last = -1
-  for (const k of value.keys) {
+  for (const [index, k] of value.keys.entries()) {
     if (
       !k ||
       typeof k !== 'object' ||
@@ -51,7 +52,10 @@ export function validateTracking(value: Tracking) {
       k.time <= last + eps ||
       (k.auto !== undefined && typeof k.auto !== 'boolean')
     )
-      throw Error('跟踪中心应在 0 至 100 之间，关键帧时间需递增且不能重复')
+      throw new ParameterError(
+        'keys[' + index + ']' + (k && pct(k.x) && pct(k.y) ? '.time' : ''),
+        '跟踪中心应在 0 至 100 之间，关键帧时间需递增且不能重复',
+      )
     last = k.time
   }
 }

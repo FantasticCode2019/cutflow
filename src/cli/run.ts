@@ -6,7 +6,7 @@ import { remapAssetIds } from '../core/history'
 import { resolveOutput } from '../desktop/media/output'
 import { movie, renderSettings } from './delivery'
 import { editProject } from './edit'
-import { invalid, text, object, readJson, fresh, type Outputs } from './io'
+import { CliError, invalid, text, object, readJson, fresh, type Outputs } from './io'
 import { addInputs, create, describe, importSrt, load, projectName, save, updated } from './projects'
 import { jobKeys, outputPaths, taskStep, taskSteps, type JobSpec } from './pipeline'
 
@@ -89,7 +89,18 @@ export async function runItem(
   for (let i = resume?.completed ?? 0; i < steps.length; i++) {
     signal.throwIfAborted()
     progress('步骤 ' + (i + 1) + ' / ' + steps.length + ' · ' + steps[i].task)
-    p = await taskStep(p, steps[i], base, ctx)
+    try {
+      p = await taskStep(p, steps[i], base, ctx)
+    } catch (error) {
+      if (error instanceof CliError && error.path && !error.path.startsWith('tasks[')) {
+        const path = 'tasks[' + i + '].' + error.path
+        error.message = error.message.includes(error.path)
+          ? error.message.replace(error.path, path)
+          : path + ' · ' + error.message
+        error.path = path
+      }
+      throw error
+    }
     checkProject(p)
     await resume?.checkpoint(p, i + 1)
   }

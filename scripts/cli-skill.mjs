@@ -93,6 +93,35 @@ async function verify(zip) {
     ['resources/stickers/heart.gif', 'heart.gif'],
   ])
     await copyFile(join(root, from), join(cwd, to))
+  // Discover the sticker shape from the installed binary. No local config or provider needed.
+  const overview = call(['schema'])
+  assert(overview.commands.some((item) => item.id === 'edit') && overview.example)
+  assert(overview.entries.some((item) => item.section === 'step' && item.name === 'overlay'))
+  const details = call(['schema', 'step', 'overlay'])
+  const sample = details.example
+  const doc = '预演.cutflow'
+  call(['create', doc, 'a.mp4'])
+  call(['import', doc, 'heart.gif', '--library', '--role', 'sticker'])
+  const initial = await readFile(join(cwd, doc))
+  const trial = ['edit', doc, '--steps', '-', '--dry-run']
+  const preview = call(trial, JSON.stringify([sample]))
+  assert.equal(preview.timeline.overlays[0].layer.sticker, true)
+  const steps = [
+    { kind: 'split', start: 1 },
+    { ...sample, layer: { ...sample.layer, track: 9 } },
+  ]
+  const badStep = call(trial, JSON.stringify(steps), 2)
+  assert.equal(badStep.code, 'USAGE')
+  assert.equal(badStep.path, 'steps[1].layer.track')
+  assert.equal(badStep.step, 2)
+  const badTask = call(
+    ['run', '-', '--dry-run'],
+    JSON.stringify({ source: doc, tasks: [{ task: 'edit', steps }] }),
+    2,
+  )
+  assert.equal(badTask.path, 'tasks[0].steps[1].layer.track')
+  assert.equal(badTask.step, 2)
+  assert.deepEqual(await readFile(join(cwd, doc)), initial)
   const workflows = await readFile(join(dest, 'references/workflows.md'), 'utf8')
   const workflow = JSON.parse(workflows.split('## 批量和交付')[1].match(/```json\n([\s\S]*?)\n```/)[1])
   for (const dir of ['inputs', 'outputs']) await mkdir(join(cwd, dir))

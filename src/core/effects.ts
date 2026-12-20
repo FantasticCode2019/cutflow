@@ -1,4 +1,5 @@
 import type { Asset, Operation, Project } from './types'
+import { ParameterError } from './parameters'
 import { gradeFields } from './grade'
 import { validateTracking } from './tracking'
 import { defaultVideo } from './mediaRoles'
@@ -262,11 +263,19 @@ export function validateEffect(op: Operation, assets: Map<string, Asset>) {
     )
       throw Error('请检查' + f.label)
   }
-  if (op.effect === 'lut') parseCube(p.cube as string)
+  if (op.effect === 'lut') {
+    try {
+      parseCube(p.cube as string)
+    } catch (e) {
+      if (e instanceof Error) throw new ParameterError('params.cube', e.message)
+      throw e
+    }
+  }
   if (op.effect === 'stabilize' && Number(p.radius) % 16 !== 0) throw Error('防抖半径需为 16 的倍数')
   if (d.video) {
     const a = assets.get(op.assetId ?? '')
-    if (!a || a.kind !== 'video' || Number(p.offset) >= a.duration) throw Error('请选择视频并检查素材入点')
+    if (!a || a.kind !== 'video') throw new ParameterError('assetId', '请选择视频并检查素材入点')
+    if (Number(p.offset) >= a.duration) throw new ParameterError('params.offset', '请选择视频并检查素材入点')
   } else if (op.assetId !== undefined) throw Error('此效果不能引用素材')
   if (d.text && !(op.effect === 'graphic' && ['countdown', 'progress'].includes(String(p.style)))) {
     if (typeof op.text !== 'string' || !op.text.trim() || op.text.length > 500)
