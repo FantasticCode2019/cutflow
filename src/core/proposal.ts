@@ -1,6 +1,7 @@
 import { checkProject, editSnapshot } from './document'
 import { editFps } from './editClock'
 import { checkAppliedEffects } from './effects'
+import { outputSpan } from './timeline'
 import { checkTrackLocks } from './trackLocks'
 import type { Cue, Operation, Project, Timeline, Variant } from './types'
 
@@ -241,5 +242,19 @@ export function previewProposal(p: Project, steps: ProposalStep[], selected?: Re
     if (op.cueId && !cues.has(op.cueId)) throw Error('所选步骤依赖逐字稿，请同时勾选逐字稿')
   checkAppliedEffects(changes, after)
   checkTrackLocks(new Set(p.trackLocks), p, before, next, after)
-  return { next, before: summary(p, before), after: summary(next, after) }
+  return {
+    next,
+    before: summary(p, before),
+    after: summary(next, after),
+    currentTimeline: before,
+    nextTimeline: after,
+  }
+}
+
+// Map each side independently. A removed source range collapses to a join,
+// which still needs enough context on each side to hear the cut.
+export function auditionRange(timeline: Timeline, op?: Operation): [number, number] {
+  const { start, end } = op ? outputSpan(timeline, op.start, op.end) : { start: 0, end: timeline.duration }
+  const from = Math.max(0, start - 1)
+  return [from, Math.min(timeline.duration, from + 12, Math.max(start, end) + 1)]
 }

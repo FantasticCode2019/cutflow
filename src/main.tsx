@@ -924,6 +924,7 @@ function App() {
         )}
         {dialog === 'proposal' && (
           <ProposalReview
+            busy={setExporting}
             project={editor.lockedProject}
             origin={editor.origin}
             locate={playback.focusStep}

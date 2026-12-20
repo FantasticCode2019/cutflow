@@ -9,7 +9,7 @@ import { Outputs } from '../src/cli/io'
 import { ingest, load } from '../src/cli/projects'
 import { blank, serialize } from '../src/core/document'
 import { defaults } from '../src/core/effects'
-import { makeProposal, openProposal, previewProposal } from '../src/core/proposal'
+import { auditionRange, makeProposal, openProposal, previewProposal } from '../src/core/proposal'
 import { captionOps } from '../src/core/transcript'
 import type { Operation, Project } from '../src/core/types'
 
@@ -65,6 +65,19 @@ async function fixture(t: TestContext) {
   await writeFile(file, original)
   return { p, file, proposal, copy, original }
 }
+
+test('proposal auditions follow the output clock on each side of a deletion and retime', async (t) => {
+  const { p } = await fixture(t)
+  const op: Operation = { id: 'trim', kind: 'cut', start: 1, end: 3, status: 'applied' }
+  const speed: Operation = { id: 'speed', kind: 'speed', start: 0, end: 1, value: 2, status: 'applied' }
+  const review = previewProposal(p, [
+    { kind: 'operation', before: 0, op },
+    { kind: 'operation', before: 0, op: speed },
+  ])
+  assert.deepEqual(auditionRange(review.currentTimeline, op), [0, 4])
+  assert.deepEqual(auditionRange(review.nextTimeline, op), [0, 1.5])
+  assert.deepEqual(auditionRange({ ...review.currentTimeline, duration: 25 }), [0, 12])
+})
 
 test('plan can be saved without mutating the project, reviewed offline, applied selectively and undone', async (t) => {
   const { file, proposal, original, p } = await fixture(t)

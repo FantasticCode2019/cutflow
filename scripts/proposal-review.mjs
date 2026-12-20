@@ -72,10 +72,27 @@ try {
   await page.locator('.clip').first().waitFor()
   await click('审阅剪辑提案')
   await choose()
+  const locate = () => page.locator('.proposal-locate').filter({ hasText: '点击演示' }).click()
+  await locate()
+  for (const [action, seconds] of [
+    ['试听当前剪辑', 4],
+    ['试听勾选效果', 2],
+  ]) {
+    await click(action)
+    const video = page.locator('.proof video')
+    await video.waitFor({ timeout: 90000 })
+    await video.evaluate((v) => v.play())
+    await page.waitForFunction(() => document.querySelector('.proof video')?.currentTime > 0.1)
+    const duration = await video.evaluate((v) => v.duration)
+    assert(Math.abs(duration - seconds) < 0.05, action + ' · ' + duration)
+    await click('返回审阅')
+    await page.locator('.proposal-locate[aria-pressed=true]').waitFor()
+  }
+  assert.equal(await page.locator('.task.applied').count(), 0)
   await click('全不选')
   assert(await page.getByRole('button', { name: '采纳所选步骤' }).isDisabled())
   await page.getByLabel('采纳步骤 ' + index, { exact: true }).check()
-  await page.locator('.proposal-locate').filter({ hasText: '点击演示' }).click()
+  await locate()
   await page.locator('.proposal-locate[aria-pressed=true]').waitFor()
   await click('编辑步骤 ' + index)
   await page.locator('dialog textarea').fill('点击播放演示')
@@ -103,7 +120,7 @@ try {
   assert.equal(await readFile(proposal, 'utf8'), sealed)
   assert.deepEqual(errors, [])
   console.log(
-    'Proposal review passed: CLI → desktop, selection, locate, edit, stale detection, undo, redo and save',
+    'Proposal review passed: CLI → desktop, before/after playback, selection, locate, edit, stale detection, undo, redo and save',
   )
 } finally {
   try {

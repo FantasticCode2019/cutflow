@@ -684,6 +684,7 @@ export function Help({ caps, close, cleared }: { caps: Capability; close: () => 
 }
 
 export function Proof({
+  subject,
   project,
   timeline,
   close,
@@ -697,6 +698,7 @@ export function Proof({
   busy: (v: boolean) => void
   time: number
   selection?: [number, number]
+  subject?: string
 }) {
   const [result, setResult] = useState<ProofInfo>(),
     [selectedOnly, setSelectedOnly] = useState(!!selection),
@@ -738,7 +740,7 @@ export function Proof({
     }
   }, [project, timeline, busy, platform, quality, range])
   return (
-    <Modal close={close} title="合成预览">
+    <Modal close={close} title={subject ?? '合成预览'}>
       <div className="proof">
         <div className="proof-range">
           {selection ? (
@@ -806,7 +808,7 @@ export function Proof({
           </small>
           <div className="spacer" />
           <button className="secondary" onClick={close}>
-            {result || error ? '返回编辑' : '取消合成'}
+            {result || error ? (subject ? '返回审阅' : '返回编辑') : '取消合成'}
           </button>
         </footer>
       </div>

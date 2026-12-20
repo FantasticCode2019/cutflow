@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Pencil } from 'lucide-react'
-import { openProposal, previewProposal, type ProposalStep } from '../core/proposal'
+import { Headphones, Pencil } from 'lucide-react'
+import { auditionRange, openProposal, previewProposal, type ProposalStep } from '../core/proposal'
 import type { ProjectOrigin } from '../core/bridge'
 import type { Operation, Project } from '../core/types'
 import { Icon, Modal, describe, stamp } from './common'
-import { Edit } from './Dialogs'
+import { Edit, Proof } from './Dialogs'
 import { EffectPanel } from './EffectPanel'
 import './planReview.css'
 import './proposalReview.css'
@@ -13,12 +13,14 @@ type Review = Awaited<ReturnType<typeof openProposal>> & { base: Project; origin
 const all = (steps: ProposalStep[]) => new Set(steps.map((_, i) => i + 1))
 
 export default function ProposalReview({
+  busy,
   project,
   origin,
   locate,
   commit,
   close,
 }: {
+  busy: (running: boolean) => void
   project: Project
   origin?: ProjectOrigin
   locate: (op: Operation) => void
@@ -34,6 +36,7 @@ export default function ProposalReview({
   const [active, focus] = useState('')
   const [editing, edit] = useState<Operation>()
   const [lineCount, showLines] = useState(20)
+  const [audition, listen] = useState<'before' | 'after'>()
 
   async function load(file: File) {
     setReading(true)
@@ -72,6 +75,24 @@ export default function ProposalReview({
     }
   }, [project, origin, review, steps, selected])
   const { preview } = result
+  const activeIndex = steps.findIndex((s) => s.kind === 'operation' && s.op.id === active)
+  const step = steps[activeIndex]
+  const target = step?.kind === 'operation' ? step.op : undefined
+  const timeline = audition === 'after' ? preview?.nextTimeline : preview?.currentTimeline
+  const range = useMemo(() => timeline && auditionRange(timeline, target), [timeline, target])
+  const label = target ? '第 ' + (activeIndex + 1) + ' 项' : '开头'
+  if (audition && preview && timeline && range)
+    return (
+      <Proof
+        subject={label + (audition === 'after' ? ' · 勾选后的效果' : ' · 当前剪辑')}
+        project={audition === 'after' ? preview.next : project}
+        timeline={timeline}
+        time={range[0]}
+        selection={range}
+        busy={busy}
+        close={() => listen(undefined)}
+      />
+    )
 
   function accept() {
     if (!preview) return
@@ -107,7 +128,7 @@ export default function ProposalReview({
   return (
     <Modal title="审阅剪辑提案" close={close}>
       <div className="plan-review proposal-review">
-        <p>选择从本工程生成的提案 JSON。只采纳勾选项，点击指令可定位原片。确认后可整批撤销。</p>
+        <p>选择从本工程生成的提案 JSON。点击指令定位并试听前后效果。只采纳勾选项，可整批撤销。</p>
         <input
           aria-label="选择剪辑提案"
           type="file"
@@ -153,6 +174,22 @@ export default function ProposalReview({
               )}
               {steps !== review.steps && <button onClick={() => update(review.steps)}>还原编辑</button>}
             </div>
+            {preview && (
+              <div className="proposal-audition">
+                <Headphones size={15} aria-hidden />
+                <span>{label} · 最长 12 秒</span>
+                <button className="secondary" onClick={() => listen('before')}>
+                  试听当前剪辑
+                </button>
+                <button
+                  className="secondary"
+                  disabled={!!target && !selected.has(activeIndex + 1)}
+                  onClick={() => listen('after')}
+                >
+                  试听勾选效果
+                </button>
+              </div>
+            )}
             {result.error && (
               <p className="error" role="alert">
                 {result.error}
