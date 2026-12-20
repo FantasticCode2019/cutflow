@@ -196,7 +196,9 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
   capabilities: [[], fields({ asr: oneOf('local', 'remote', null), llm: nullable(text) })],
 
   smoothPreview: [[id, optional(flag)], nullable(id)],
-  pick: [[count], list(asset)],
+  pick: [[count, optional(flag)], list(asset)],
+  gifBytes: [[id], recording],
+  builtinSticker: [[id, count], asset],
   runSkill: [
     [
       fields({
@@ -323,6 +325,7 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
 }
 
 export const messageChecks: { [K in MessageName]: Checks<WireArgs<K>> } = {
+  discardImports: [list(id, maxAssets)],
   retain: [list(id, maxAssets)],
   cancel: [oneOf(...jobChannels)],
 }

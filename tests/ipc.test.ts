@@ -26,6 +26,7 @@ function harness(wait?: Promise<void>) {
   router.on('cancel', (key) => {
     calls.push(key)
   })
+  router.on('discardImports', (ids) => calls.push(ids))
   router.on('retain', (ids) => {
     calls.push(ids)
   })

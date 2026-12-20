@@ -42,8 +42,9 @@ import { useProjectFiles } from './ui/useProjectFiles'
 import { useAssistantActivity } from './ui/useAssistantActivity'
 import { useAssistantSession } from './ui/useAssistantSession'
 import { useAssistantCommands, type Suggestion } from './ui/useAssistantCommands'
-import { Library } from './ui/Library'
-import { LayerInspector } from './ui/LayerInspector'
+import { Library, type LibraryPage } from './ui/Library'
+import { stickerPlacement } from './ui/stickerPlacement'
+import { stickerFilename } from './core/stickerCatalog'
 import { Preview } from './ui/Preview'
 import { Tracks, type Range } from './ui/Tracks'
 import type { SkillLaunch } from './ui/SkillPanel'
@@ -65,12 +66,14 @@ const Bilingual = lazy(() => import('./ui/Bilingual').then((m) => ({ default: m.
 const SkillPanel = lazy(() => import('./ui/SkillPanel').then((m) => ({ default: m.SkillPanel })))
 const PlanReview = lazy(() => import('./ui/PlanReview').then((m) => ({ default: m.PlanReview })))
 const ProposalReview = lazy(() => import('./ui/ProposalReview'))
+const LayerInspector = lazy(() => import('./ui/LayerInspector').then((m) => ({ default: m.LayerInspector })))
+const StickerPanel = lazy(() => import('./ui/StickerPanel'))
 const CreativeStudio = lazy(() => import('./ui/CreativeStudio').then((m) => ({ default: m.CreativeStudio })))
 const SettingsCenter = lazy(() => import('./ui/SettingsCenter').then((m) => ({ default: m.SettingsCenter })))
 const EffectPanel = lazy(() => import('./ui/EffectPanel').then((m) => ({ default: m.EffectPanel })))
 
 function App() {
-  const [page, setPage] = useState<'assets' | 'script' | 'versions'>('assets')
+  const [page, setPage] = useState<LibraryPage>('assets')
   const [suggestion, suggest] = useState<Suggestion>()
   const [dialog, show] = useState<
     | 'export'
@@ -335,6 +338,8 @@ function App() {
       report(e)
     }
   }
+  const placeSticker =
+    !loading && !dialog && !review ? stickerPlacement(editor, importMedia, report) : undefined
   function overlayAsset(asset: Asset) {
     try {
       const start = range?.[0] ?? (clock.time >= edited.duration - 1e-8 ? 0 : clock.time)
@@ -567,8 +572,12 @@ function App() {
           !dialog &&
           e.dataTransfer.files.length &&
           !e.dataTransfer.types.includes('application/x-cutflow-asset')
-        )
-          void importMedia([...e.dataTransfer.files])
+        ) {
+          const files = [...e.dataTransfer.files]
+          if (page === 'stickers' && files.some((f) => stickerFilename(f.name)))
+            void importMedia({ stickers: files })
+          else void importMedia(files)
+        }
       }}
     >
       <div className="top">
@@ -720,7 +729,20 @@ function App() {
           extra={() => importMedia('extra')}
           currentId={layer?.assetId ?? selected?.assetId}
         >
-          {page === 'script' ? (
+          {page === 'stickers' ? (
+            <Suspense fallback={<span role="status">打开贴纸…</span>}>
+              <StickerPanel
+                assets={p.assets}
+                active={layer?.layer.sticker ? layer.assetId : undefined}
+                ready={!!edited.duration && !original && !candidate}
+                disabled={!!loading}
+                place={placeSticker}
+                pick={() => importMedia({ stickers: true })}
+                video={() => importMedia('pick')}
+                toEdit={original ? toggle : undefined}
+              />
+            </Suspense>
+          ) : page === 'script' ? (
             <Suspense fallback={<span role="status">打开逐字稿…</span>}>
               <Transcript
                 project={p}
@@ -764,6 +786,7 @@ function App() {
           )}
         </Library>
         <Preview
+          placeSticker={placeSticker}
           activeLayer={layer?.id}
           pickLayer={(id) => {
             const target = p.operations.find((o) => o.id === id)
@@ -795,18 +818,20 @@ function App() {
           error={report}
         />
         {layer && (
-          <LayerInspector
-            key={layer.id}
-            op={layer}
-            asset={p.assets.find((a) => a.id === layer.assetId)!}
-            timeline={edited}
-            clock={clock}
-            change={saveLayer}
-            close={clear}
-            remove={removeLayer}
-            split={divideLayer}
-            error={report}
-          />
+          <Suspense fallback={null}>
+            <LayerInspector
+              key={layer.id}
+              op={layer}
+              asset={p.assets.find((a) => a.id === layer.assetId)!}
+              timeline={edited}
+              clock={clock}
+              change={saveLayer}
+              close={clear}
+              remove={removeLayer}
+              split={divideLayer}
+              error={report}
+            />
+          </Suspense>
         )}
         <Assistant
           key={draftKey}
@@ -875,6 +900,7 @@ function App() {
         />
       </div>
       <Tracks
+        placeSticker={placeSticker}
         project={displayed}
         timeline={t}
         clock={clock}

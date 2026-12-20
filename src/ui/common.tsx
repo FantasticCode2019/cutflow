@@ -29,7 +29,8 @@ export const labels = {
   overlay: '补充画面',
 }
 export function describe(o: Operation) {
-  if (o.layer) return '叠加 ' + o.layer.track + ' · 缩放 ' + o.layer.scale + '%'
+  if (o.layer)
+    return (o.layer.sticker ? '贴纸 · 叠加 ' : '叠加 ') + o.layer.track + ' · 缩放 ' + o.layer.scale + '%'
   switch (o.kind) {
     case 'effect':
       return effectLabel(o)

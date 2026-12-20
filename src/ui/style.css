@@ -1138,7 +1138,8 @@ footer {
 }
 .library-tabs .tab {
   font-size: 13px;
-  gap: 5px;
+  padding-inline: 3px;
+  gap: 3px;
 }
 .library-tabs .tab svg {
   height: 15px;

@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process'
 import { constants, setPriority } from 'node:os'
-import { resolve } from 'node:path'
+import { extname, resolve } from 'node:path'
 import { resolveMediaBinary } from '../binaries'
 import { waitForClose } from '../childProcesses'
 import { stillOptions } from '../stills'
+import { gifOptions } from './gif'
 
 export const appleSilicon = process.platform === 'darwin' && process.arch === 'arm64'
 type Tool = 'ffmpeg' | 'ffprobe'
@@ -81,7 +82,7 @@ export async function run(tool: Tool, args: string[], io: IO = {}): Promise<Buff
 }
 
 export const input = (path: string, rate?: string) => [
-  ...stillOptions(path, rate),
+  ...(extname(path).toLowerCase() === '.gif' ? gifOptions : stillOptions(path, rate)),
   '-protocol_whitelist',
   'file',
   '-i',

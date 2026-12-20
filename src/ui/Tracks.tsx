@@ -1,3 +1,4 @@
+import { stickerZone, type PlaceSticker } from './stickerPlacement'
 import { BeatMarkers } from './BeatMarkers'
 import { Wave, Thumbnails } from './TrackMedia'
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
@@ -61,6 +62,7 @@ type Props = TrackControls & {
   mark: (range?: Range) => void
   trimRange?: (range: Range) => void
   moveClip?: (from: number, before: number) => void
+  placeSticker?: PlaceSticker
   insertClip?: (assetId: string, before: number) => void
   detach?: (clip: Clip) => void
   moveLayer?: (op: Operation, start: number, track: number) => void
@@ -133,6 +135,7 @@ export function Tracks({
   notify,
   moveClip,
   insertClip,
+  placeSticker,
   detach,
   moveLayer,
   focus,
@@ -670,6 +673,7 @@ export function Tracks({
         <div ref={scroll} className="scrubber" {...drop.zone}>
           <div
             className="rows content"
+            {...stickerZone(readOnly ? undefined : placeSticker, pps)}
             ref={content}
             style={{ width: length * pps }}
             onPointerDown={down}

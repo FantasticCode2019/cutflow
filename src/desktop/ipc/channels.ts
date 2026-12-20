@@ -29,6 +29,8 @@ export const requests = {
 
   smoothPreview: 'smooth-preview',
   pick: 'pick',
+  gifBytes: 'gif-bytes',
+  builtinSticker: 'builtin-sticker',
   runSkill: 'run-skill',
   extractAudio: 'extract-audio',
   drop: 'drop',
@@ -72,7 +74,11 @@ export const requests = {
   queueAction: 'queue-action',
 } as const satisfies Record<RequestName, string>
 
-export const messages = { retain: 'retain', cancel: 'cancel' } as const satisfies Record<MessageName, string>
+export const messages = {
+  discardImports: 'discard-imports',
+  retain: 'retain',
+  cancel: 'cancel',
+} as const satisfies Record<MessageName, string>
 
 export const events = {
   onStatus: 'status',

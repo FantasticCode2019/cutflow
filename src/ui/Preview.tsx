@@ -10,6 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
+import { stickerZone, type PlaceSticker } from './stickerPlacement'
 import { clipAt } from '../core/timeline'
 import { recordingGain } from '../core/detach'
 import { musicPlayback, musicPosition, nextAudio, recordingPlayback } from '../core/recordingPlayback'
@@ -28,6 +29,7 @@ import type { PlaybackMode } from '../core/playbackQuality'
 import './preview.css'
 
 type Props = LayerControls & {
+  placeSticker?: PlaceSticker
   project: Project
   timeline: Timeline
   clock: Transport
@@ -328,6 +330,7 @@ function player(
 }
 
 export function Preview({
+  placeSticker,
   timeline: t,
   project: p,
   clock,
@@ -451,6 +454,7 @@ export function Preview({
       <div className="screen-box">
         <div
           className="screen"
+          {...stickerZone(placeSticker)}
           ref={screen}
           style={{
             width: `min(100cqw, ${(100 * size.width) / size.height}cqh)`,

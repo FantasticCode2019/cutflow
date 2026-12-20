@@ -44,6 +44,8 @@ export function editVersion(
   project: Pick<Project, 'fps' | 'trackLocks' | 'subtitleLibrary' | 'ranges' | 'operations' | 'versions'>,
 ) {
   const edits = [project, ...(project.versions ?? [])]
+  // Earlier readers would silently truncate stickers to the original duration.
+  if (edits.some((edit) => edit.operations.some((op) => op.layer?.sticker))) return 6
   if (
     project.trackLocks?.length ||
     edits.some((edit) => edit.fps !== undefined || edit.subtitleLibrary !== undefined)
@@ -98,7 +100,9 @@ export function serialize(project: Project) {
   return JSON.stringify(
     {
       ...project,
-      version: Math.max(editVersion(project), project.assets.some((a) => a.still || a.recording) ? 2 : 1),
+      version: project.assets.some((a) => a.gif)
+        ? 6
+        : Math.max(editVersion(project), project.assets.some((a) => a.still || a.recording) ? 2 : 1),
       assets: project.assets.map(({ id, path, fingerprint, duration, recording }) => ({
         id,
         path,

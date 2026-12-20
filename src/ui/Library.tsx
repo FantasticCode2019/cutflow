@@ -14,6 +14,7 @@ import {
   PictureInPicture2,
   ScanSearch,
   Search,
+  Sticker,
   Upload,
   X,
 } from 'lucide-react'
@@ -25,6 +26,7 @@ import { SceneBrowser, type AppendScene } from './SceneBrowser'
 import type { SceneAnalysis } from '../core/scenes'
 import './visualSearch.css'
 
+export type LibraryPage = 'assets' | 'stickers' | 'script' | 'versions'
 interface Props {
   project: Project
   pick: () => void
@@ -35,8 +37,8 @@ interface Props {
   remove: (a: Asset) => void
   demo: () => void
   speech: () => void
-  page: 'assets' | 'script' | 'versions'
-  tab: (value: 'assets' | 'script' | 'versions') => void
+  page: LibraryPage
+  tab: (value: LibraryPage) => void
   children: ReactNode
   extra: () => void
   currentId?: string
@@ -108,6 +110,10 @@ export function Library({
         <button className={page === 'assets' ? 'tab active' : 'tab'} onClick={() => tab('assets')}>
           <FolderOpen />
           素材
+        </button>
+        <button className={page === 'stickers' ? 'tab active' : 'tab'} onClick={() => tab('stickers')}>
+          <Sticker />
+          贴纸
         </button>
         <button className={page === 'script' ? 'tab active' : 'tab'} onClick={() => tab('script')}>
           <Captions />

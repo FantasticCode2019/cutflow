@@ -6,6 +6,7 @@ import { macPreview } from './macPreview'
 
 const formats: Record<string, string> = {
   '.png': 'image/png',
+  '.gif': 'image/gif',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',

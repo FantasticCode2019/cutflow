@@ -97,7 +97,7 @@ function operation(p: Project, t: Timeline, step: Step) {
   }
   if (step.layer !== undefined) {
     const pose = ['x', 'y', 'scale', 'rotation', 'opacity']
-    const layer = object(step.layer, 'layer', ['track', ...pose, 'keys'])
+    const layer = object(step.layer, 'layer', ['track', ...pose, 'keys', 'sticker'])
     if (Array.isArray(layer.keys)) {
       for (const key of layer.keys) object(key, '关键帧', [...pose, 'time', 'easing'])
     }

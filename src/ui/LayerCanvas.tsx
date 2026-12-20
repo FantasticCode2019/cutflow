@@ -11,6 +11,7 @@ import { RotateCw } from 'lucide-react'
 import { editFps } from '../core/editClock'
 import { layerPose, layerSize, layerTracks, layerValues } from '../core/layers'
 import { layerSources } from '../core/layerPlayback'
+import { GifPreview } from './GifPreview'
 import { PreviewFrames } from './previewFrames'
 import type { Asset, Overlay, VideoLayer, Timeline } from '../core/types'
 import type { Transport } from './common'
@@ -237,11 +238,11 @@ function Track({
         }
         return
       }
-      if (!playing || !active || active.asset.imageUrl) {
+      if (!playing || !active || active.asset.imageUrl || active.asset.gif) {
         if (!el.paused) el.pause()
       }
       // Preseek the next video in gaps. Render original stills directly to preserve alpha.
-      if (!candidate || candidate.asset.imageUrl) return
+      if (!candidate || candidate.asset.imageUrl || candidate.asset.gif) return
       const target = active ? mediaTime(active, now) : (candidate.mediaOffset ?? 0)
       const load = el.src !== candidate.asset.url
       if (load) el.src = candidate.asset.url
@@ -427,12 +428,13 @@ function Track({
           playsInline
           preload="auto"
           muted
-          hidden={!!shot?.asset.imageUrl || !!mirror}
+          hidden={!!shot?.asset.imageUrl || !!shot?.asset.gif || !!mirror}
           onError={fail}
         />
         {mirror && (
           <SharedPicture key={shot.id} source={mirror} shot={shot} frame={frame} fallback={fallback} />
         )}
+        {shot?.asset.gif && <GifPreview key={shot.id} shot={shot} clock={clock} fail={fail} />}
         {shot?.asset.imageUrl && <img src={shot.asset.imageUrl} draggable={false} alt="" onError={fail} />}
       </div>
       {selected && (
@@ -467,7 +469,7 @@ export function LayerCanvas({
     for (const o of timeline.overlays ?? []) {
       if (!o.layer) continue
       const asset = media.get(o.assetId)!
-      const owner = asset.imageUrl ? undefined : sources?.get(o)
+      const owner = asset.imageUrl || asset.gif ? undefined : sources?.get(o)
       const mirror = owner === undefined ? undefined : feeds[owner]
       groups[o.layer.track - 1].push({ ...o, layer: o.layer, asset, mirror })
     }

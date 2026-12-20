@@ -1,6 +1,8 @@
 import { app, dialog } from 'electron'
 import { join } from 'node:path'
 import { checkAssetCount } from '../../core/document'
+import { stickerExtensions } from '../../core/stickerCatalog'
+import { builtinStickerPath, readGif } from '../stickerFiles'
 import { extensions } from '../assetRegistry'
 import { mediaFingerprint } from '../projectMedia'
 import { alignCamera } from '../sync'
@@ -16,13 +18,27 @@ export function registerMedia(ctx: DesktopContext) {
   const { handle } = router
   const { run: job } = jobs
   const { assets, paths } = registry
+  router.on('discardImports', (ids) => registry.discard(ids.map((id) => ({ id }))))
   router.on('retain', (ids) => registry.retain(ids))
   handle('smoothPreview', (id, cancel) => registry.smoothPreview(id, cancel))
-  handle('pick', (currentCount) =>
+  handle('gifBytes', (id) => readGif(assets.get(id)))
+  handle('builtinSticker', (key, currentCount) =>
+    job('import', async (signal) => {
+      checkAssetCount(currentCount + 1)
+      const base = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
+      const path = await builtinStickerPath(key, join(base, 'stickers'), app.getPath('userData'))
+      const [asset] = await registry.ingest([path], signal)
+      return asset
+    }),
+  )
+  handle('pick', (currentCount, stickers) =>
     job('import', async (signal) => {
       const { filePaths } = await dialog.showOpenDialog(win, {
         properties: ['openFile', 'multiSelections'],
-        filters: [{ name: '视频、图片和音频', extensions }],
+        ...(stickers ? { title: '导入贴纸' } : {}),
+        filters: stickers
+          ? [{ name: '贴纸 · GIF、PNG、WebP、JPEG', extensions: stickerExtensions }]
+          : [{ name: '视频、图片和音频', extensions }],
       })
       checkAssetCount(currentCount + filePaths.length)
       return registry.ingest(filePaths, signal)

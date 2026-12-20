@@ -17,6 +17,7 @@
     "test:automation": "node scripts/automation.mjs",
     "test:mcp-server": "node scripts/mcp-server.mjs",
     "test:project-conflict": "node scripts/project-conflict.mjs",
+    "test:stickers": "node scripts/stickers.mjs",
     "test:proposal-review": "node scripts/proposal-review.mjs",
     "test:automation-ui": "node scripts/automation-ui.mjs",
     "test:transcription-scope": "node scripts/transcription-scope.mjs",

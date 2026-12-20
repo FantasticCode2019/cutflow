@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Bridge, ProjectOrigin, RecentFile } from '../core/bridge'
+import { isStickerAsset } from '../core/stickers'
+import { stickerFilename } from '../core/stickerCatalog'
 import { blank, sample, checkAssetCount, checkProject } from '../core/document'
 import { appendMedia } from '../core/sequence'
 import { checkDetach, detachAudio } from '../core/detach'
 import type { Entry } from '../core/history'
-import type { Clip, Project } from '../core/types'
+import type { Asset, Clip, Project } from '../core/types'
 import type { useEditorProject } from './useEditorProject'
 
 interface Options {
@@ -15,11 +17,13 @@ interface Options {
     | 'recent'
     | 'forget'
     | 'retain'
+    | 'discardImports'
     | 'open'
     | 'cancel'
     | 'onStatus'
     | 'demo'
     | 'speechSample'
+    | 'builtinSticker'
     | 'pick'
     | 'drop'
     | 'extractAudio'
@@ -125,7 +129,15 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
     load('')
   }
   async function importMedia(
-    kind: 'open' | 'demo' | 'pick' | 'speech' | 'extra' | File[],
+    kind:
+      | 'open'
+      | 'demo'
+      | 'pick'
+      | 'speech'
+      | 'extra'
+      | File[]
+      | { stickers: true | File[] }
+      | { builtin: string; place: (a: Asset) => boolean },
     recent?: RecentFile,
   ) {
     if (loading || ((kind === 'open' || kind === 'demo' || kind === 'speech') && !canReplace())) return
@@ -136,6 +148,9 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
     const stop = api.onStatus((value) => {
       if (id === importId.current) load(value)
     })
+    // Keep undoable assets alive. Only retire new registrations that this
+    // particular import failed to add, even if the project has since changed.
+    let unused: Asset[] = []
     try {
       if (kind === 'open') {
         const doc = await api.open(recent?.key)
@@ -148,6 +163,36 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
             doc.relinked,
             doc.origin,
           )
+        return
+      }
+      if (typeof kind === 'object' && !Array.isArray(kind)) {
+        if ('builtin' in kind) {
+          const asset = await api.builtinSticker(kind.builtin, p.assets.length)
+          unused = [asset]
+          if (id === importId.current && isCurrent() && kind.place(asset)) unused = []
+          return
+        }
+        if (kind.stickers !== true && !kind.stickers.every((f) => stickerFilename(f.name)))
+          throw Error('贴纸支持 GIF、PNG、JPEG 和静态 WebP')
+        const files = await (kind.stickers === true
+          ? api.pick(p.assets.length, true)
+          : api.drop(kind.stickers, p.assets.length))
+        unused = files
+        if (id !== importId.current || !isCurrent() || !files.length) return
+        if (!files.every(isStickerAsset)) throw Error('请选择静态图片或 GIF 贴纸')
+        const seen = new Set(p.assets.filter(isStickerAsset).map((a) => a.fingerprint ?? a.path))
+        const added = files.filter((a) => {
+          const key = a.fingerprint ?? a.path
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
+        if (!added.length) return notify('贴纸已在当前工程中')
+        checkAssetCount(p.assets.length + added.length)
+        if (commit({ assets: [...p.assets, ...added] }, '导入贴纸')) {
+          unused = files.filter((a) => !added.includes(a))
+          notify('已导入 ' + added.length + ' 张贴纸，点击或拖动添加到画面')
+        }
         return
       }
       const files = await (kind === 'demo'
@@ -187,6 +232,11 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
       if (id === importId.current) report(e)
     } finally {
       stop()
+      if (unused.length) {
+        const ids = new Set(unused.map((a) => a.id))
+        api.discardImports([...ids])
+        setStrips((prev) => new Map([...prev].filter(([key]) => !ids.has(key))))
+      }
       if (id === importId.current) load('')
     }
   }

@@ -65,6 +65,7 @@ export function usePlaybackQuality(
           (a) =>
             a.kind === 'video' &&
             !a.still &&
+            !a.gif &&
             (Math.max(a.width, a.height) > 640 || Math.min(a.width, a.height) > 360),
         )
         .map((a) => a.id),

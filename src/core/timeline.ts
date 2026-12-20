@@ -4,6 +4,7 @@ import type { Asset, Operation, Project, Timeline } from './types'
 import { definition, validateEffect } from './effects'
 import { applyTransitions } from './transitions'
 import { stackLayers, validateLayer } from './layers'
+import { layerDuration } from './stickers'
 import { checkRecordings } from './detach'
 
 const EPS = 1e-8
@@ -40,7 +41,7 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
       !media ||
       !Number.isFinite(op.mediaOffset) ||
       op.mediaOffset < 0 ||
-      op.mediaOffset >= media.duration
+      op.mediaOffset >= layerDuration(media, op.layer)
     )
       throw Error('请检查图层的素材入点')
   }
@@ -73,7 +74,7 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
       if (!asset || asset.kind !== 'video' || !Number.isFinite(asset.duration) || asset.duration <= 0) {
         throw new Error('请选择有效的补充视频素材')
       }
-      if (op.layer !== undefined) validateLayer(op.layer, asset.duration)
+      if (op.layer !== undefined) validateLayer(op.layer, layerDuration(asset, op.layer))
       break
     }
     case 'speed':
@@ -446,7 +447,7 @@ export function compile(project: Project): Timeline {
         id: op.id,
         assetId: asset.id,
         start,
-        end: Math.min(end, start + asset.duration - (op.mediaOffset ?? 0)),
+        end: Math.min(end, start + layerDuration(asset, op.layer) - (op.mediaOffset ?? 0)),
         ...(op.layer ? { layer: op.layer } : {}),
         ...(op.mediaOffset ? { mediaOffset: op.mediaOffset } : {}),
       })

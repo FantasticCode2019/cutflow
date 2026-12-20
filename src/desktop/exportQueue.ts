@@ -43,7 +43,7 @@ function snapshot({ project, frames, quality, mode, platform, selection, encodin
     transcript: undefined,
     subtitleLibrary: undefined,
     versions: undefined,
-    assets: project.assets.map(({ poster, peaks, imageUrl, visual, url, ...asset }) => asset),
+    assets: project.assets.map(({ poster, peaks, imageUrl, visual, url, gifFrameTimes, ...asset }) => asset),
   })
   let bytes = Buffer.byteLength(data)
   const images: Record<string, string> = Object.create(null)

@@ -8,6 +8,7 @@ import {
   Layers,
   RotateCcw,
   Scissors,
+  Sticker,
   Trash2,
   X,
 } from 'lucide-react'
@@ -22,6 +23,7 @@ import {
   setLayerEasing,
   setLayerKey,
 } from '../core/layers'
+import { stickerIntros, stickerIntro } from '../core/stickers'
 import { editFps } from '../core/editClock'
 import type { Asset, LayerEasing, Timeline, VideoLayer } from '../core/types'
 import { listenLayerDraft, previewLayer } from './LayerCanvas'
@@ -233,8 +235,17 @@ export function LayerInspector({
     >
       <header>
         <h2>
-          <Layers />
-          叠加画面
+          {layer.sticker ? (
+            <>
+              <Sticker />
+              贴纸
+            </>
+          ) : (
+            <>
+              <Layers />
+              叠加画面
+            </>
+          )}
         </h2>
         <Icon
           title={hidden ? '显示叠加画面' : '隐藏叠加画面'}
@@ -267,6 +278,31 @@ export function LayerInspector({
             ))}
           </select>
         </div>
+        {layer.sticker && (
+          <div className="layer-line sticker-intros">
+            <strong>入场</strong>
+            {stickerIntros.map((style) => (
+              <button
+                className="layer-center"
+                key={style}
+                disabled={hidden}
+                onClick={() => {
+                  clock.pause()
+                  if (animated && !window.confirm('应用入场动画将替换这张贴纸的关键帧，可撤销。继续吗？'))
+                    return
+                  try {
+                    const next = stickerIntro(layer, offset, length, rate, style)
+                    change({ ...op, layer: next }, start + next.keys!.at(-1)!.time - offset)
+                  } catch (e) {
+                    error(e)
+                  }
+                }}
+              >
+                {style}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="layer-line">
           <strong>位置与变换</strong>
           <button
@@ -279,7 +315,15 @@ export function LayerInspector({
           <Icon
             title="重置变换并清除关键帧"
             onClick={() =>
-              update(() => ({ track: layer.track, x: 50, y: 50, scale: 100, rotation: 0, opacity: 100 }))
+              update(() => ({
+                track: layer.track,
+                ...(layer.sticker ? { sticker: true } : {}),
+                x: 50,
+                y: 50,
+                scale: layer.sticker ? 28 : 100,
+                rotation: 0,
+                opacity: 100,
+              }))
             }
           >
             <RotateCcw />
@@ -430,10 +474,16 @@ export function LayerInspector({
         <div className="layer-fields">
           {timing('开始', 'start')}
           {timing('时长', 'length')}
-          {timing('素材入点', 'offset')}
+          {(!layer.sticker || asset.gif) && timing('素材入点', 'offset')}
           <span className="layer-end">结束 {stamp(end)}</span>
         </div>
-        <small className="layer-note">开始时间按成片计算，叠加素材静音。</small>
+        <small className="layer-note">
+          {layer.sticker
+            ? asset.gif
+              ? 'GIF 按原速循环至贴纸结束。'
+              : '贴纸时长可延长到成片末尾。'
+            : '开始时间按成片计算，叠加素材静音。'}
+        </small>
       </div>
     </section>
   )

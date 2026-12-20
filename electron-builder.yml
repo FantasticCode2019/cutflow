@@ -14,6 +14,8 @@ extraResources:
     filter: ['canvas*/**/*.js', 'canvas*/**/*.node', 'canvas*/package.json', 'canvas*/LICENSE']
   - from: .env.example
     to: settings.example
+  - from: resources/stickers
+    to: stickers
   - from: samples
     to: samples
   - from: bin

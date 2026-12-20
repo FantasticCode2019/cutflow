@@ -237,3 +237,11 @@
     height: 13px;
   }
 }
+.sticker-intros .layer-center {
+  color: var(--text);
+  background: var(--raised);
+  padding: 4px 7px;
+}
+.sticker-intros .layer-center:hover {
+  color: var(--accent);
+}

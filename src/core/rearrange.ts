@@ -3,6 +3,7 @@ import { sourceSpans } from './sequence'
 import { changesOrder } from './trackDrop'
 import { compile, outputSpan, toOutput, toSource } from './timeline'
 import { definition } from './effects'
+import { layerDuration } from './stickers'
 import { checkProject } from './document'
 
 const epsilon = 1e-8
@@ -80,7 +81,7 @@ export function remap(p: Project, t: Timeline, blocks: Block[], duration: number
         if (op.kind === 'music') item.mediaOffset = ((op.mediaOffset ?? 0) + offset) % media.duration
         else if (op.kind === 'overlay') {
           item.mediaOffset = (op.mediaOffset ?? 0) + offset
-          if (item.mediaOffset >= media.duration - epsilon) continue
+          if (item.mediaOffset >= layerDuration(media, op.layer) - epsilon) continue
         } else if (op.kind === 'effect') {
           const start = Number(op.params?.offset ?? 0) + offset
           if (start >= media.duration - epsilon) continue

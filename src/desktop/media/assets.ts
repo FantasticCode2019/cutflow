@@ -5,6 +5,7 @@ import { basename, extname, join, resolve } from 'node:path'
 import type { Asset } from '../../core/types'
 import { checkStillHeader, checkStillSize, holdStill, stillDuration, stillFormat, stillFps } from '../stills'
 import { macPreview } from '../macPreview'
+import { checkGifHeader, gifProbeLimit, gifTiming, type GifPacket } from './gif'
 import { cachedPoster } from '../proxyCache'
 import { appleSilicon, input, run } from './runtime'
 import { even, opaqueStill, ratio, seconds, type Stream } from './format'
@@ -16,32 +17,46 @@ export async function probe(path: string, signal?: AbortSignal): Promise<Asset> 
   path = resolve(path)
   const info = await stat(path)
   if (!info.isFile()) throw new Error('请选择本地视频、音频或图片文件')
+  const ext = extname(path).toLowerCase()
+  const gif = ext === '.gif'
+  if (gif) await checkGifHeader(path, info.size)
   const still = !!stillFormat(path)
   if (still) await checkStillHeader(path, info.size)
   const result = await run(
     'ffprobe',
     [
       ...(still ? ['-count_frames', '-read_intervals', '%+#2'] : []),
+      ...(gif ? ['-read_intervals', gifProbeLimit] : []),
       '-show_entries',
-      'format=duration:stream=codec_type,codec_name,pix_fmt,duration,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_read_frames:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate' +
-        (still ? ':frame_side_data=rotation' : ''),
+      'format=duration:stream=codec_type,codec_name,pix_fmt,duration,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_frames,nb_read_frames:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate' +
+        (still ? ':frame_side_data=rotation' : gif ? ':packet=pts_time,duration_time' : ''),
       '-of',
       'json',
       ...input(path),
     ],
     { signal },
   )
-  const { streams, format, frames }: { streams: Stream[]; format: { duration?: string }; frames?: Stream[] } =
+  const {
+    streams,
+    format,
+    frames,
+    packets,
+  }: { streams: Stream[]; format: { duration?: string }; frames?: Stream[]; packets?: GifPacket[] } =
     JSON.parse(result.toString())
   const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
   const audio = streams.find((s) => s.codec_type === 'audio')
   if (still) {
     checkStillSize(video?.width ?? 0, video?.height ?? 0)
     if (audio || video?.nb_read_frames !== '1') throw Error('图片解码失败，请使用单帧静态图片')
-  } else if (video && ['apng', 'webp_anim', 'gif'].includes(video.codec_name)) {
+  } else if (!gif && video?.codec_name === 'gif') {
+    throw Error('GIF 格式与文件扩展名不符，请使用 .gif 后缀')
+  } else if (video && ['apng', 'webp_anim'].includes(video.codec_name)) {
     throw Error('暂不支持动画图片，请先转换为视频或静态图片')
   }
-  const duration = still ? stillDuration : Number((video || audio)?.duration) || Number(format.duration)
+  const animation = gif ? gifTiming(video, packets) : undefined
+  const duration =
+    animation?.duration ??
+    (still ? stillDuration : Number((video || audio)?.duration) || Number(format.duration))
   if ((!video && !audio) || !(Number.isFinite(duration) && duration > 0))
     throw new Error(`无法读取素材时长：${basename(path)}`)
   const rotation = Number(
@@ -59,14 +74,18 @@ export async function probe(path: string, signal?: AbortSignal): Promise<Asset> 
     url: '',
     name: basename(path),
     duration,
+    ...animation,
     ...(still ? { still: true } : {}),
     kind: video ? 'video' : 'audio',
     width: rotated ? height : width,
     height: rotated ? width : height,
     hasAudio: !!audio,
-    fps: still ? stillFps : ratio(video?.avg_frame_rate) || ratio(video?.r_frame_rate),
+    fps: still
+      ? stillFps
+      : animation
+        ? animation.gifFrameTimes.length / duration
+        : ratio(video?.avg_frame_rate) || ratio(video?.r_frame_rate),
   }
-  const ext = extname(path).toLowerCase()
   const mp4 =
     ['.mp4', '.m4v', '.m4a'].includes(ext) &&
     (!video || video.codec_name === 'h264') &&
@@ -107,7 +126,9 @@ async function makeProxy(asset: Asset, path: string, signal?: AbortSignal, smoot
       '-vf',
       asset.still
         ? holdStill(filter + ',' + opaqueStill, stillDuration * stillFps)
-        : (asset.fps > 30 ? 'fps=30,' : '') + filter,
+        : asset.gif && !smooth
+          ? `tpad=stop_mode=clone:stop=-1,fps=30:start_time=0:round=up,trim=end_frame=${Math.ceil(asset.duration * 30)},${filter},${opaqueStill}`
+          : (asset.fps > 30 ? 'fps=30,' : '') + filter,
       '-c:v',
       'libx264',
       '-pix_fmt',

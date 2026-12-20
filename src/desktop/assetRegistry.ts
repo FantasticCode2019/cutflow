@@ -17,6 +17,7 @@ export const extensions = [
   'mts',
   'm2ts',
   'png',
+  'gif',
   'jpg',
   'jpeg',
   'webp',
@@ -116,6 +117,7 @@ export class AssetRegistry {
         this.assets.delete(id)
         this.paths.delete(id)
         this.paths.delete('still-' + id)
+        this.paths.delete('gif-' + id)
         this.paths.delete('smooth-' + id)
         this.smooth.get(id)?.ctrl.abort()
       },
@@ -142,6 +144,7 @@ export class AssetRegistry {
     lifetime.throwIfAborted()
     this.paths.set(id, preview.path)
     asset.url = 'cutmedia://local/' + id
+    if (asset.gif) this.paths.set('gif-' + id, asset.path)
     if (asset.still) {
       this.paths.set('still-' + id, asset.path)
       asset.imageUrl = 'cutmedia://local/still-' + id
@@ -206,7 +209,7 @@ export class AssetRegistry {
   }
 
   // A failed project validation can discard only its own newly imported IDs.
-  discard(imported: readonly Asset[]) {
+  discard(imported: readonly Pick<Asset, 'id'>[]) {
     for (const { id } of imported) this.tasks.get(id)?.abort()
   }
 

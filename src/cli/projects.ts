@@ -44,6 +44,7 @@ export function describeAsset(a: Asset, index: number) {
     hasAudio,
     fps,
     still: !!still,
+    ...(a.gif && { gif: true }),
   }
 }
 export function describe(p: Project, full = false) {

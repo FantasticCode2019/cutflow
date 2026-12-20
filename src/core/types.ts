@@ -10,6 +10,9 @@ export interface Asset {
   hasAudio: boolean
   kind: 'video' | 'audio'
   still?: boolean
+  /** GIF duration is one cycle. Frame start times in seconds are rebuilt on import. */
+  gif?: boolean
+  gifFrameTimes?: number[]
   imageUrl?: string
   /** An extracted original can contain deleted speech. Exclude it from automatic soundtracks. */
   recording?: boolean
@@ -46,6 +49,8 @@ export interface LayerKey {
 }
 export interface VideoLayer {
   track: number
+  /** Hold the image or repeat the GIF until the overlay's end. */
+  sticker?: boolean
   /** Position of the center as a percentage of the output frame. */
   x: number
   y: number

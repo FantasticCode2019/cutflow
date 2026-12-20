@@ -1,4 +1,5 @@
 import type { Asset } from '../../core/types'
+import { layerDuration } from '../../core/stickers'
 import { validateLayer } from '../../core/layers'
 import { layerPlacement, layerTransform } from '../layers'
 import { overlaySource } from '../overlaySource'
@@ -6,9 +7,9 @@ import { even, opaqueStill, seconds } from './format'
 import { checkRange, type RenderGraph } from './renderGraph'
 
 export function fit(asset: Asset, width: number, height: number, zoom = 1, crop = false) {
-  // Crop very wide or tall photos before scaling. Otherwise a long screenshot
+  // Crop very wide or tall images before scaling. Otherwise a long screenshot
   // filling a vertical delivery template could allocate an enormous intermediate.
-  if (asset.still && crop) {
+  if ((asset.still || asset.gif) && crop) {
     const w = Math.min(asset.width, Math.max(1, Math.round((asset.height * width) / height)))
     const h = Math.min(asset.height, Math.max(1, Math.round((asset.width * height) / width)))
     return `crop=${w}:${h}:exact=1,scale=${even(width * zoom)}:${even(height * zoom)},setsar=1,crop=${width}:${height},${opaqueStill}`
@@ -18,7 +19,7 @@ export function fit(asset: Asset, width: number, height: number, zoom = 1, crop 
   const h = even(asset.height * scale)
   return (
     `scale=${w}:${h},setsar=1,crop=${Math.min(width, w)}:${Math.min(height, h)},` +
-    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,${asset.still ? opaqueStill : 'format=yuv420p'}`
+    `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,${asset.still || asset.gif ? opaqueStill : 'format=yuv420p'}`
   )
 }
 
@@ -33,22 +34,27 @@ export function appendOverlays({ timeline, assets, graph, addInput, span, output
     if (asset?.kind !== 'video') throw new Error('未找到补充画面素材')
     span(overlay.start, overlay.end)
     const duration = overlay.end - overlay.start
-    checkRange(duration, 0, asset.duration - (overlay.mediaOffset ?? 0) + 1e-6)
+    const available = layerDuration(asset, overlay.layer)
+    checkRange(duration, 0, available - (overlay.mediaOffset ?? 0) + 1e-6)
     const first = frameAtOrAfter(overlay.start)
     const after = frameAtOrAfter(overlay.end)
     if (after <= first) continue
     const { layer, mediaOffset = 0 } = overlay
-    checkRange(mediaOffset, 0, asset.duration)
+    checkRange(mediaOffset, 0, available)
     if (layer) {
-      validateLayer(layer, asset.duration)
+      validateLayer(layer, available)
       if (layer.keys ? layer.keys.every((k) => !(k.opacity ?? layer.opacity)) : !layer.opacity) continue
     }
-    const slot = addInput(asset.path)
+    const loop = asset.gif && layer?.sticker
+    const slot = addInput(asset.path, loop ? 'loop' : undefined)
     const sourceStart = mediaOffset + first / FPS - overlay.start
     const { transform, animation } = layer
       ? layerTransform(asset, output, layer, sourceStart, slot, FPS)
       : { transform: fit(asset, width, height), animation: '' }
-    const source = overlaySource(clock, asset, sourceStart, after - first, transform)
+    // Only the GIF decoder wraps. Keyframes retain the continuous layer time
+    // after a split, trim or a cached preview segment boundary.
+    const phase = loop ? sourceStart % asset.duration : sourceStart
+    const source = overlaySource(clock, asset, phase, after - first, transform)
     const enable = `enable='between(n,${first},${after - 1})'`
     const placement = layer ? layerPlacement(layer, overlay.start, mediaOffset) + ':' : 'overlay='
     // Match exact output ticks on both inputs, including clips starting between frames.

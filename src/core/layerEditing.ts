@@ -1,4 +1,6 @@
 import { editFps } from './editClock'
+import { layerDuration, isStickerAsset } from './stickers'
+import { layerTrack } from './trackLocks'
 import { layerTracks } from './layers'
 import { outputSpan, toSource } from './timeline'
 import type { Asset, Operation, Timeline, VideoLayer } from './types'
@@ -11,7 +13,7 @@ export const isLayer = (op?: Operation): op is LayerOp => !!op?.layer && op.kind
 export function layerSpan(t: Timeline, op: LayerOp, asset: Asset) {
   const { start, duration } = outputSpan(t, op.start, op.end)
   const offset = op.mediaOffset ?? 0
-  const length = Math.min(duration, asset.duration - offset)
+  const length = Math.min(duration, layerDuration(asset, op.layer) - offset)
   return { start, end: start + length, offset, length }
 }
 
@@ -43,7 +45,7 @@ export function placeLayer(
   offset: number,
   track = op.layer.track,
 ): LayerOp {
-  if (!Number.isFinite(offset) || offset < 0 || offset + length > asset.duration + epsilon)
+  if (!Number.isFinite(offset) || offset < 0 || offset + length > layerDuration(asset, op.layer) + epsilon)
     throw Error('素材剩余时长不足，请调整入点或时长')
   return { ...op, ...anchors(t, start, length), mediaOffset: offset, layer: { ...op.layer, track } }
 }
@@ -51,13 +53,39 @@ export function placeLayer(
 export function newLayer(t: Timeline, asset: Asset, start: number, until?: number): LayerOp {
   if (asset.kind !== 'video' || !t.duration) throw Error('先在主轨添加画面，再叠加视频或图片')
   const length = Math.min(asset.duration, (until ?? t.duration) - start, t.duration - start)
+  return initialLayer(t, asset, start, length, false)
+}
+
+export function newSticker(
+  t: Timeline,
+  asset: Asset,
+  start: number,
+  until?: number,
+  locks?: ReadonlySet<string>,
+): LayerOp {
+  if (!isStickerAsset(asset)) throw Error('贴纸仅支持静态图片和 GIF')
+  if (!t.duration) throw Error('先在主轨添加画面，再放置贴纸')
+  const length = Math.min(until ?? start + 3, t.duration) - start
+  return initialLayer(t, asset, start, length, true, locks)
+}
+
+function initialLayer(
+  t: Timeline,
+  asset: Asset,
+  start: number,
+  length: number,
+  sticker: boolean,
+  locks?: ReadonlySet<string>,
+): LayerOp {
   const range = anchors(t, start, length)
   const track = layerTracks.find(
     (n) =>
+      !locks?.has(layerTrack(n)) &&
       !t.overlays?.some(
         (o) => o.layer?.track === n && o.start < start + length - epsilon && o.end > start + epsilon,
       ),
   )
+  if (!track && sticker) throw Error('这段时间的 4 条叠加轨均已占用或锁定，请解锁、缩短选区或移动贴纸')
   if (!track) throw Error('这段时间的 4 条叠加轨都有画面，请缩短选区或移动已有画面')
   return {
     id: crypto.randomUUID(),
@@ -65,7 +93,9 @@ export function newLayer(t: Timeline, asset: Asset, start: number, until?: numbe
     kind: 'overlay',
     assetId: asset.id,
     ...range,
-    layer: { track, x: track % 2 ? 75 : 25, y: track <= 2 ? 25 : 75, scale: 42, rotation: 0, opacity: 100 },
+    layer: sticker
+      ? { track, sticker: true, x: 50, y: 50, scale: 28, rotation: 0, opacity: 100 }
+      : { track, x: track % 2 ? 75 : 25, y: track <= 2 ? 25 : 75, scale: 42, rotation: 0, opacity: 100 },
   }
 }
 

@@ -6,7 +6,7 @@ const epsilon = 1e-8
 
 type Size = { width: number; height: number }
 type Point = Pick<VideoLayer, 'x' | 'y'>
-type Pose = Omit<VideoLayer, 'track' | 'keys'>
+type Pose = Omit<VideoLayer, 'track' | 'keys' | 'sticker'>
 
 const curves: Record<LayerEasing, (t: number) => number> = {
   linear: (t) => t,
@@ -27,6 +27,7 @@ export function validateLayer(layer: VideoLayer, duration: number) {
   const point = (p: Point) => p && range(p.x, 0, 100) && range(p.y, 0, 100)
   if (!layer || !Number.isInteger(layer.track) || !range(layer.track, 1, layerTracks.length))
     throw Error('请选择有效的叠加轨道')
+  if (layer.sticker !== undefined && typeof layer.sticker !== 'boolean') throw Error('贴纸标记无效')
   if (
     !point(layer) ||
     !range(layer.scale, 5, 200) ||

@@ -74,10 +74,10 @@ cutflow edit demo.cutflow --command '在这里分割' --at 2.5 --dry-run
 | `fade` | 无 | 区间前半淡出至黑，后半淡入。 |
 | `caption` | `text`、可选 `emphasis` | 添加手工字幕。布尔值 `true` 启用重点字幕动画。 |
 | `music` | `assetId`、可选 `value`、`mediaOffset` | 选择音频。音量 0 至 1，默认 0.25。短曲可循环。 |
-| `overlay` | `assetId`、可选 `mediaOffset`、`layer` | 叠加视频或图片，保留主轨声音。省略 `layer` 时以全幅补充画面播放。素材用尽时结束。 |
+| `overlay` | `assetId`、可选 `mediaOffset`、`layer` | 叠加视频或图片，保留主轨声音。省略 `layer` 时以全幅补充画面播放。普通叠加在素材用尽时结束，贴纸可持续至指定终点。 |
 | `effect` | `effect`、可选 `params`，按效果提供 `assetId` 或 `text` | 取内置效果 ID。省略的常规参数用默认值。 |
 
-同一位置的倍速、音量、固定放大和推镜分别取最后一条生效的设置。`mediaOffset` 是音频或叠加素材自身的起播秒数，默认 0，必须小于该素材时长。
+同一位置的倍速、音量、固定放大和推镜分别取最后一条生效的设置。`mediaOffset` 是音频或叠加素材自身的起播秒数，默认 0。普通叠加和音乐的入点必须小于素材时长。
 
 ### 配乐、叠加轨与关键帧
 
@@ -101,6 +101,31 @@ cutflow edit demo.cutflow --command '在这里分割' --at 2.5 --dry-run
 
 - 设置 `layer` 时必须填写轨道 `track`（1 至 4）、中心坐标 `x` 和 `y`（画幅百分比，0 至 100）、`scale`（5 至 200）、`rotation`（−180 至 180 度）、`opacity`（0 至 100）。同一叠加轨不能有时间重叠的画面。
 - 可选 `keys` 含 1 至 16 个关键帧，每项必填 `time`、`x`、`y`。时间按叠加素材自身计秒，严格递增。例中素材从第 1 秒起播，所以首个关键帧写 1。缩放、旋转及透明度可省略，沿用基础设置。`easing` 控制至下一帧的变化，支持 `linear`、`ease-in`、`ease-out`、`ease-in-out`、`hold`。
+
+### PNG 和 GIF 贴纸
+
+准备透明图片 `leaf.png` 和动图 `heart.gif`。将下面的数组保存为 `stickers.json`。示例在成片前 6 秒居中播放动图，从第 1 秒起在右上角叠加一枚持续 6 秒的静态贴纸。
+
+```json
+[
+  {
+    "kind":"overlay","clock":"output","assetId":"heart.gif","start":0,"end":6,
+    "layer":{"sticker":true,"track":1,"x":50,"y":50,"scale":28,"rotation":0,"opacity":100}
+  },
+  {
+    "kind":"overlay","clock":"output","assetId":"leaf.png","start":1,"end":7,
+    "layer":{"sticker":true,"track":2,"x":80,"y":20,"scale":18,"rotation":0,"opacity":100}
+  }
+]
+```
+
+```sh
+cutflow import demo.cutflow leaf.png heart.gif --library
+cutflow edit demo.cutflow --steps @stickers.json
+cutflow info demo.cutflow --full --json
+```
+
+设置 `layer.sticker:true` 后，静态图片可超过默认的 5 秒，GIF 按原始帧时长循环播放。贴纸的 `mediaOffset` 和关键帧时间按累计秒数填写，允许超过单次播放时长。拆分贴纸时右段继续原动画进度，关键帧不会随 GIF 一起循环。含 GIF 素材或贴纸编辑记录的工程使用文件格式 v6，请使用支持 v6 的客户端和 CLI 打开。
 
 ### 调色、转场与图文
 

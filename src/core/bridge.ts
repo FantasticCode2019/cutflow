@@ -47,6 +47,7 @@ export interface Bridge {
   downloadInstaller(version: string): Promise<void>
   checkInstaller(version: string): Promise<'matched' | 'mismatch' | null>
   retain(ids: string[]): void
+  discardImports(ids: string[]): void
   settings(): Promise<void>
   dictate(data: Uint8Array): Promise<string>
   intelligence(task: string, input: Record<string, unknown>): Promise<unknown>
@@ -62,7 +63,9 @@ export interface Bridge {
   cleanCache(kind: CacheType): Promise<CacheUsage[]>
   capabilities(): Promise<Capability>
   smoothPreview(id: string, cancel?: boolean): Promise<string | null>
-  pick(currentCount: number): Promise<Asset[]>
+  pick(currentCount: number, stickers?: boolean): Promise<Asset[]>
+  gifBytes(id: string): Promise<Uint8Array>
+  builtinSticker(key: string, currentCount: number): Promise<Asset>
   runSkill(
     request: import('./skills/schema').SkillRequest,
     currentCount: number,
