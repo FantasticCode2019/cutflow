@@ -1,16 +1,11 @@
+import { open, readFile, mkdtemp, rm, stat } from 'node:fs/promises'
 import {
-  open,
-  lstat,
-  readFile,
-  link,
-  rename,
-  unlink,
-  mkdtemp,
-  rm,
-  stat,
-  copyFile,
-  constants,
-} from 'node:fs/promises'
+  fileVersion,
+  ProjectConflict,
+  publishNew,
+  publishProject,
+  rollbackOutput,
+} from '../desktop/projectWrites'
 import { dirname, extname, join, resolve } from 'node:path'
 import { maxFileBytes } from '../desktop/projectStore'
 
@@ -83,13 +78,12 @@ export async function readJson(input: string, signal: AbortSignal, alwaysFile = 
 }
 
 export async function stamp(file: string) {
-  const s = await lstat(file, { bigint: true }).catch((e: NodeJS.ErrnoException) => {
-    if (e.code !== 'ENOENT') throw e
-    return null
-  })
-  if (!s) return
-  if (!s.isFile() || s.nlink !== 1n) throw new CliError('CONFLICT', '目标不能是链接或目录 · ' + file, 3)
-  return [s.dev, s.ino, s.size, s.ctimeNs, s.mtimeNs].join('/')
+  try {
+    return await fileVersion(file)
+  } catch (e) {
+    if (e instanceof ProjectConflict) throw new CliError('CONFLICT', e.message, 3)
+    throw e
+  }
 }
 const conflict = (file: string) => new CliError('CONFLICT', '目标已存在或已被其他程序修改 · ' + file, 3)
 
@@ -129,37 +123,22 @@ export class Outputs {
     try {
       for (const { file, temp } of this.staged.filter((s) => !s.original)) {
         this.signal.throwIfAborted()
-        try {
-          await link(temp, file)
-          await unlink(temp)
-        } catch (e) {
-          const code = (e as NodeJS.ErrnoException).code
-          if (code === 'EEXIST') throw conflict(file)
-          if (!['ENOTSUP', 'EPERM', 'ENOSYS', 'EXDEV'].includes(code ?? '')) throw e
-          await copyFile(temp, file, constants.COPYFILE_EXCL)
+        if (extname(file).toLowerCase() === '.cutflow') {
+          published.push({ file, version: await publishProject(temp, file, undefined, this.signal) })
+        } else {
+          await publishNew(temp, file)
+          published.push({ file, version: await stamp(file) })
         }
-        published.push({ file, version: await stamp(file) })
       }
       for (const { file, temp, original } of this.staged.filter((s) => s.original)) {
-        const lock = file + '.cli.lock'
-        const guard = await open(lock, 'wx', 0o600).catch((e: NodeJS.ErrnoException) => {
-          if (e.code === 'EEXIST') throw new CliError('CONFLICT', '工程正在被写入 · ' + lock, 3)
-          throw e
-        })
-        try {
-          if (original !== (await stamp(file))) throw conflict(file)
-          this.signal.throwIfAborted()
-          await rename(temp, file)
-        } finally {
-          await guard.close()
-          await unlink(lock).catch(() => {})
-        }
+        await publishProject(temp, file, original, this.signal)
       }
+      return published
     } catch (e) {
       for (const { file, version } of published) {
-        if (version && version === (await stamp(file).catch(() => undefined)))
-          await unlink(file).catch(() => {})
+        if (version) await rollbackOutput(file, version).catch(() => {})
       }
+      if (e instanceof ProjectConflict) throw new CliError('CONFLICT', e.message, 3)
       throw e
     }
   }

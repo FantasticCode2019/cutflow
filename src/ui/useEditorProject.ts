@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import type { Bridge } from '../core/bridge'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Bridge, OpenedProject, ProjectOrigin } from '../core/bridge'
 import { checkTrackLocks, type TrackId } from '../core/trackLocks'
 import { blank } from '../core/document'
 import { appendEdit, openHistory, restoreEdit, type EditorHistory } from '../core/editorHistory'
@@ -60,6 +60,11 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     report,
   })
   const saveId = useRef(0)
+  const [origin, setOrigin] = useState<ProjectOrigin>()
+  const latestFile = useRef(projectFile)
+  useLayoutEffect(() => {
+    latestFile.current = projectFile
+  }, [projectFile])
 
   // A callback retained by a panel or an async task may outlive the edit
   // that created it. File revisions alone are not unique across projects.
@@ -78,10 +83,12 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
     recovery?: string,
     previous: Entry[] = [],
     relinked = false,
+    source?: ProjectOrigin,
   ) {
     const opened = openHistory(next, action, previous)
     const restoredSession = restoreSession(next)
     saveId.current++
+    setOrigin(source)
     switchDraft(recovery)
     pause()
     lockRef.current = new Set(next.trackLocks)
@@ -128,17 +135,24 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
   const undo = !playback.candidate && history.length > 1 ? () => restore(history.length - 2) : undefined
   const redo = !playback.candidate && future.length ? () => restore(history.length) : undefined
 
-  async function save() {
+  async function save(reload: (doc: OpenedProject) => void) {
     if (!isCurrent()) return
     pause()
     const id = ++saveId.current
     try {
       // An edit made during a save remains dirty. Switching files or
       // starting a newer save invalidates the old completion entirely.
-      if ((await api.save(projectFile, priorSteps(history))) && id === saveId.current) {
-        markSaved({ project, sessionKey, lockKey })
-        notify('已保存工程')
+      const result = await api.save(projectFile, priorSteps(history), origin)
+      if (!result || id !== saveId.current) return
+      if ('reload' in result) {
+        if (!isCurrent() || latestFile.current !== projectFile)
+          throw Error('当前窗口又有新修改，已保留编辑，请重新核对后再加载')
+        reload(result.reload)
+        return
       }
+      setOrigin(result.saved)
+      markSaved({ project, sessionKey, lockKey })
+      notify('已保存工程')
     } catch (e) {
       if (id === saveId.current) report(e)
     }
@@ -149,6 +163,7 @@ export function useEditorProject({ api, assistant, pause, report, notify }: Opti
   }
   return {
     project,
+    origin,
     locks,
     toggleLock,
     projectFile,

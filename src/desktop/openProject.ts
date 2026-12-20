@@ -12,7 +12,10 @@ import { validMedia } from './assetRegistry'
 // validation. If any stage fails DesktopJobs releases this batch only.
 export async function openProject(
   file: string,
-  registry: { ingest(files: string[], signal: AbortSignal, saved?: Asset[]): Promise<Asset[]> },
+  registry: {
+    validatePaths?(files: string[]): Promise<void>
+    ingest(files: string[], signal: AbortSignal, saved?: Asset[]): Promise<Asset[]>
+  },
   chooseOriginal: Relink,
   signal: AbortSignal,
 ) {
@@ -72,6 +75,7 @@ export async function openProject(
     if (typeof a.path === 'string' && /^media\/[0-9]{4}\.[a-z0-9]{1,8}$/.test(a.path) && a.fingerprint)
       a.path = join(dirname(file), a.path)
   }
+  if (registry.validatePaths) await registry.validatePaths(p.assets.map((a) => a.path))
   const found = await locateMedia(p, validMedia, chooseOriginal, signal)
   if (!found) return null
   const loaded = await registry.ingest(found.files, signal, found.kept)

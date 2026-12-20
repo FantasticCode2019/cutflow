@@ -42,22 +42,24 @@ try {
   page.setDefaultTimeout(20000)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('dialog', (d) => d.accept())
-  await app.evaluate(
-    ({ dialog }, files) => {
-      dialog.showSaveDialog = async (_, options) => ({
-        filePath: options.filters[0].extensions.includes('cutflow') ? files.savePath : files.output,
-      })
-      dialog.showMessageBox = async () => ({ response: 0 })
-      dialog.showOpenDialog = async (_, { filters, properties }) => ({
-        filePaths: properties.includes('openDirectory')
-          ? [files.dir]
-          : filters[0].extensions.includes('cutflow')
-            ? [files.savePath]
-            : [files.video, files.picture],
-      })
-    },
-    { dir, savePath, video, picture, output },
-  )
+  const chooseProject = (savePath) =>
+    app.evaluate(
+      ({ dialog }, files) => {
+        dialog.showSaveDialog = async (_, options) => ({
+          filePath: options.filters[0].extensions.includes('cutflow') ? files.savePath : files.output,
+        })
+        dialog.showMessageBox = async () => ({ response: 0 })
+        dialog.showOpenDialog = async (_, { filters, properties }) => ({
+          filePaths: properties.includes('openDirectory')
+            ? [files.dir]
+            : filters[0].extensions.includes('cutflow')
+              ? [files.savePath]
+              : [files.video, files.picture],
+        })
+      },
+      { dir, savePath, video, picture, output },
+    )
+  await chooseProject(savePath)
   const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
   const order = (...labels) =>
     page.waitForFunction(
@@ -164,6 +166,7 @@ try {
   assert.deepEqual(errors, [])
   console.log('Desktop reordering, insert, images, detach, v2 recovery and rendered picture/audio passed')
   await verifyLayers({ app, page, savePath, output, click, ffmpeg, undo })
+  await chooseProject(join(dir, '变速.cutflow'))
   // A retimed shot meets a second occurrence of the same file. Exercise the
   // real media elements so changing the visible video can't silence one side.
   await click('新建工程')

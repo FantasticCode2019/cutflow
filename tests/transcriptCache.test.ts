@@ -218,7 +218,16 @@ test('local speaker tags survive a cache hit and unexpected fields remain exclud
 
 test('remote responses neither consume local chunks nor create persistent data', posix, async (t) => {
   const { project, cache, file, model } = await fixture(t)
-  const recognize = (dir: string) => transcribeTimeline(project, 'en', signal(), () => {}, dir)
+  const recognize = (dir: string) =>
+    transcribeTimeline(
+      project,
+      'en',
+      signal(),
+      () => {},
+      dir,
+      undefined,
+      () => true,
+    )
   assert.equal((await recognize(cache))[0].text, 'chunk 1')
   delete process.env.CUTFLOW_WHISPER_MODEL
   const mock = t.mock.method(globalThis, 'fetch', () =>

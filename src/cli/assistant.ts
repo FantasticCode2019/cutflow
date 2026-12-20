@@ -4,6 +4,11 @@ import { editFps } from '../core/editClock'
 import { briefRequest } from '../core/modelBrief'
 import { parseBrief, roughCut } from '../core/roughCut'
 import { withTranscript } from '../core/scriptEdits'
+import {
+  isTranscriptionScope,
+  withScopedTranscript,
+  type TranscriptionScope,
+} from '../core/transcriptionScope'
 import { editions, saveEditions } from '../core/subtitleLibrary'
 import { clipAt, outputSpan } from '../core/timeline'
 import { checkTrackLocks } from '../core/trackLocks'
@@ -17,7 +22,7 @@ import { translateCaptions } from '../desktop/translation'
 import { CliError, invalid, object, text } from './io'
 
 export const assistantFields = {
-  transcribe: ['language'],
+  transcribe: ['language', 'scope', 'start', 'end'],
   plan: ['prompt', 'at', 'includeText'],
   translate: ['target', 'layout'],
   silence: [],
@@ -63,22 +68,32 @@ export async function assist(
     if (allowRemote !== true)
       throw new CliError('REMOTE_DENIED', '需要发送' + scope + '，同意后请添加 --allow-remote', 4)
   }
-  const recognize = (language: 'auto' | 'zh' | 'en', localOnly = false) => {
-    if (capabilities().asr === 'remote') {
+  const recognize = (language: 'auto' | 'zh' | 'en', localOnly = false, scope?: TranscriptionScope) =>
+    transcribeTimeline(p, language, signal, progress, undefined, scope, (detail) => {
       if (localOnly) throw Error('本机粗剪需要本地 Whisper 或已导入的逐字稿')
-      authorize('完整原声音轨，包含已剪掉的片段')
-    }
-    return transcribeTimeline(p, language, signal, progress)
-  }
+      if (allowRemote !== true) throw new CliError('REMOTE_DENIED', detail + '同意后请添加 --allow-remote', 4)
+      progress(detail)
+      return true
+    })
   let next: Project
   switch (task) {
     case 'transcribe': {
-      const { language = 'auto' } = data
+      const { language = 'auto', scope, start, end } = data
       if (language !== 'auto' && language !== 'en' && language !== 'zh')
         invalid('转录语言支持 auto、zh 或 en')
       requireCaptions()
-      const cues = await recognize(language)
-      next = { ...p, ...withTranscript(p, cues) }
+      const range =
+        start !== undefined || end !== undefined
+          ? { scope, start, end }
+          : scope === undefined
+            ? undefined
+            : { scope }
+      if (range !== undefined && !isTranscriptionScope(range))
+        invalid('scope 支持 output、selection、full，只有 selection 需要成片秒数 start 和 end')
+      if (range?.scope === 'selection' && range.end > timeline.duration + 1e-8)
+        invalid('转录选区超出成片时长')
+      const cues = await recognize(language, false, range)
+      next = { ...p, ...withScopedTranscript(p, cues, range) }
       break
     }
     case 'translate': {

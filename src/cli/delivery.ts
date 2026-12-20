@@ -24,7 +24,7 @@ export const exportKeys = [
   'start',
   'end',
 ]
-export function renderSettings(p: Project, input: unknown) {
+export function exportOptions(p: Project, input: unknown) {
   const o = object(input, 'export', exportKeys)
   for (const k of ['height', 'fps', 'bitrate', 'start', 'end'])
     if (o[k] !== undefined && !Number.isFinite(o[k])) invalid(k + ' 应为数值')
@@ -40,7 +40,15 @@ export function renderSettings(p: Project, input: unknown) {
     macHardware: o.hardware,
   } as Encoding)
   const id = o.template === undefined ? 'current' : text(o.template, 'template')
-  const { template, project } = delivery(p, id)
+  if (
+    (typeof o.start === 'number' && o.start < 0) ||
+    (typeof o.end === 'number' && o.end <= Number(o.start ?? 0))
+  )
+    invalid('导出时间范围无效')
+  return { id, ...delivery(p, id), quality, encoding, o }
+}
+export function renderSettings(p: Project, input: unknown) {
+  const { id, template, project, quality, encoding, o } = exportOptions(p, input)
   const timeline = checkProject(p)
   const size = frameSize(project, quality)
   const selection =

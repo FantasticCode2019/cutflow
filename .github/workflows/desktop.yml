@@ -64,6 +64,12 @@ jobs:
             export CUTFLOW_CLI="$(dirname "$CUTFLOW_APP")/../Resources/cutflow"
             npm run test:cli
             npm run test:cli-interop
+            npm run test:automation
+            npm run test:mcp-server
+            npm run test:project-conflict
+            npm run test:proposal-review
+            npm run test:automation-ui
+            npm run test:transcription-scope
             npm run test:mac-offline
             npm run test:layer-playback
             npm run test:desktop-skills

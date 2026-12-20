@@ -66,6 +66,8 @@ export const requests = {
   saveRecipe: 'recipe',
   batch: 'batch',
   enqueueExport: 'enqueue-export',
+  automationJobs: 'automation-jobs',
+  automationAction: 'automation-action',
   exportQueue: 'export-queue',
   queueAction: 'queue-action',
 } as const satisfies Record<RequestName, string>

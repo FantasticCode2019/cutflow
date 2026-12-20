@@ -54,8 +54,9 @@ async function fixture(t: TestContext, seconds = 2, silent = false) {
 const quiet = () => {}
 const signal = () => AbortSignal.timeout(30_000)
 const service = 'https://speech.invalid/v1'
+const approveMockAsr = (detail: string) => detail.includes('https://speech.invalid ')
 
-test('ASR recognizes a repeated asset once, skips silent tracks and retains unedited sequence anchors', async (t) => {
+test('full ASR recognizes a repeated asset once, skips silent tracks and retains unedited sequence anchors', async (t) => {
   const { asset, project } = await fixture(t)
   const silent: Asset = { ...asset, id: 'silent', duration: 5, hasAudio: false }
   project.assets.push(silent)
@@ -75,7 +76,15 @@ test('ASR recognizes a repeated asset once, skips silent tracks and retains uned
       ],
     })
   })
-  const cues = await transcribeTimeline(project, 'auto', signal(), (message) => progress.push(message))
+  const cues = await transcribeTimeline(
+    project,
+    'auto',
+    signal(),
+    (message) => progress.push(message),
+    undefined,
+    { scope: 'full' },
+    approveMockAsr,
+  )
   assert.deepEqual(
     cues.map(({ start, end, text }) => [start, end, text]),
     [
@@ -108,7 +117,7 @@ test('ASR recognizes a repeated asset once, skips silent tracks and retains uned
   assert.ok(!wav.includes('private-'))
 })
 
-test('ASR projects reordered and repeated ranges without splitting words at a continuous seam', async (t) => {
+test('full ASR projects reordered and repeated ranges without splitting words at a continuous seam', async (t) => {
   const { asset, project } = await fixture(t, 4)
   const insert = { ...asset, id: 'insert', hasAudio: false }
   project.assets.push(insert)
@@ -131,7 +140,15 @@ test('ASR projects reordered and repeated ranges without splitting words at a co
       ],
     }),
   )
-  const cues = await transcribeTimeline(project, 'en', signal(), quiet)
+  const cues = await transcribeTimeline(
+    project,
+    'en',
+    signal(),
+    quiet,
+    undefined,
+    { scope: 'full' },
+    approveMockAsr,
+  )
   assert.equal(calls.mock.callCount(), 1)
   assert.equal(new Set(cues.map((c) => c.id)).size, 5)
   assert.ok(cues.every((c) => c.speaker === undefined))
@@ -199,7 +216,7 @@ test('long recordings are extracted in bounded chunks with timestamps relative t
     requests.push(init.body as FormData)
     return Response.json({ segments: [{ start: 0.25, end: 2, text: '你好' }] })
   })
-  const cues = await transcribeTimeline(project, 'zh', signal(), quiet)
+  const cues = await transcribeTimeline(project, 'zh', signal(), quiet, undefined, undefined, approveMockAsr)
   assert.deepEqual(
     cues.map(({ start, end }) => [start, end]),
     [
@@ -223,7 +240,10 @@ test('missing configuration, missing audio and silent audio produce helpful erro
   })
   await assert.rejects(transcribeTimeline(project, 'zh', signal(), quiet), /配置/)
   process.env.CUTFLOW_ASR_URL = service
-  await assert.rejects(transcribeTimeline(project, 'en', signal(), quiet), /没有识别到语音/)
+  await assert.rejects(
+    transcribeTimeline(project, 'en', signal(), quiet, undefined, undefined, approveMockAsr),
+    /没有识别到语音/,
+  )
   asset.hasAudio = false
   await assert.rejects(transcribeTimeline(project, 'en', signal(), quiet), /没有音轨/)
   await assert.rejects(transcribeTimeline(blank(), 'en', signal(), quiet), /添加视频/)
@@ -395,10 +415,12 @@ test('invalid remote timestamps fail clearly and late results are discarded afte
     abort.abort()
     return Response.json({ segments: [{ start: 0, end: 1, text: 'late' }] })
   })
-  await assert.rejects(transcribeTimeline(project, 'en', signal(), quiet), /时间戳/)
-  await assert.rejects(transcribeTimeline(project, 'en', signal(), quiet), /片段时间/)
-  await assert.rejects(transcribeTimeline(project, 'en', abort.signal, quiet), { name: 'AbortError' })
-  await assert.rejects(transcribeTimeline(project, 'en', abort.signal, quiet), { name: 'AbortError' })
+  const recognize = (s: AbortSignal) =>
+    transcribeTimeline(project, 'en', s, quiet, undefined, undefined, approveMockAsr)
+  await assert.rejects(recognize(signal()), /时间戳/)
+  await assert.rejects(recognize(signal()), /片段时间/)
+  await assert.rejects(recognize(abort.signal), { name: 'AbortError' })
+  await assert.rejects(recognize(abort.signal), { name: 'AbortError' })
   assert.equal(request, 3)
 })
 
@@ -530,7 +552,15 @@ test(
 
     // Explicit service selection cannot see or overwrite local results.
     delete process.env.CUTFLOW_WHISPER_MODEL
-    const remote = await transcribeTimeline(project, 'en', signal(), quiet)
+    const remote = await transcribeTimeline(
+      project,
+      'en',
+      signal(),
+      quiet,
+      undefined,
+      undefined,
+      approveMockAsr,
+    )
     assert.equal(remote[0].text, 'remote')
     assert.equal(uploads.mock.callCount(), 2)
     process.env.CUTFLOW_WHISPER_MODEL = join(dir, 'model.bin')
@@ -565,7 +595,15 @@ test('remote ASR maps both top-level words and segment-level words, rejects misa
       ],
     })
   })
-  const result = await transcribeTimeline(project, 'auto', signal(), quiet)
+  const result = await transcribeTimeline(
+    project,
+    'auto',
+    signal(),
+    quiet,
+    undefined,
+    undefined,
+    approveMockAsr,
+  )
   assert.deepEqual(result[0].words, [
     { text: 'Here', start: 0.2, end: 0.5 },
     { text: 'now', start: 0.7, end: 1 },

@@ -13,6 +13,7 @@ import { reviewPlan } from '../core/planReview'
 import { markPlan } from '../core/replan'
 import { syncCaption } from '../core/bilingual'
 import { withTranscript } from '../core/scriptEdits'
+import { withScopedTranscript, type TranscriptionScope } from '../core/transcriptionScope'
 import { captionOps } from '../core/transcript'
 import { compile, outputSpan, validateAll } from '../core/timeline'
 import { describe } from './common'
@@ -98,7 +99,7 @@ export function useAssistantCommands({
     stopBefore.current = undefined
     if (original) toggle()
     if (analysis) {
-      if (analysis.kind === 'script') return void loadScript(analysis.language)
+      if (analysis.kind === 'script') return void loadScript(analysis.language, analysis.range)
       if (analysis.kind === 'silence') return void submit(analysis.prompt, false, analysis)
       return void submit(analysis.brief.prompt, false, analysis)
     }
@@ -107,11 +108,16 @@ export function useAssistantCommands({
       setReview({ source: p, value: reviewPlan(projectFile) })
     }
   }
-  async function loadScript(source: Language | 'file', request?: string) {
+  async function loadScript(source: Language | 'file', scope?: TranscriptionScope, request?: string) {
     if (!edited.sourceDuration || busy) return
+    if (p.trackLocks?.includes('caption')) return notify('字幕轨已锁定，请先解锁')
     if (
       p.transcript?.length &&
-      !window.confirm('重新生成逐字稿会替换之前由逐字稿生成的字幕，手工字幕和剪辑会保留。继续吗？')
+      !window.confirm(
+        scope?.scope === 'selection'
+          ? '与选区相交的语句及其关联字幕会整句替换。其他语句、手工字幕和剪辑会保留。继续吗？'
+          : '重新生成逐字稿会替换之前由逐字稿生成的字幕，手工字幕和剪辑会保留。继续吗？',
+      )
     )
       return
     pause()
@@ -119,23 +125,28 @@ export function useAssistantCommands({
     tab('script')
     const id = epoch.current
     const waiting = analysis?.kind === 'brief' || analysis?.kind === 'silence' ? analysis : undefined
-    if (source !== 'file' && !waiting) checkpoint({ kind: 'script', language: source })
+    if (source !== 'file' && !waiting)
+      checkpoint({ kind: 'script', language: source, ...(scope && { range: scope }) })
     work(source === 'file' ? '正在导入字幕' : '正在准备转录')
     const off = api.onTranscript((value) => {
       if (id === epoch.current) work(value)
     })
     try {
-      const cues = await (source === 'file' ? api.importSrt() : api.transcript(p, source))
+      const cues = await (source === 'file' ? api.importSrt() : api.transcript(p, source, scope))
       if (id !== epoch.current || !cues) return
-      const edit = withTranscript(p, cues)
+      const edit = withScopedTranscript(p, cues, scope)
       if (!commit(edit, source === 'file' ? '导入字幕' : '语音转录与字幕')) return
       checkpoint(waiting?.kind === 'brief' ? { ...waiting, cues: undefined } : waiting)
-      if (source !== 'file')
+      if (source !== 'file') {
+        const generated = new Set(cues.map((cue) => cue.id))
         remember(
           request ?? '识别字幕',
           '已生成 ' + cues.length + ' 条字幕',
-          edit.operations.filter((o) => o.cueId && o.kind === 'caption').map((o) => o.id),
+          edit.operations
+            .filter((o) => o.cueId && generated.has(o.cueId) && o.kind === 'caption')
+            .map((o) => o.id),
         )
+      }
       assistant.clearTextSharing()
       notify('已生成 ' + cues.length + ' 条字幕，点击语句定位，勾选后可剪辑')
     } catch (e) {
@@ -353,6 +364,7 @@ export function useAssistantCommands({
         }
         return await loadScript(
           simple.includes('中文') ? 'zh' : simple.includes('英文') ? 'en' : 'auto',
+          undefined,
           text,
         )
       }

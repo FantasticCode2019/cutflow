@@ -108,6 +108,10 @@ test('malformed saved tasks or plan tags never cause unintended execution', () =
   for (const bad of [
     { turns: valid, task: { kind: 'silence', prompt: '删除全片' } },
     { turns: valid, task: { kind: 'script', language: 'not-a-language' } },
+    {
+      turns: valid,
+      task: { kind: 'script', language: 'en', range: { scope: 'selection', start: 2, end: 1 } },
+    },
     { turns: valid, task: { kind: 'model', prompt: 'send' } },
     { turns: valid, task: { kind: 'brief', prompt: '全片音量 20%' } },
     { turns: [...valid, ...valid] },
@@ -133,6 +137,7 @@ test('malformed saved tasks or plan tags never cause unintended execution', () =
   )
   for (const task of [
     { kind: 'script', language: 'zh' },
+    { kind: 'script', language: 'zh', range: { scope: 'selection', start: 1, end: 2 } },
     { kind: 'silence', prompt: '删除静音' },
   ] as const) {
     const saved = { ...p, assistant: sessionFor([], task) }

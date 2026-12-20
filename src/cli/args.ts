@@ -5,7 +5,11 @@ const change = 'out dry-run if-revision'
 const encode = 'out height fps codec quality hardware bitrate template'
 const commands: Record<string, [string, string, string?]> = {
   schema: ['', '查看命令、参数、返回协议与任务样例'],
-  review: ['<工程>', '审阅助手暂停的后续剪辑，--apply 才执行', 'out if-revision apply'],
+  review: [
+    '<工程>',
+    '审阅助手暂停的后续剪辑，--apply 才执行',
+    'out if-revision apply proposal select digest',
+  ],
   doctor: ['', '检查 FFmpeg、FFprobe、本地识别和已配置服务'],
   probe: ['<素材...>', '探测本地音视频和图片'],
   create: ['<新工程.cutflow> [素材...]', '创建工程，视频按顺序加入主轨', 'name ratio fps library dry-run'],
@@ -16,14 +20,14 @@ const commands: Record<string, [string, string, string?]> = {
   settings: ['<工程>', '修改工程名称、比例、帧率或指定锁轨列表', change + ' name ratio fps locks'],
   'import-srt': ['<工程> <字幕.srt|vtt|->', '导入对应拼接原片的字幕', change],
   srt: ['<工程>', '导出成片字幕，--target 只导出对应译文', 'out target'],
-  transcribe: ['<工程>', '识别原声并生成字幕', change + ' language allow-remote'],
+  transcribe: ['<工程>', '识别原声并生成字幕', change + ' language scope start end allow-remote'],
   silence: ['<工程>', '本地检测和删除静音段', change],
   plan: [
     '<工程>',
     '--prompt 让配置的 LLM 生成并应用剪辑操作',
-    change + ' prompt at include-text allow-remote',
+    change + ' prompt at include-text allow-remote proposal',
   ],
-  rough: ['<工程>', '--prompt 目标时长粗剪，--local 限本机', change + ' prompt local allow-remote'],
+  rough: ['<工程>', '--prompt 目标时长粗剪，--local 限本机', change + ' prompt local allow-remote proposal'],
   translate: ['<工程>', '--target 目标语言，翻译缺失字幕并保存', change + ' target layout allow-remote'],
   creative: [
     '<工程> <任务>',
@@ -34,6 +38,16 @@ const commands: Record<string, [string, string, string?]> = {
   batch: ['<工程>', '-o 已有目录，逐素材导出可共享处理效果', encode],
   package: ['<工程>', '-o 已有目录，复制原片与可迁移工程', 'out scope'],
   recipe: ['<工程>', '-o 新文件.json，转换为 ffmpeg-skill 工程', 'out'],
+  jobs: [
+    '<submit|list|status|wait|cancel|retry|remove> [任务.json|-|编号]',
+    '提交并管理可恢复的后台任务',
+    'allow-remote workflow',
+  ],
+  workflow: [
+    'run <流程.json|->',
+    '顺序执行批量任务，--dry-run 只检查清单和路径',
+    'dry-run allow-remote background',
+  ],
   run: ['<任务.json|->', '按文件或标准输入执行一套剪辑任务', 'dry-run allow-remote'],
   tools: ['[工具ID]', '查看独立 FFmpeg 工具和参数定义'],
   effects: ['[效果ID]', '查看时间线效果参数'],
@@ -41,7 +55,11 @@ const commands: Record<string, [string, string, string?]> = {
   tool: ['<工具ID> [素材...]', '--params JSON，产生文件时 -o 指定已有目录', 'params out'],
   tts: ['', '--text 文案 -o 新文件.mp3，使用配置的语音合成服务', 'text voice out allow-remote'],
   post: ['', '--params JSON，向已配置的 JSON 服务发送请求', 'params allow-remote'],
-  mcp: ['<list|call> [工具名]', '发现或调用 MCP 工具，使用 --params 指定参数', 'params allow-remote'],
+  mcp: [
+    '<list|call|serve> [工具名]',
+    '调用外部工具，或用 serve --root 目录 启动本地 stdio 服务',
+    'params allow-remote root allow-write allow-export',
+  ],
 }
 export const example = {
   inputs: [{ path: 'a.mp4', in: 0, out: 5 }],
@@ -87,7 +105,9 @@ export function usage(cmd?: string) {
   ].join('\n')
 }
 const booleans = new Set(
-  'help version json progress dry-run full library hardware apply local include-text allow-remote'.split(' '),
+  'help version json progress dry-run workflow background allow-write allow-export full library hardware apply local include-text allow-remote'.split(
+    ' ',
+  ),
 )
 const common = 'json progress config help version'.split(' ')
 const fields = [...new Set([...common, ...Object.values(commands).flatMap((v) => v[2]?.split(' ') ?? [])])]

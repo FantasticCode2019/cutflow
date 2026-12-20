@@ -297,8 +297,8 @@ export function SettingsCenter({ add, close, changed, cleared }: Props) {
                 {draft.speech === 'remote' && (
                   <>
                     <p>
-                      松开麦克风会发送录音。视频转录另需确认，包含完整原声和已剪掉的部分。支持 HTTPS 或本机
-                      HTTP。
+                      松开麦克风会发送录音。视频转录另需确认，默认仅成片。选择原片整轨会发送已剪掉的部分。支持
+                      HTTPS 或本机 HTTP。
                     </p>
                     {remote('asr')}
                   </>

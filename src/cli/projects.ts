@@ -76,14 +76,21 @@ export interface Session {
 export function create(name: string): Session {
   return { project: { ...blank(), name: text(name, '工程名称') }, history: [] }
 }
-export async function load(source: string, signal: AbortSignal, revision?: number): Promise<Session> {
+export async function load(
+  source: string,
+  signal: AbortSignal,
+  revision?: number,
+  workspace?: import('./workspace').Workspace,
+): Promise<Session> {
   source = resolve(source)
   if (!['.cutflow', '.json'].includes(extname(source).toLowerCase()))
     invalid('工程需为 .cutflow 或 ffmpeg-skill .json')
   const version = await stamp(source)
   if (!version) throw new CliError('NOT_FOUND', '找不到工程 · ' + source)
   let portable = false
+  if (workspace) fileName(source, '.cutflow')
   const registry = {
+    validatePaths: workspace ? (files: string[]) => workspace.media(files) : undefined,
     async ingest(files: string[], s: AbortSignal, saved?: Asset[]) {
       if (saved)
         portable = files.some((path) =>
@@ -104,8 +111,13 @@ export async function load(source: string, signal: AbortSignal, revision?: numbe
     signal,
   )
   if (!doc) throw Error('工程加载失败')
-  if (version !== (await stamp(source)) || (revision !== undefined && doc.project.revision !== revision))
-    throw new CliError('CONFLICT', '工程版本已变化，请重新读取后再试', 3)
+  if (revision !== undefined && doc.project.revision !== revision)
+    throw new CliError(
+      'CONFLICT',
+      '工程版本已变化，预期 ' + revision + '，磁盘为 ' + doc.project.revision + '，请重新读取后再试',
+      3,
+    )
+  if (version !== (await stamp(source))) throw new CliError('CONFLICT', '工程版本已变化，请重新读取后再试', 3)
   return { ...doc, source, version, portable }
 }
 export async function addInputs(p: Project, inputs: unknown, base: string, signal: AbortSignal) {

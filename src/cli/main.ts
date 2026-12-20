@@ -5,6 +5,8 @@ import { parse } from './args'
 import { execute } from './commands'
 import { CliError, Outputs } from './io'
 import { configure } from './runtime'
+import { serve } from './mcpServer'
+import { jobsCommand, worker } from './jobs'
 
 const argv = process.argv.slice(2)
 const json = argv.includes('--json')
@@ -14,13 +16,18 @@ const outputs = new Outputs(signal)
 for (const s of ['SIGINT', 'SIGTERM'] as const)
   process.on(s, () => ctrl.abort(new CliError('CANCELLED', '任务已取消', s === 'SIGINT' ? 130 : 143)))
 async function main() {
+  if (argv[0] === '--job-worker') return worker(argv[1], ctrl)
   const args = parse(argv)
   const command = args.command
   let result: unknown
   if (args.help) result = args.help
   else if (command === 'version') result = version
   else if (args.args) {
-    await configure(args.optional('config'), signal)
+    if (command !== 'jobs' && !(command === 'workflow' && args.flag('background')))
+      await configure(args.optional('config'), signal)
+    if (command === 'mcp' && args.args[0] === 'serve') return serve(args, signal)
+    if (command === 'mcp' && (args.optional('root') || args.flag('allow-write') || args.flag('allow-export')))
+      throw new CliError('USAGE', '这些选项仅供 mcp serve 使用', 2)
     let last = -1
     const progress = (v: number | string) => {
       if (!args.flag('progress')) return
@@ -30,7 +37,8 @@ async function main() {
       }
       process.stderr.write(JSON.stringify({ command, progress: v }) + '\n')
     }
-    result = await execute(args, {
+    const dispatch = command === 'jobs' || command === 'workflow' ? jobsCommand : execute
+    result = await dispatch(args, {
       signal,
       out: outputs,
       remote: args.flag('allow-remote'),

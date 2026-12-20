@@ -1,6 +1,6 @@
 import { dialog } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { dirname, join } from 'node:path'
+import { dirname, extname, join } from 'node:path'
 import { rename, unlink, writeFile } from 'node:fs/promises'
 import type { Project } from '../../core/types'
 import type { SavedStep } from '../../core/history'
@@ -8,7 +8,8 @@ import { prepareRecipe } from '../../core/interchange'
 import { checkRecipeSources, checkSources, type Relink } from '../projectMedia'
 import { extensions } from '../assetRegistry'
 import { openProject } from '../openProject'
-import { projectText, atomicWrite, maxFileBytes } from '../projectStore'
+import { compareProjectFile, saveProjectFile, maxFileBytes } from '../projectStore'
+import { fileVersion, ProjectConflict } from '../projectWrites'
 import { safeName, checkDestination } from './context'
 import type { DesktopContext } from './context'
 
@@ -46,6 +47,18 @@ export function registerProjects({ router, jobs, win, registry, store }: Desktop
     registry.hydrate(p)
     return store.backup(key, p, steps)
   })
+  async function readProject(file: string, signal: AbortSignal, draft = false, expected?: string) {
+    const track = !draft && extname(file).toLowerCase() === '.cutflow'
+    const version = track ? await fileVersion(file) : undefined
+    if (expected && version !== expected) throw Error('工程再次发生变化，请重新核对后再加载')
+    const doc = await openProject(file, registry, chooseOriginal(signal), signal)
+    signal.throwIfAborted()
+    if (!doc) return null
+    if (track && (!version || version !== (await fileVersion(file))))
+      throw Error('读取期间工程发生变化，请重新打开')
+    if (!draft) await store.remember(file).catch(() => {})
+    return { ...doc, origin: version ? { file, version, revision: doc.project.revision } : undefined }
+  }
   handle('open', (key) =>
     job('import', async (signal) => {
       const entry = key ? await store.resolve(key) : null
@@ -59,23 +72,67 @@ export function registerProjects({ router, jobs, win, registry, store }: Desktop
           })
         ).filePaths[0]
       if (!file) return null
-      const doc = await openProject(file, registry, chooseOriginal(signal), signal)
-      signal.throwIfAborted()
-      if (doc && !entry?.draft) await store.remember(file).catch(() => {})
-      return doc
+      return readProject(file, signal, entry?.draft)
     }),
   )
-  handle('save', async (p: Project, steps: SavedStep[]) => {
+  handle('save', async (p: Project, steps: SavedStep[], origin) => {
     registry.hydrate(p)
+    const name = safeName(p.name)
+    // Use the actual name chosen for a copy. Only suggest paths recorded
+    // by the main process, never arbitrary locations supplied over IPC.
+    const known = origin ? await store.resolve(origin.file).catch(() => null) : null
     const { filePath } = await dialog.showSaveDialog(win, {
-      defaultPath: safeName(p.name) + '.cutflow',
+      defaultPath: known && !known.draft ? known.file : name + '.cutflow',
       filters: projects,
     })
-    if (!filePath) return false
+    if (!filePath) return null
     checkDestination(registry, filePath, '.cutflow')
-    await atomicWrite(filePath, projectText(p, steps))
-    await store.remember(filePath).catch(() => {})
-    return true
+    async function write(file: string, copy = false) {
+      const saved = await saveProjectFile(file, p, steps, copy ? undefined : origin)
+      await store.remember(file).catch(() => {})
+      return { saved }
+    }
+    try {
+      return await write(filePath)
+    } catch (e) {
+      if (!(e instanceof ProjectConflict)) throw e
+      const diff = await compareProjectFile(filePath, p, origin)
+      const reload = e.reason === 'changed' && diff.version
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        message: '工程保存冲突 · 未覆盖磁盘文件',
+        detail: [
+          e.message,
+          diff.detail,
+          reload
+            ? '重新加载会先把当前编辑保留在「最近工程与自动保存」中。'
+            : '可以另存副本，或取消并稍后再试。',
+        ].join('\n\n'),
+        buttons: ['取消', '另存副本', ...(reload ? ['备份后重新加载'] : [])],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      if (response === 1) {
+        const { filePath: copy } = await dialog.showSaveDialog(win, {
+          title: '另存副本',
+          defaultPath: join(dirname(filePath), name + '-副本.cutflow'),
+          filters: projects,
+        })
+        if (!copy) return null
+        checkDestination(registry, copy, '.cutflow')
+        if (copy === filePath) throw Error('另存副本请使用新的文件名')
+        return write(copy, true)
+      }
+      if (response !== 2 || !reload) return null
+      return job('import', async (signal) => {
+        // The ordinary draft may be dropped by a project switch. Preserve
+        // this snapshot independently, including undo and linked assets.
+        await store.backup(randomUUID(), p, steps)
+        const doc = await readProject(filePath, signal, false, reload)
+        return doc ? { reload: doc } : null
+      })
+    }
   })
   async function writeRecipe(file: string, doc: unknown) {
     const tmp = file + '.' + randomUUID() + '.tmp'

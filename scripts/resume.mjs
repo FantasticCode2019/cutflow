@@ -24,15 +24,11 @@ async function launch() {
   page = await app.firstWindow()
   page.setDefaultTimeout(30000)
   page.on('pageerror', (e) => errors.push(e.message))
-  await app.evaluate(
-    ({ dialog }, { file, paused }) => {
-      dialog.showSaveDialog = async () => ({ filePath: file })
-      dialog.showOpenDialog = async () => ({ filePaths: [paused] })
-      dialog.showMessageBox = async () => ({ response: 0 })
-      dialog.showMessageBoxSync = () => 1
-    },
-    { file, paused },
-  )
+  await app.evaluate(({ dialog }, paused) => {
+    dialog.showOpenDialog = async () => ({ filePaths: [paused] })
+    dialog.showMessageBox = async () => ({ response: 0 })
+    dialog.showMessageBoxSync = () => 1
+  }, paused)
   await page.evaluate(() => {
     window.confirm = (message) => message.startsWith('清理本机所有工程的转录和静音分析缓存')
     window.observedProgress = []
@@ -48,10 +44,13 @@ async function quit() {
 }
 const button = (name) => page.getByRole('button', { name, exact: true }).first()
 const click = (name) => button(name).click()
-async function save() {
+async function save(target = file) {
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ filePath })
+  }, target)
   await click('保存工程 ⌘/Ctrl S')
   await page.getByText('已保存工程', { exact: true }).waitFor()
-  return JSON.parse(await readFile(file, 'utf8'))
+  return JSON.parse(await readFile(target, 'utf8'))
 }
 const resume = async () => {
   await click('继续')
@@ -107,7 +106,8 @@ try {
     events.some((e) => e.includes('复用本机转录缓存')),
     events.join(' / '),
   )
-  const restored = await save()
+  // Resuming a copy must save back to that copy. The original belongs to a different open session.
+  const restored = await save(paused)
   const timings = (doc) => doc.transcript.map(({ text, start, end }) => ({ text, start, end }))
   assert.deepEqual(timings(restored), timings(finished))
   await click('快捷键与帮助')
@@ -151,7 +151,7 @@ try {
   await click('继续')
   await click('确认并继续')
   await page.locator('#task-fade.disabled').waitFor()
-  const result = await save()
+  const result = await save(paused)
   assert.deepEqual(
     result.operations.map((o) => o.status),
     ['disabled', 'disabled', 'applied'],
@@ -187,7 +187,7 @@ try {
   await click('继续')
   await page.getByText(/没有适合 1 秒预算/).waitFor()
   await waiting.waitFor()
-  const rejected = await save()
+  const rejected = await save(paused)
   assert.deepEqual(rejected.assistant.task, { ...task, omitTransitions: true })
   assert.equal(rejected.transcript.length, 1)
   assert.deepEqual(errors, [])

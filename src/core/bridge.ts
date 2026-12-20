@@ -18,6 +18,9 @@ import type { Quality } from './frameSize'
 export { checkQuality, frameSize, type Quality } from './frameSize'
 export type Capability = { asr: 'local' | 'remote' | null; llm: string | null }
 export type RecentFile = { key: string; name: string; draft: boolean; modified?: number }
+// A window's last known disk state. Never serialize it into a draft or project.
+export type ProjectOrigin = { file: string; version: string; revision: number }
+export type OpenedProject = { project: Project; history: Entry[]; relinked: boolean; origin?: ProjectOrigin }
 export const jobChannels = [
   'assistant',
   'export',
@@ -68,11 +71,15 @@ export interface Bridge {
   drop(files: File[], currentCount: number): Promise<Asset[]>
   speechSample(): Promise<Asset[]>
   demo(): Promise<Asset[]>
-  open(key?: string): Promise<{ project: Project; history: Entry[]; relinked: boolean } | null>
+  open(key?: string): Promise<OpenedProject | null>
   recent(): Promise<RecentFile[]>
   backup(key: string, p: Project, steps: SavedStep[]): Promise<void>
   forget(key: string): Promise<void>
-  save(project: Project, steps: SavedStep[]): Promise<boolean>
+  save(
+    project: Project,
+    steps: SavedStep[],
+    origin?: ProjectOrigin,
+  ): Promise<{ saved: ProjectOrigin } | { reload: OpenedProject } | null>
   exportVideo(
     project: Project,
     quality: Quality,
@@ -96,6 +103,8 @@ export interface Bridge {
   saveRecipe(project: Project): Promise<string | null>
   batch(project: Project, quality: Quality, platform: string, encoding?: Encoding): Promise<string | null>
   enqueueExport(request: QueueRequest): Promise<string | null>
+  automationJobs(): Promise<import('./automation').AutomationRow[]>
+  automationAction(action: 'cancel' | 'retry' | 'remove', id: string): Promise<void>
   exportQueue(): Promise<QueueItem[]>
   queueAction(action: QueueAction, id?: string): Promise<void>
   onQueue(callback: (items: QueueItem[]) => void): () => void
@@ -108,7 +117,11 @@ export interface Bridge {
   ): Promise<import('./creative').IndexedWindow>
   musicBeats(id: string, offset: number, length: number): Promise<number[]>
   analyzeScenes(id: string, part?: number): Promise<import('./scenes').SceneAnalysis>
-  transcript(project: Project, language: 'auto' | 'zh' | 'en'): Promise<Cue[]>
+  transcript(
+    project: Project,
+    language: 'auto' | 'zh' | 'en',
+    scope?: import('./transcriptionScope').TranscriptionScope,
+  ): Promise<Cue[]>
   identifySpeakers(project: Project, mode?: 'stereo' | 'mixed' | 'cross'): Promise<Cue[]>
   translateCaptions(lines: string[], target: string): Promise<string[] | null>
   translateSpeech(project: Project): Promise<Cue[]>

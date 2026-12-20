@@ -64,6 +64,7 @@ const Speakers = lazy(() => import('./ui/Speakers').then((m) => ({ default: m.Sp
 const Bilingual = lazy(() => import('./ui/Bilingual').then((m) => ({ default: m.Bilingual })))
 const SkillPanel = lazy(() => import('./ui/SkillPanel').then((m) => ({ default: m.SkillPanel })))
 const PlanReview = lazy(() => import('./ui/PlanReview').then((m) => ({ default: m.PlanReview })))
+const ProposalReview = lazy(() => import('./ui/ProposalReview'))
 const CreativeStudio = lazy(() => import('./ui/CreativeStudio').then((m) => ({ default: m.CreativeStudio })))
 const SettingsCenter = lazy(() => import('./ui/SettingsCenter').then((m) => ({ default: m.SettingsCenter })))
 const EffectPanel = lazy(() => import('./ui/EffectPanel').then((m) => ({ default: m.EffectPanel })))
@@ -80,6 +81,7 @@ function App() {
     | 'proof'
     | 'queue'
     | 'speakers'
+    | 'proposal'
     | 'bilingual'
     | 'scenes'
     | 'skills'
@@ -124,7 +126,6 @@ function App() {
     restore,
     undo,
     redo,
-    save,
   } = editor
   const {
     clock,
@@ -153,6 +154,7 @@ function App() {
     importMedia,
     separate,
     newProject,
+    save,
     recents,
     showRecents,
     forgetRecent,
@@ -723,6 +725,7 @@ function App() {
               <Transcript
                 project={p}
                 timeline={edited}
+                selection={original || candidate ? undefined : range}
                 original={original}
                 clock={clock}
                 caps={caps}
@@ -858,6 +861,16 @@ function App() {
           caps={caps}
           hasTranscript={!!p.transcript?.length}
           submitQuick={(text) => submit(text, true)}
+          reviewProposal={
+            p.sequence.length && !loading && !original
+              ? () => {
+                  hands.stop()
+                  pause()
+                  clock.pause()
+                  show('proposal')
+                }
+              : undefined
+          }
           help={help}
         />
       </div>
@@ -908,6 +921,18 @@ function App() {
       >
         {review && (
           <PlanReview value={review} close={closeReview} accept={confirmReview} locate={playback.focusStep} />
+        )}
+        {dialog === 'proposal' && (
+          <ProposalReview
+            project={editor.lockedProject}
+            origin={editor.origin}
+            locate={playback.focusStep}
+            close={() => {
+              clear()
+              close()
+            }}
+            commit={commit}
+          />
         )}
         {dialog === 'skills' && (
           <SkillPanel

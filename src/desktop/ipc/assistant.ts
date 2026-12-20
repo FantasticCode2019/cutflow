@@ -2,6 +2,7 @@ import { dialog } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile, rename, stat, unlink } from 'node:fs/promises'
 import type { Clip, Project } from '../../core/types'
+import type { TranscriptionScope } from '../../core/transcriptionScope'
 import { parseSrt, serializeSrt } from '../../core/transcript'
 import { capabilities, plan, previewSpeech, transcribe } from '../intelligence'
 import { identifySpeakers } from '../speakers'
@@ -24,23 +25,29 @@ export function registerAssistant({ router, jobs, win, registry, analysisDir }: 
     if (jobs.has('assistant')) throw Error('请先暂停剪辑助手，再清理缓存')
     await clearTranscriptCache(analysisDir)
   })
-  handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en') =>
+  handle('transcript', (p: Project, language: 'auto' | 'zh' | 'en', scope?: TranscriptionScope) =>
     job('assistant', async (signal, send) => {
       registry.hydrate(p)
       if (!['auto', 'zh', 'en'].includes(language)) throw Error('无效的识别语言')
-      if (capabilities().asr === 'remote') {
-        const choice = await dialog.showMessageBox(win, {
-          type: 'question',
-          message: '将原片音频发送到已配置的语音识别服务？',
-          detail:
-            '会发送当前序列引用的完整原始文件音轨，包含入点前、出点后和已剪掉的部分。不会发送画面、配乐或文件名。',
-          buttons: ['取消', '发送音频并转录'],
-          cancelId: 0,
-          defaultId: 0,
-        })
-        if (choice.response !== 1) throw Error('已取消转录')
-      }
-      return transcribeTimeline(p, language, signal, (msg) => send('transcript-progress', msg), analysisDir)
+      return transcribeTimeline(
+        p,
+        language,
+        signal,
+        (msg) => send('transcript-progress', msg),
+        analysisDir,
+        scope,
+        async (detail) => {
+          const choice = await dialog.showMessageBox(win, {
+            type: 'question',
+            message: '将所选音频发送到已配置的语音识别服务？',
+            detail,
+            buttons: ['取消', '发送音频并转录'],
+            cancelId: 0,
+            defaultId: 0,
+          })
+          return choice.response === 1
+        },
+      )
     }),
   )
   handle('translateCaptions', (lines: string[], target: string) =>

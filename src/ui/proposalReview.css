@@ -1,0 +1,50 @@
+.proposal-review > input {
+  margin: 12px 0;
+}
+.proposal-review summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.proposal-review code {
+  user-select: text;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.proposal-review .plan-counts {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.proposal-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--line);
+}
+.proposal-step label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  color: var(--muted);
+}
+.proposal-step input {
+  accent-color: var(--accent);
+  width: auto;
+}
+.proposal-step button {
+  border: none;
+  align-items: center;
+}
+.proposal-step .proposal-locate {
+  flex: 1;
+  min-width: 0;
+}
+.proposal-locate span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.proposal-step .icon {
+  width: 32px;
+  padding: 6px;
+}

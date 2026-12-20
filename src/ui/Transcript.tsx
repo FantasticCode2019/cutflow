@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import type { Project, Cue, Operation, Timeline } from '../core/types'
 import type { Capability } from '../core/bridge'
+import type { TranscriptionScope } from '../core/transcriptionScope'
 import { outputSpan, toSource } from '../core/timeline'
 import { playbackIndex } from '../core/playbackIndex'
 import { captionOps, fillerCues, suggestHighlights } from '../core/transcript'
@@ -32,7 +33,8 @@ type Props = {
   clock: Transport
   caps: Capability
   busy: string
-  load: (source: Language | 'file') => void
+  load: (source: Language | 'file', scope?: TranscriptionScope) => void
+  selection?: readonly [number, number]
   speakers: (ids: string[]) => void
   bilingual: () => void
   seek: (cue: Cue) => void
@@ -50,6 +52,7 @@ export function Transcript({
   caps,
   busy,
   load,
+  selection,
   speakers,
   bilingual,
   seek,
@@ -72,6 +75,18 @@ export function Transcript({
     }
   }, [p])
   const [lang, language] = useState<Language>('auto')
+  const [scope, setScope] = useState<TranscriptionScope['scope']>('output')
+  const remote = caps.asr === 'remote'
+  const missingSelection = remote && scope === 'selection' && !selection
+  function recognize() {
+    if (!caps.asr) return help()
+    if (!remote) return load(lang)
+    if (scope === 'selection') {
+      if (!selection) return notify('请在成片时间线上拖选要识别的范围')
+      return load(lang, { scope, start: selection[0], end: selection[1] })
+    }
+    load(lang, { scope })
+  }
   const [query, search] = useState('')
   const [speaker, filter] = useState('')
   const [budget, limit] = useState(60)
@@ -201,6 +216,30 @@ export function Transcript({
   }
   return (
     <div className="transcript">
+      {remote && (
+        <label className="transcription-scope">
+          <span>转录范围</span>
+          <select
+            aria-label="转录范围"
+            value={scope}
+            disabled={!!busy}
+            onChange={(e) => setScope(e.target.value as TranscriptionScope['scope'])}
+          >
+            <option value="output">仅成片</option>
+            <option value="selection">仅选区</option>
+            <option value="full">原片整轨</option>
+          </select>
+          <small>
+            {scope === 'selection'
+              ? selection
+                ? stamp(selection[0]) + ' – ' + stamp(selection[1])
+                : '请在成片中拖选'
+              : scope === 'full'
+                ? '含已剪掉的原声'
+                : '跳过剪掉和静音片段'}
+          </small>
+        </label>
+      )}
       <div className="transcription-actions">
         <select value={lang} aria-label="识别语言" onChange={(e) => language(e.target.value as Language)}>
           <option value="auto">自动</option>
@@ -210,8 +249,8 @@ export function Transcript({
         <button
           className="secondary"
           title={caps.asr === 'remote' ? '语音服务转录' : '本地 Whisper 转录'}
-          disabled={!!busy || !t.sourceDuration}
-          onClick={() => (caps.asr ? load(lang) : help())}
+          disabled={!!busy || !t.sourceDuration || missingSelection}
+          onClick={recognize}
         >
           <Mic />
           {!caps.asr ? '配置识别' : cues.length ? '重新识别' : '识别字幕'}

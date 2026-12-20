@@ -10,6 +10,7 @@ import {
   CircleHelp,
   Eye,
   EyeOff,
+  FileCheck2,
   Loader,
   Mic,
   MessagesSquare,
@@ -60,6 +61,7 @@ type Props = {
   hasTranscript: boolean
   model: boolean
   setModel: (v: boolean) => void
+  reviewProposal?: () => void
   help: () => void
 }
 function Listening({ started }: { started: number }) {
@@ -111,6 +113,7 @@ export function Assistant({
   submitQuick,
   hands,
   setModel,
+  reviewProposal,
   help,
 }: Props) {
   const [chat, setChat] = useState(false)
@@ -147,6 +150,11 @@ export function Assistant({
           剪辑助手
         </h2>
         <div className="spacer" />
+        {!readOnly && !working && !recording && reviewProposal && (
+          <Icon title="审阅剪辑提案" onClick={reviewProposal}>
+            <FileCheck2 />
+          </Icon>
+        )}
         {!readOnly && (
           <button
             className="chat-switch"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Bridge, RecentFile } from '../core/bridge'
+import type { Bridge, ProjectOrigin, RecentFile } from '../core/bridge'
 import { blank, sample, checkAssetCount, checkProject } from '../core/document'
 import { appendMedia } from '../core/sequence'
 import { checkDetach, detachAudio } from '../core/detach'
@@ -83,8 +83,15 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
     }
   }
 
-  function reset(next: Project, action: string, recovery?: string, previous: Entry[] = [], relinked = false) {
-    editor.replace(next, action, recovery, previous, relinked)
+  function reset(
+    next: Project,
+    action: string,
+    recovery?: string,
+    previous: Entry[] = [],
+    relinked = false,
+    origin?: ProjectOrigin,
+  ) {
+    editor.replace(next, action, recovery, previous, relinked, origin)
     // Invalidate every outstanding import, even when a new blank file
     // and the previous project happen to have identical revision numbers.
     importId.current++
@@ -102,6 +109,14 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
     if (!canReplace()) return
     if (loading) cancelImport()
     reset(blank(), '新建工程')
+  }
+
+  async function save() {
+    if (loading) return
+    await editor.save((doc) => {
+      reset(doc.project, '重新加载磁盘工程', undefined, doc.history, doc.relinked, doc.origin)
+      notify('已重新加载，本地修改已保留在自动保存中' + (doc.relinked ? ' · 请保存新的素材关联' : ''))
+    })
   }
 
   function cancelImport() {
@@ -131,6 +146,7 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
             recent?.draft ? recent.key : undefined,
             doc.history,
             doc.relinked,
+            doc.origin,
           )
         return
       }
@@ -205,6 +221,7 @@ export function useProjectFiles({ api, editor, pause, report, notify, openRecent
     showRecents,
     forgetRecent,
     newProject,
+    save,
     cancelImport,
     importMedia,
     separate,

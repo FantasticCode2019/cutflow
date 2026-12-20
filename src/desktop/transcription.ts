@@ -4,10 +4,13 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseSrt, speakerName, validateTranscript } from '../core/transcript'
+import { isTranscriptionScope, type TranscriptionScope } from '../core/transcriptionScope'
+import { compile } from '../core/timeline'
+import type { SourceSpan } from '../core/sequence'
 import { timeWords, validTiming } from '../core/wordTiming'
 import type { Asset, Cue, Project, SourceRange, WordTiming } from '../core/types'
 import { audioSpans, projectAudio } from './audioSpans'
-import { env, post, simplified } from './intelligence'
+import { endpoint, env, post, simplified } from './intelligence'
 import { binary } from './media/runtime'
 import { waitForClose } from './childProcesses'
 import { AnalysisCache, clearAnalysisCache, executableSignature, fileSignature } from './transcriptCache'
@@ -60,19 +63,87 @@ export function clearTranscriptCache(dir: string): Promise<void> {
   return clearAnalysisCache(dir)
 }
 
-// Limit persisted text to referenced source ranges. Merge repeats before
-// splitting on the original file's five-minute grid, so a trim at either
-// end leaves complete interior windows reusable.
-function spansForAnalysis({ assets, runs }: ReturnType<typeof audioSpans>, restricted: boolean) {
+// Use each shot's own presentation clock. Both sides of an overlapping
+// transition can be audible at the same time, with different source speeds.
+function retainedAudio(project: Project, scope: TranscriptionScope) {
+  const t = compile(project)
+  const { start, end } = scope.scope === 'selection' ? scope : { start: 0, end: t.duration }
+  if (end > t.duration + 1e-8) throw Error('转录选区超出成片时长，请重新选择')
+  const files = new Map(project.assets.map((a) => [a.id, a]))
+  const runs: SourceSpan[] = []
+  const assets = new Set<Asset>()
+  let previousEnd = 0
+  for (const c of t.clips) {
+    const asset = files.get(c.assetId)!
+    if (!asset.hasAudio || c.volume <= 0) continue
+    const left = Math.max(c.start, start)
+    const right = Math.min(c.end, end)
+    if (right - left <= 1e-8) continue
+    const lead = (left - c.start) * c.speed
+    const tail = (c.end - right) * c.speed
+    const span = {
+      asset,
+      in: c.in + lead,
+      out: c.out - tail,
+      start: c.sourceStart + lead,
+      end: c.sourceEnd - tail,
+    }
+    const prev = runs.at(-1)
+    if (
+      prev?.asset === asset &&
+      Math.abs(previousEnd - left) < 1e-8 &&
+      Math.abs(prev.end - span.start) < 1e-8 &&
+      Math.abs(prev.out - span.in) < 1e-8
+    ) {
+      prev.end = span.end
+      prev.out = span.out
+    } else runs.push(span)
+    previousEnd = right
+    assets.add(asset)
+  }
+  if (!runs.length) throw Error('转录范围内没有可用的主轨原声，请检查音量和选区')
+  return { runs, assets }
+}
+
+// Each retained file sample is submitted at most once. For partial repeats
+// also split at occurrence edges: text from a longer occurrence must never
+// be attributed to the shorter one when projecting the results back.
+function spansForAnalysis(
+  { assets, runs }: ReturnType<typeof audioSpans>,
+  restricted: boolean,
+  scoped: boolean,
+) {
   const targets = new Map<Asset, SourceRange[]>()
   for (const asset of assets) targets.set(asset, restricted ? [] : [{ in: 0, out: asset.duration }])
   if (restricted) {
+    const edges = new Map<Asset, Set<number>>()
     for (const run of [...runs].sort((a, b) => a.in - b.in)) {
       const ranges = targets.get(run.asset)
       if (!ranges) continue
+      if (scoped) {
+        const points = edges.get(run.asset) ?? new Set<number>()
+        points.add(run.in).add(run.out)
+        edges.set(run.asset, points)
+      }
       const prev = ranges.at(-1)
       if (prev && run.in <= prev.out + 1e-8) prev.out = Math.max(prev.out, run.out)
       else ranges.push({ in: run.in, out: run.out })
+    }
+    for (const [asset, points] of edges) {
+      const ordered = [...points].sort((a, b) => a - b)
+      const slices: SourceRange[] = []
+      let i = 0
+      for (const range of targets.get(asset)!) {
+        let from = range.in
+        while (i < ordered.length && ordered[i] <= range.out) {
+          const to = ordered[i++]
+          if (to - from > 1e-8) {
+            slices.push({ in: from, out: to })
+            from = to
+          }
+        }
+      }
+      targets.set(asset, slices)
     }
   }
   return targets
@@ -156,7 +227,9 @@ async function extract(asset: Asset, offset: number, duration: number, wav: stri
       '-map_chapters',
       '-1',
       '-af',
-      'aresample=16000:async=1:first_pts=0,volumedetect',
+      // Trim before resampling so the filter cannot read neighbouring
+      // samples past the approved end of the window.
+      'atrim=start=0:end=' + duration.toFixed(6) + ',aresample=16000:async=1:first_pts=0,volumedetect',
       '-ac',
       '1',
       '-ar',
@@ -234,7 +307,12 @@ async function local(
   return lines
 }
 
-async function remote(wav: string, language: Language, signal: AbortSignal): Promise<Segment[]> {
+async function remote(
+  wav: string,
+  language: Language,
+  signal: AbortSignal,
+  target: string,
+): Promise<Segment[]> {
   const data = await readFile(wav, { signal })
   const body = new FormData()
   body.set('file', new Blob([data], { type: 'audio/wav' }), 'audio.wav')
@@ -244,6 +322,7 @@ async function remote(wav: string, language: Language, signal: AbortSignal): Pro
   body.set('timestamp_granularities[]', 'segment')
   body.append('timestamp_granularities[]', 'word')
   signal.throwIfAborted()
+  if (endpoint('ASR').href !== target || env('WHISPER_MODEL')) throw Error('识别服务已更改，请重新授权')
   const response = await post('ASR', body, signal, 10 * 60_000)
   if (!Array.isArray(response?.segments)) {
     throw new Error('转录服务未返回时间戳，请使用支持 verbose_json 分段时间戳的模型')
@@ -285,16 +364,22 @@ export async function transcribeTimeline(
   signal: AbortSignal,
   onProgress: (value: string) => void,
   cacheDir?: string,
+  scope?: TranscriptionScope,
+  authorize?: (detail: string) => boolean | Promise<boolean>,
 ): Promise<Cue[]> {
   signal.throwIfAborted()
   if (!['auto', 'zh', 'en', 'translate-en'].includes(language)) throw new Error('请选择有效的转录语言')
   if (!project.sequence.length) throw new Error('请先添加视频到时间线')
-  const spans = audioSpans(project)
-  if (!spans.assets.size) throw new Error('时间线中的视频没有音轨')
+  if (scope !== undefined && !isTranscriptionScope(scope)) throw Error('无效的转录范围')
+  const original = audioSpans(project)
+  if (!original.assets.size) throw new Error('时间线中的视频没有音轨')
   const model = env('WHISPER_MODEL')
   const translate = language === 'translate-en'
   if (translate && !model) throw new Error('原声译英需要本地 Whisper 多语言模型')
   if (!model && !env('ASR_URL')) throw new Error('请先配置本地 Whisper 模型或语音识别服务')
+  if (!model) scope ??= { scope: 'output' }
+  const scoped = !!scope && scope.scope !== 'full'
+  const spans = scope && scoped ? retainedAudio(project, scope) : original
   const task = translate ? '原声译英' : model ? '本地转录' : '服务转录'
   const cli = env('WHISPER_BIN') || 'whisper-cli'
   const disk = model && cacheDir ? new AnalysisCache(cacheDir, 'whisper') : undefined
@@ -308,11 +393,36 @@ export async function transcribeTimeline(
     return ['word-times-v1', language, model, weights, cli, command]
   }
   const localIdentity = await recognizer()
-  const targets = spansForAnalysis(spans, !!disk)
+  const targets = spansForAnalysis(spans, scoped || (!scope && !!disk), scoped)
   let total = 0
+  let seconds = 0
   for (const ranges of targets.values())
-    for (const range of ranges)
+    for (const range of ranges) {
       total += Math.ceil(range.out / chunkSeconds) - Math.floor(range.in / chunkSeconds)
+      seconds += range.out - range.in
+    }
+  const target = model ? undefined : endpoint('ASR')
+  if (target && scope) {
+    const range =
+      scope.scope === 'selection'
+        ? '仅成片选区 ' + scope.start + ' 至 ' + scope.end + ' 秒'
+        : scope.scope === 'output'
+          ? '仅成片'
+          : '引用原片整轨，包含入点前、出点后和已剪掉、静音的片段'
+    const detail =
+      range +
+      '，预计向 ' +
+      target.origin +
+      ' 发送约 ' +
+      seconds.toFixed(3) +
+      ' 秒原速音频（去重后，最多 ' +
+      total +
+      ' 段）。' +
+      (scoped ? '只提取未静音的主轨原声。' : '') +
+      '不含画面、配乐、分离音轨或文件名。'
+    if (!authorize || !(await authorize(detail))) throw Error('已取消转录，未授权发送音频')
+    signal.throwIfAborted()
+  }
   const dir = await mkdtemp(join(tmpdir(), 'cutflow-transcript-'))
   const wav = join(dir, 'audio.wav')
   const byAsset = new Map<Asset, Segment[]>()
@@ -362,7 +472,7 @@ export async function transcribeTimeline(
         onProgress(task + ' · ' + progress)
         const segments = model
           ? await local(wav, cli, model, language, signal, (n) => onProgress(`${task} · ${progress} · ${n}%`))
-          : await remote(wav, language, signal)
+          : await remote(wav, language, signal, target!.href)
         signal.throwIfAborted()
         const before = parts.length
         for (const part of segments) {

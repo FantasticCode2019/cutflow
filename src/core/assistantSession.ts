@@ -1,8 +1,9 @@
 import type { Cue, Operation, Project } from './types'
+import { isTranscriptionScope, type TranscriptionScope } from './transcriptionScope'
 import { parseBrief, type Brief } from './roughCut'
 
 export type Turn = { id: string; prompt: string; reply: string; ids: string[] }
-type Script = { kind: 'script'; language: 'zh' | 'en' | 'auto' }
+type Script = { kind: 'script'; language: 'zh' | 'en' | 'auto'; range?: TranscriptionScope }
 type Silence = { kind: 'silence'; prompt: string }
 export type Analysis =
   | Script
@@ -93,7 +94,8 @@ export function sessionFor(turns: Turn[], analysis?: Analysis): AssistantSession
 export function resumeAnalysis(project: Project): Analysis | undefined {
   const task = project.assistant?.task
   if (!task) return
-  if (task.kind === 'script') return { kind: 'script', language: task.language }
+  if (task.kind === 'script')
+    return { kind: 'script', language: task.language, ...(task.range && { range: task.range }) }
   if (task.kind === 'silence') return { kind: 'silence', prompt: task.prompt }
   const brief = parseBrief(task.prompt)
   if (!brief) throw Error('无法恢复粗剪任务，请重新输入指令')
@@ -135,7 +137,12 @@ export function validateSession(session: AssistantSession | undefined) {
   }
   const task = session.task
   if (task === undefined) return
-  if (task?.kind === 'script' && ['zh', 'en', 'auto'].includes(task.language)) return
+  if (
+    task?.kind === 'script' &&
+    ['zh', 'en', 'auto'].includes(task.language) &&
+    (task.range === undefined || isTranscriptionScope(task.range))
+  )
+    return
   if (task?.kind === 'silence' && validText(task.prompt) && silenceRequest.test(task.prompt)) return
   if (
     task?.kind === 'brief' &&

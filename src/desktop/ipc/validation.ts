@@ -1,4 +1,6 @@
+import { jobId, jobStates } from '../../core/automation'
 import { jobChannels } from '../../core/bridge'
+import { isTranscriptionScope } from '../../core/transcriptionScope'
 import { templates } from '../../core/delivery'
 import { maxAssets } from '../../core/document'
 import { validateEncoding, type Encoding } from '../../core/encoding'
@@ -72,6 +74,13 @@ const edit = {
   ratio: oneOf('16:9', '9:16', '1:1', 'original'),
 }
 const project = fields({ ...edit, assets: list(fields({ id }), maxAssets) })
+const origin = fields({ file: id, version: id, revision: count })
+const opened = fields({
+  project,
+  history: list(fields({ project, action: text })),
+  relinked: flag,
+  origin: optional(origin),
+})
 const steps = list(fields({ action: text, assetIds: list(id, maxAssets), edit: fields(edit) }), 10)
 const mode = oneOf('movie', 'flat', 'batch')
 const queueRequest = fields({
@@ -235,19 +244,19 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     }),
   ],
 
-  open: [
-    [optional(id)],
-    nullable(fields({ project, history: list(fields({ project, action: text })), relinked: flag })),
-  ],
+  open: [[optional(id)], nullable(opened)],
   recent: [[], list(fields({ key: id, name: text, draft: flag, modified: optional(number) }))],
   backup: [[id, project, steps], none],
   forget: [[id], none],
-  save: [[project, steps], flag],
+  save: [
+    [project, steps, optional(origin)],
+    nullable((v) => record(v) && ('reload' in v ? !('saved' in v) && opened(v.reload) : origin(v.saved))),
+  ],
 
   previewSpeech: [[recording], text],
   transcribe: [[recording], text],
   dictate: [[recording], text],
-  transcript: [[project, oneOf('auto', 'zh', 'en')], list(cue)],
+  transcript: [[project, oneOf('auto', 'zh', 'en'), optional(isTranscriptionScope)], list(cue)],
   translateSpeech: [[project], list(cue)],
   translateCaptions: [[list(text), id], nullable(list(text))],
   identifySpeakers: [[project, optional(oneOf('stereo', 'mixed', 'cross'))], list(cue)],
@@ -286,6 +295,29 @@ const calls: { [K in RequestName]: [Checks<WireArgs<K>>, Check] } = {
     nullable(id),
   ],
   enqueueExport: [[queueRequest], nullable(id)],
+  automationJobs: [
+    [],
+    list(
+      fields({
+        id,
+        name: text,
+        status: oneOf(...jobStates),
+        attempt: count,
+        created: count,
+        updated: count,
+        total: count,
+        completed: count,
+        stage: text,
+        progress: optional(fraction),
+        error: optional(text),
+        remote: flag,
+      }),
+    ),
+  ],
+  automationAction: [
+    [oneOf('cancel', 'retry', 'remove'), (v: unknown) => typeof v === 'string' && jobId(v)],
+    none,
+  ],
   exportQueue: [[], queue],
   queueAction: [[oneOf('cancel', 'retry', 'remove', 'clear', 'resume'), optional(id)], none],
 }

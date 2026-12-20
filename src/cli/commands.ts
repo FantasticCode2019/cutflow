@@ -9,6 +9,7 @@ import { packageProject } from '../desktop/portable'
 import { selectPackage } from '../core/packageScope'
 import { validateTrackLocks, type TrackId } from '../core/trackLocks'
 import { assist } from './assistant'
+import { propose, reviewProposal } from './proposals'
 import { creative } from './creative'
 import { doctor, remote, speak } from './runtime'
 import {
@@ -152,6 +153,15 @@ export async function execute(a: Args, ctx: Execution) {
     }
   }
   const destination = resolve(path ?? file)
+  if (cmd === 'review' && optional('proposal'))
+    return reviewProposal(
+      doc,
+      required('proposal'),
+      { select: optional('select'), digest: optional('digest'), apply: flag('apply'), output: path },
+      ctx,
+    )
+  if (optional('select') || optional('digest')) invalid('请指定 --proposal')
+  if (optional('proposal') && (path || dry)) invalid('--proposal 不可与 -o、--dry-run 同时使用')
   const review = (cmd === 'creative' || cmd === 'review') && !flag('apply')
   if (!review || path) {
     fileName(destination, '.cutflow')
@@ -234,8 +244,15 @@ export async function execute(a: Args, ctx: Execution) {
             : cmd === 'translate'
               ? { target: required('target'), layout: optional('layout') ?? 'source-first' }
               : cmd === 'transcribe'
-                ? { language: optional('language') ?? 'auto' }
+                ? {
+                    language: optional('language') ?? 'auto',
+                    scope: optional('scope'),
+                    start: number('start'),
+                    end: number('end'),
+                  }
                 : {}
+      if ((cmd === 'plan' || cmd === 'rough') && optional('proposal'))
+        return propose(doc, cmd, input, required('proposal'), ctx)
       next = await assist(p, cmd, input, signal, allowed, progress)
     }
   }
