@@ -152,3 +152,39 @@ cutflow creative demo.cutflow grade --params @grade.json --apply -o matched.cutf
 ```
 
 应用时复用审阅过的参数，工程或参考帧有变化应重新匹配。自动化任务可把已审阅对象放入 `task` 为 `creative`、`kind` 为 `grade` 的 `params`。单帧色彩统计无法覆盖整个镜头的光线变化，请复核人脸、暗部和场景切换。
+
+## 跨素材搜索与选片
+
+用 `creative find` 在本机按原片时间检索多个视频，包括尚未加入时间线的素材。可直接搜索已有逐字稿、已应用的字幕和本机缓存的镜头描述、原片台词。返回结果可能包含剪掉、静音或未使用的内容。字幕可以是手写文案，选片前听一下实际原声。
+
+```sh
+cutflow creative demo.cutflow find --params '{}' --json
+cutflow creative demo.cutflow find --params '{"query":"讲到登录时展示设置界面"}' --json
+cutflow creative demo.cutflow find --params '{"query":"00:12 登录","assetIds":["@1","@2"],"kind":"speech","limit":20,"offset":0}' --json
+```
+
+- 先查 `result.coverage`，核对素材编号、错误信息、镜头范围 `shotRanges` 和台词范围 `speechRanges`。没有结果可能是索引尚未覆盖。工程台词仅计入文字对应区间。
+- `kind` 可用 `all`、`shot`、`speech`。支持中英文关键词、说话人和原片时间码。组合条件只返回同一素材中台词与画面的交集，可能短于整句。按 `total` 翻页，`offset` 从 0 起，`limit` 默认 50，最多 200。
+- `result.hits` 给出素材来源和原片秒数。只需要检索时到此为止。需要剪入成片时，保存本页完整的 `result.params` 对象为 `chosen.json`。按 `hits` 的顺序找到对应的 `picks`，仅保留所需项并按剪辑顺序排列，保留每项原有字段和顶层 `source`。每段长度至少一帧。
+- 默认追加到主轨。在 `chosen.json` 顶层加入 `"at":5` 可改为插入成片第 5 秒。只插入原片音画。若提示冲突，重新检索并核对选片，不要直接覆盖工程。
+
+```sh
+cutflow creative demo.cutflow find --params @chosen.json --apply -o selected.cutflow --json
+cutflow info selected.cutflow --full --json
+```
+
+### 补充原片索引
+
+仅在用户需要时对指定原片区间执行。每段 300 秒，`part` 从 0 开始。`index` 写本机分析缓存，不修改工程，无需 `--apply`。本机配置了 Whisper 时可离线识别。
+
+```sh
+cutflow creative demo.cutflow index --params '{"assetId":"@1","part":0,"kind":"speech"}' --json
+```
+
+远程语音识别会发送选中区间的原片音频。视觉模型会收到原片缩略图和时间码，可能包含删掉的画面或未经遮挡的内容。仅在用户授权对应服务和范围后加 `--allow-remote`。要索引镜头描述，执行下例。
+
+```sh
+cutflow creative demo.cutflow index --params '{"assetId":"@2","part":0,"kind":"shot"}' --allow-remote --json
+```
+
+默认与本机 Cutflow 桌面端共用分析缓存。索引最多保留 7 天，可在设置中清理。用环境变量 `CUTFLOW_ANALYSIS_DIR` 指定独立缓存目录时，建立和查询索引应保持同一设置。跨设备或更换素材后应重新检查覆盖范围。

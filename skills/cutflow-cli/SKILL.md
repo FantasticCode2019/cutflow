@@ -1,6 +1,6 @@
 ---
 name: cutflow-cli
-description: 用 Cutflow CLI 在本机剪辑视频，创建或修改 .cutflow 工程，制作字幕、GIF 和 PNG 贴纸、配乐、调色、镜头匹配与特效，批量导出成片或审阅 AI 剪辑提案。适用于指定 Cutflow、需要可继续编辑的 Cutflow 工程，或用命令行自动化剪辑本地素材的请求。
+description: 用 Cutflow CLI 在本机剪辑视频，创建或修改 .cutflow 工程，跨素材搜索镜头与台词，制作字幕、GIF 和 PNG 贴纸、配乐、调色、镜头匹配与特效，批量导出成片或审阅 AI 剪辑提案。适用于指定 Cutflow、需要可继续编辑的 Cutflow 工程，或用命令行自动化剪辑本地素材的请求。
 ---
 
 # Cutflow CLI
@@ -25,6 +25,7 @@ description: 用 Cutflow CLI 在本机剪辑视频，创建或修改 .cutflow �
 
 ## 按需查阅
 
+- [跨素材搜索与选片](references/workflows.md#跨素材搜索与选片) 用 `creative find` 离线搜索。只在需要补充索引时使用 `creative index`，发送缩略图或语音前确认授权。
 - [专业调色](references/editing.md#专业调色) 支持批量复制参数。[匹配参考镜头](references/workflows.md#匹配参考镜头) 可离线为每段素材计算独立参数。
 - [自然语言贴纸与关键帧](references/workflows.md) 支持离线规划、替换、动画和跨端审阅。
 - [剪辑示例](references/editing.md) 涵盖拼接、字幕、GIF / PNG、已有工程和 FFmpeg 工具。

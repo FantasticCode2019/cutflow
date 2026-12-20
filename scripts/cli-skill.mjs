@@ -138,6 +138,19 @@ async function verify(zip) {
       [4, 82, 18],
     ],
   )
+  const selection = call([
+    'creative',
+    example.project,
+    'find',
+    '--params',
+    JSON.stringify({ query: '海边', kind: 'speech' }),
+  ])
+  assert.equal(selection.applied, false)
+  assert.equal(selection.hits.length, 1)
+  assert.deepEqual([selection.hits[0].ref, selection.hits[0].start, selection.hits[0].end], ['@1', 1, 3])
+  await writeFile(join(cwd, 'chosen.json'), JSON.stringify(selection.params))
+  call(['creative', example.project, 'find', '--params', '@chosen.json', '--apply', '-o', 'selected.cutflow'])
+  assert.equal(call(['info', 'selected.cutflow', '--full']).duration, 9)
   const review = call([
     'creative',
     example.project,
@@ -159,7 +172,7 @@ async function verify(zip) {
   assert.equal(spawnSync(installer, [], { cwd, env }).status, 1)
   assert.equal(await readFile(join(dest, 'SKILL.md'), 'utf8'), 'local edits')
   console.log(
-    'CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render, sticker keyframes, shot matching and no overwrite',
+    'CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render, sticker keyframes, cross-media selection, shot matching and no overwrite',
   )
 }
 
