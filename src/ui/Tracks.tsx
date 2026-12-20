@@ -1,7 +1,15 @@
 import { stickerZone, type PlaceSticker } from './stickerPlacement'
 import { BeatMarkers } from './BeatMarkers'
 import { Wave, Thumbnails } from './TrackMedia'
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,6 +17,10 @@ import {
   Captions,
   Clapperboard,
   Clock3,
+  ClipboardPaste,
+  Copy,
+  CopyPlus,
+  Paintbrush,
   RotateCcw,
   FileAudio2,
   Film,
@@ -31,7 +43,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Asset, Clip, Operation, Project, Timeline } from '../core/types'
-import { describe, Icon, stamp, Transport } from './common'
+import { describe, Icon, Modal, stamp, Transport } from './common'
 import { cutMarkers } from '../core/silenceMarkers'
 import { nearestSnap, snapPoints } from '../core/snapping'
 import { editFps, frameTime } from '../core/editClock'
@@ -42,6 +54,7 @@ import { TimelineTools, TrackLock, type TrackControls } from './TimelineTools'
 import { checkDetach } from '../core/detach'
 import { audioLanes } from '../core/recordingPlayback'
 import { useTrackDrop } from './useTrackDrop'
+import type { useTimelineClipboard } from './useTimelineClipboard'
 import { LayerBlocks, type LayerCue } from './LayerBlocks'
 import './effects.css'
 import './trackEditing.css'
@@ -49,6 +62,7 @@ import './silenceMarkers.css'
 
 export type Range = [number, number]
 type Props = TrackControls & {
+  clipboard: ReturnType<typeof useTimelineClipboard>
   project: Project
   timeline: Timeline
   clock: Transport
@@ -77,6 +91,81 @@ type Props = TrackControls & {
 
 type Effect = { op: Operation; start: number; end: number; row: number }
 type Trim = { clip: Clip; edge: TrimEdge; initialTime: number; roll: boolean; index: number }
+
+function ClipboardTools({ clipboard, clock }: Pick<Props, 'clipboard' | 'clock'>) {
+  const paste = useSyncExternalStore(clock.subscribe, () => clipboard.conflict('paste'))
+  const buttons = [
+    ['copy', '复制所选 ⌘/Ctrl C', Copy],
+    ['paste', '粘贴到播放头 ⌘/Ctrl V', ClipboardPaste],
+    ['duplicate', '创建副本 ⌘/Ctrl D', CopyPlus],
+    ['attributes', '粘贴属性 ⌘/Ctrl ⇧ V', Paintbrush],
+  ] as const
+  return buttons.map(([action, label, Symbol]) => {
+    const reason = action === 'paste' ? paste : clipboard.conflict(action)
+    return (
+      <Icon
+        key={action}
+        title={reason ? label + ' · ' + reason : label}
+        aria-label={label}
+        disabled={!!reason}
+        onClick={() => clipboard.run(action)}
+      >
+        <Symbol />
+      </Icon>
+    )
+  })
+}
+
+function AttributePicker({ clipboard }: Pick<Props, 'clipboard'>) {
+  const choices = clipboard.choices!
+  const [picked, setPicked] = useState(() =>
+    choices.filter((option) => !option.reason).map((option) => option.group),
+  )
+  const labels = {
+    sound: ['声音', '原声音量、人声增强、均衡、降噪和压缩'],
+    motion: ['运镜', '画面缩放和渐进推镜'],
+    color: ['调色', '基础调色和 LUT'],
+  }
+  return (
+    <Modal title="粘贴属性" close={clipboard.close}>
+      <form
+        className="paste-attributes"
+        onKeyDown={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!picked.length) return
+          clipboard.close()
+          clipboard.run('attributes', picked)
+        }}
+      >
+        <p>将所选属性应用到目标片段。相同类型的效果会被替换，片段时长和速度保持不变。</p>
+        {choices.map(({ group, reason }) => (
+          <label key={group}>
+            <input
+              type="checkbox"
+              aria-label={labels[group][0]}
+              disabled={!!reason}
+              checked={picked.includes(group)}
+              onChange={(e) =>
+                setPicked(e.target.checked ? [...picked, group] : picked.filter((key) => key !== group))
+              }
+            />
+            {labels[group][0]}
+            <small>{reason ?? labels[group][1]}</small>
+          </label>
+        ))}
+        <footer>
+          <button type="button" className="secondary" onClick={clipboard.close}>
+            取消
+          </button>
+          <button type="submit" className="primary" disabled={!picked.length}>
+            粘贴所选属性
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  )
+}
 
 function effectLayout(t: Timeline, operations: Map<string, Operation>) {
   const cues: Effect[] = []
@@ -114,6 +203,7 @@ function effectLayout(t: Timeline, operations: Map<string, Operation>) {
 }
 
 export function Tracks({
+  clipboard,
   project: p,
   timeline: t,
   clock,
@@ -492,6 +582,7 @@ export function Tracks({
   ] as const
   return (
     <section className="tracks pane">
+      {clipboard.choices && <AttributePicker clipboard={clipboard} />}
       <div className="toolbar">
         <Icon title="撤销 ⌘/Ctrl Z" onClick={undo} disabled={!undo}>
           <Undo2 />
@@ -499,6 +590,8 @@ export function Tracks({
         <Icon title="重做 ⌘/Ctrl ⇧ Z" onClick={redo} disabled={!redo}>
           <Redo2 />
         </Icon>
+        <i />
+        <ClipboardTools clipboard={clipboard} clock={clock} />
         <i />
         {controls.map(([kind, title, Symbol]) => (
           <Icon

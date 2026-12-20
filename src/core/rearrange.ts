@@ -1,4 +1,4 @@
-import type { Asset, Cue, Operation, Project, SourceRange, Timeline } from './types'
+import type { Cue, Operation, Project, SourceRange, Timeline } from './types'
 import { sourceSpans } from './sequence'
 import { changesOrder } from './trackDrop'
 import { compile, outputSpan, toOutput, toSource } from './timeline'
@@ -12,6 +12,12 @@ const epsilon = 1e-8
 type Block = { from: number; until: number; at: number }
 type Timed = { id: string; start: number; end: number }
 export type Arrangement = { project: Project; time: number; splitText: boolean }
+export type Insert = {
+  sequence: string[]
+  ranges: SourceRange[]
+  operations: Operation[]
+  transcript?: Cue[]
+}
 
 function fragments<T extends Timed>(blocks: Block[], item: T) {
   const pieces: { item: T; block: Block; from: number; until: number }[] = []
@@ -25,6 +31,14 @@ function fragments<T extends Timed>(blocks: Block[], item: T) {
     pieces.push({ block, from, until, item: { ...item, id, start, end } })
   }
   return pieces
+}
+
+export function projectWide(op: Operation, t: Timeline) {
+  const full = op.start <= epsilon && op.end >= t.sourceDuration - epsilon
+  return (
+    (op.kind === 'effect' && definition(op.effect).whole) ||
+    (full && ((op.kind === 'music' && !op.detached) || op.effect === 'transition'))
+  )
 }
 
 export function remap(p: Project, t: Timeline, blocks: Block[], duration: number) {
@@ -53,9 +67,7 @@ export function remap(p: Project, t: Timeline, blocks: Block[], duration: number
       }
       continue
     }
-    const full = op.start <= epsilon && op.end >= t.sourceDuration - epsilon
-    const globalEffect = op.kind === 'effect' && definition(op.effect).whole
-    if (globalEffect || (full && ((op.kind === 'music' && !op.detached) || op.effect === 'transition'))) {
+    if (projectWide(op, t)) {
       operations.push({ ...op, start: 0, end: duration })
       continue
     }
@@ -98,7 +110,7 @@ function arrange(
   p: Project,
   t: Timeline,
   destination: number,
-  edit: Asset | { start: number; end: number }[],
+  edit: Insert | { start: number; end: number }[],
 ): Arrangement {
   const spans = sourceSpans(p)
   const ranges: SourceRange[] = []
@@ -120,12 +132,14 @@ function arrange(
     }
   }
   let target: number
-  if ('id' in edit) {
+  if (!Array.isArray(edit)) {
     source(0, destination)
     target = duration
-    sequence.push(edit.id)
-    ranges.push({ in: 0, out: edit.duration })
-    duration += edit.duration
+    for (const [index, range] of edit.ranges.entries()) {
+      sequence.push(edit.sequence[index])
+      ranges.push(range)
+      duration += range.out - range.in
+    }
     source(destination, total)
   } else {
     const unselected = (from: number, until: number) => {
@@ -144,6 +158,18 @@ function arrange(
   }
   const { operations, transcript, splitText } = remap(p, t, blocks, duration)
   const project = { ...p, sequence, ranges, operations, transcript }
+  if (!Array.isArray(edit)) {
+    const shift = <T extends Timed>(item: T) => ({
+      ...item,
+      start: target + item.start,
+      end: target + item.end,
+    })
+    for (const op of edit.operations) operations.push(shift(op))
+    if (edit.transcript?.length)
+      project.transcript = [...(transcript ?? []), ...edit.transcript.map(shift)].sort(
+        (a, b) => a.start - b.start,
+      )
+  }
   const result = checkProject(project)
   return { project, time: toOutput(result, target), splitText }
 }
@@ -183,11 +209,15 @@ export function insertClip(
   const asset = p.assets.find((a) => a.id === id)
   if (!asset || asset.kind !== 'video') throw Error('请从素材库选择视频或图片')
   const t = compile(p)
-  if ('before' in where) return arrange(p, t, boundary(t, where.before), asset)
-  const time = where.time
+  const edit = { sequence: [id], ranges: [{ in: 0, out: asset.duration }], operations: [] }
+  if ('before' in where) return arrange(p, t, boundary(t, where.before), edit)
+  return insertSequence(p, t, where.time, edit)
+}
+
+export function insertSequence(p: Project, t: Timeline, time: number, edit: Insert): Arrangement {
   if (!Number.isFinite(time) || time < 0 || time > t.duration + epsilon) throw Error('请在成片时间范围内插入')
   if (t.transitions?.some((x) => time > x.start + epsilon && time < x.end - epsilon))
     throw Error('播放头位于交叠转场内，请拖动素材到切点或先停用转场')
   const at = time <= epsilon ? 0 : time >= t.duration - epsilon ? t.sourceDuration : toSource(t, time)
-  return arrange(p, t, at, asset)
+  return arrange(p, t, at, edit)
 }

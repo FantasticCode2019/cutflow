@@ -18,19 +18,19 @@ export function toggleSelection(items: TrackSelection, value: string | number): 
 }
 
 type Interval = { start: number; end: number }
-function shift(t: Timeline, span: Interval, delta: number) {
+export function shift(t: Timeline, span: Interval, delta: number) {
   const start = span.start + delta,
     end = span.end + delta
-  if (start < -eps || end > t.duration + eps) throw Error('有选中内容超出成片范围，请缩短移动距离')
+  if (start < -eps || end > t.duration + eps) throw Error('有选中内容超出成片范围，请调整目标时间')
   const a = toSource(t, start),
     b = toSource(t, end, 'left')
   const actual = outputSpan(t, a, b)
   if (b - a <= eps || Math.abs(actual.start - start) > eps || Math.abs(actual.end - end) > eps)
-    throw Error('时间定位与转场冲突，未移动任何内容')
+    throw Error('时间定位与转场冲突，请调整目标时间')
   return { start: a, end: b }
 }
 
-function visible(t: Timeline, op: Operation) {
+export function visible(t: Timeline, op: Operation) {
   const span = outputSpan(t, op.start, op.end)
   if (span.duration <= eps) throw Error('有项目已被剪掉，请重新选择')
   if (op.kind === 'overlay') return t.overlays?.find((c) => c.id === op.id) ?? span

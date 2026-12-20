@@ -38,6 +38,7 @@ import { syncCaption } from './core/bilingual'
 const Variants = lazy(() => import('./ui/Variants'))
 const Recent = lazy(() => import('./ui/Recent').then((m) => ({ default: m.Recent })))
 import { useEditorProject } from './ui/useEditorProject'
+import { useTimelineClipboard } from './ui/useTimelineClipboard'
 import { useProjectFiles } from './ui/useProjectFiles'
 import { useAssistantActivity } from './ui/useAssistantActivity'
 import { useAssistantSession } from './ui/useAssistantSession'
@@ -170,6 +171,7 @@ function App() {
     report,
     openRecent: () => show('recent'),
     onReset(next) {
+      clipboard.clear()
       setPage(next)
       suggest(undefined)
     },
@@ -186,6 +188,14 @@ function App() {
     suggest,
     report,
     notify,
+  })
+
+  const clipboard = useTimelineClipboard({
+    editor,
+    pause,
+    notify,
+    report,
+    blocked: !!loading || !!dialog || !!review || dragging,
   })
 
   function openSkill(launch: SkillLaunch) {
@@ -501,8 +511,10 @@ function App() {
         clear()
         return
       }
-      if (e.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return
       if (e.ctrlKey || e.metaKey) {
+        clipboard.shortcut(e)
+        if (e.defaultPrevented) return
         if (e.key.toLowerCase() === 'z') {
           e.preventDefault()
           e.shiftKey ? redo?.() : undo?.()
@@ -918,6 +930,7 @@ function App() {
         />
       </div>
       <Tracks
+        clipboard={clipboard}
         placeSticker={placeSticker}
         project={displayed}
         timeline={t}
