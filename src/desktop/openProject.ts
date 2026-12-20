@@ -72,7 +72,8 @@ export async function openProject(
     version === 6 ||
     version === 7 ||
     version === 8 ||
-    version === 9
+    version === 9 ||
+    version === 10
   )
     p.version = 1
   if (p?.version !== 1 || !Array.isArray(p.assets)) throw Error('无效的 Cutflow 工程')

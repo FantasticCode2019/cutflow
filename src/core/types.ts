@@ -39,6 +39,8 @@ export type OpKind =
   | 'effect'
 export type LayerEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'hold'
 export interface LayerKey {
+  /** Model-suggested positions can be replaced until the user moves the key. */
+  auto?: boolean
   /** Seconds from the beginning of the original overlay file, before its in-point is subtracted. */
   time: number
   x: number
@@ -72,6 +74,7 @@ export interface Overlay {
 }
 /** start/end are seconds on the unedited concatenation of sequence, including deleted material */
 export interface Operation {
+  tracking?: import('./tracking').Tracking
   reframe?: import('./reframe').Reframe
   id: string
   /** Only unfinished, automatically generated steps can be rebuilt after an edit. */

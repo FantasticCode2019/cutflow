@@ -1,4 +1,5 @@
 import type { Asset, Operation, Project } from './types'
+import { validateTracking } from './tracking'
 import { defaultVideo } from './mediaRoles'
 import { transitionStyles } from './transitions'
 import { graphicStyles, subtitleStyles } from './graphics'
@@ -196,6 +197,7 @@ export function checkAppliedEffects(ops: Operation[], t: import('./types').Timel
 }
 export function effectLabel(op: Operation) {
   const d = definition(op.effect)
+  if (op.tracking) return '跟踪' + d.title + ' · ' + op.tracking.keys.length + ' 个关键帧'
   const style = d.fields.style
   return style && 'choices' in style ? d.title + ' · ' + style.choices[String(op.params?.style)] : d.title
 }
@@ -225,6 +227,10 @@ export function parseCube(input: string) {
   return normalized.join('\n') + '\n'
 }
 export function validateEffect(op: Operation, assets: Map<string, Asset>) {
+  if (op.tracking !== undefined) {
+    if (op.effect !== 'blur' && op.effect !== 'mosaic') throw Error('此效果不支持跟踪')
+    validateTracking(op.tracking)
+  }
   const d = definition(op.effect),
     p = op.params
   if (!p || typeof p !== 'object' || Array.isArray(p)) throw Error('效果参数无效')

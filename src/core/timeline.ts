@@ -1,3 +1,4 @@
+import { projectTracking } from './tracking'
 import { validateReframe } from './reframe'
 import { shiftedRecording, validateMixer } from './mixer'
 import { wordCaptions, validateWordCut } from './wordCaptions'
@@ -34,6 +35,7 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
     throw new Error('指令编号或状态无效')
   }
   validateWordCut(op)
+  if (op.tracking !== undefined && op.kind !== 'effect') throw Error('只有打码或模糊效果可以设置跟踪区域')
   if (op.reframe !== undefined && op.kind !== 'reframe') throw Error('只有竖版构图指令可设置画面中心')
   if (op.captionStyle !== undefined) {
     if (op.kind !== 'caption') throw Error('只有字幕可以使用字幕样式')
@@ -488,6 +490,12 @@ export function compile(project: Project): Timeline {
         ...(op.mediaOffset ? { mediaOffset: op.mediaOffset } : {}),
       })
     } else if (op.kind === 'effect') {
+      if (op.tracking) {
+        t.effects ??= []
+        const first = firstIndex(t.clips, (c) => c.sourceEnd > op.start + EPS)
+        for (const part of projectTracking(op, t.clips, first)) t.effects.push(part)
+        continue
+      }
       const asset = op.assetId ? assets.get(op.assetId) : undefined
       const until = asset ? Math.min(end, start + (asset.duration - Number(op.params?.offset ?? 0))) : end
       if (until - start <= EPS) continue

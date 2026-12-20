@@ -44,6 +44,7 @@ export function validateLayer(layer: VideoLayer, duration: number) {
     keys.some(
       (k, i) =>
         !point(k) ||
+        (k.auto !== undefined && typeof k.auto !== 'boolean') ||
         !range(k.time, 0, duration + epsilon) ||
         (i && k.time <= keys[i - 1].time + epsilon) ||
         (k.scale !== undefined && !range(k.scale, 5, 200)) ||
@@ -116,6 +117,7 @@ export function setLayerKey(
     if (pose[prop] !== layer[prop]) key[prop] = pose[prop]
   }
   if (existing?.easing) key.easing = existing.easing
+  if (existing?.auto && patch.x === undefined && patch.y === undefined) key.auto = true
   keys.push(key)
   return { ...layer, keys: keys.sort((a, b) => a.time - b.time) }
 }

@@ -4,6 +4,7 @@ import { parseCube, validateEffect } from '../core/effects'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { overlaySource } from './overlaySource'
+import { positionCurve } from './media/positionCurve'
 import { even, seconds, stereo } from './media/format'
 
 // Decoder packets have different sizes for the same samples (e.g. MOV vs
@@ -77,8 +78,23 @@ export async function composeEffects(
         const full = o.effect === 'stabilize'
         const w = full ? width : even((width * Number(p.width)) / 100)
         const h = full ? height : even((height * Number(p.height)) / 100)
-        const x = full ? 0 : 2 * Math.round(((width - w) * Number(p.x)) / 200)
-        const y = full ? 0 : 2 * Math.round(((height - h) * Number(p.y)) / 200)
+        if (o.tracking && after <= first) break
+        // Existing masks position their top left in the free space around the
+        // box. Tracked keys position its center on the whole output canvas.
+        function position(axis: 'x' | 'y', size: number, extent: number) {
+          if (size === extent) return 0
+          if (!o.tracking) return 2 * Math.round(((size - extent) * Number(p[axis])) / 200)
+          const lead = (o.tracking.offset ?? 0) + first / clock.fps - o.start
+          const frame = `(round(t*${clock.fps})-${first})`
+          const center = positionCurve(o.tracking.keys, axis, lead, 1 / clock.fps, after - first, frame)
+          // Align both paths to 4:2:0 chroma boundaries before cropping.
+          return `'2*round(clip(${size}*(${center})/100-${extent / 2},0,${size - extent})/2)'`
+        }
+        const x = position('x', width, w)
+        const y = position('y', height, h)
+        // crop and overlay use different frame counters. Give both a shared
+        // timestamp with one tick per frame, including at fractional rates.
+        const sync = o.tracking ? `settb=${clock.timeBase},setpts=N,` : ''
         const scale = options.preview?.scale ?? 1
         const block = Math.min(w, h, Math.max(2, Math.round(Number(p.block) * scale)))
         const filter = full
@@ -86,9 +102,12 @@ export async function composeEffects(
           : o.effect === 'blur'
             ? `gblur=sigma=${Number(p.sigma) * scale}`
             : `pixelize=w=${block}:h=${block}`
+        // A retimed mask may span several disjoint ranges. Avoid running
+        // every region's spatial filter over the full movie.
+        const active = o.tracking ? ':' + enable : ''
         graph.push(
-          `${picture}split[base${i}][region${i}]`,
-          `[region${i}]crop=${w}:${h}:${x}:${y},${filter}[mask${i}]`,
+          `${picture}${sync}split[base${i}][region${i}]`,
+          `[region${i}]crop=${w}:${h}:${x}:${y},${filter}${active}[mask${i}]`,
           `[base${i}][mask${i}]overlay=${x}:${y}:${enable}${v}`,
         )
         picture = v

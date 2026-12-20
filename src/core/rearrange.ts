@@ -74,6 +74,11 @@ export function remap(p: Project, t: Timeline, blocks: Block[], duration: number
     const parts = fragments(blocks, op)
     if (op.kind === 'caption' && parts.length > 1) splitText = true
     for (const { block, item, from, until } of parts) {
+      if (op.tracking && from > op.start + epsilon)
+        item.tracking = {
+          ...op.tracking,
+          offset: (op.tracking.offset ?? 0) + (from - op.start) / (op.tracking.speed ?? 1),
+        }
       if (op.cueId) {
         const cueId = links.get(op.cueId)?.get(block)
         if (cueId) item.cueId = cueId

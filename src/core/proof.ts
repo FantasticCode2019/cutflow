@@ -146,6 +146,8 @@ export function sliceTimeline(t: Timeline, first: number, after: number, fps = 3
     overlays: t.overlays?.filter(overlaps).map(layer),
     effects: t.effects?.filter(overlaps).map((o) => {
       const effect = local(o)
+      if (o.tracking && o.start < from)
+        effect.tracking = { ...o.tracking, offset: (o.tracking.offset ?? 0) + from - o.start }
       if (o.assetId && o.start < from && typeof o.params?.offset === 'number')
         effect.params = { ...o.params, offset: o.params.offset + (from - o.start) }
       return effect
