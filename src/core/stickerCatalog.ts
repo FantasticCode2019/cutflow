@@ -1,3 +1,6 @@
+import type { Asset } from './types'
+import { isStickerAsset } from './stickers'
+
 // Both processes resolve the same fixed catalog. A renderer sends only an ID.
 export const stickerCatalog = [
   { key: 'heart', name: '心跳', gif: true },
@@ -26,3 +29,14 @@ export function stickerEntry(key: string) {
 export const stickerExtensions = ['png', 'gif', 'webp', 'jpg', 'jpeg']
 export const stickerFilename = (name: string) =>
   stickerExtensions.includes(name.toLowerCase().split('.').at(-1) ?? '')
+
+// Recognize both a desktop profile copy and a CLI reference to the bundled
+// catalog. This is a display hint only. Media validity is checked on import.
+export function packagedSticker(a: Asset) {
+  if (!isStickerAsset(a)) return
+  const path = a.path.replaceAll('\\', '/')
+  if (/\/cutflow-stickers\/[a-f0-9]{20}\//i.test(path))
+    return stickerCatalog.find((s) => a.name === s.name + (s.gif ? '.gif' : '.png'))
+  if (/\/resources\/stickers\//i.test(path))
+    return stickerCatalog.find((s) => path.endsWith('/stickers/' + stickerFile(s)))
+}

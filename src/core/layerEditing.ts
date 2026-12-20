@@ -19,7 +19,7 @@ export function layerSpan(t: Timeline, op: LayerOp, asset: Asset) {
 
 // Edits entered on the output clock must survive the round trip to source time.
 // Reject ambiguous anchors inside a crossfade instead of silently shifting them.
-function anchors(t: Timeline, start: number, length: number) {
+export function layerAnchors(t: Timeline, start: number, length: number) {
   if (
     !Number.isFinite(start) ||
     !Number.isFinite(length) ||
@@ -47,7 +47,7 @@ export function placeLayer(
 ): LayerOp {
   if (!Number.isFinite(offset) || offset < 0 || offset + length > layerDuration(asset, op.layer) + epsilon)
     throw Error('素材剩余时长不足，请调整入点或时长')
-  return { ...op, ...anchors(t, start, length), mediaOffset: offset, layer: { ...op.layer, track } }
+  return { ...op, ...layerAnchors(t, start, length), mediaOffset: offset, layer: { ...op.layer, track } }
 }
 
 export function newLayer(t: Timeline, asset: Asset, start: number, until?: number): LayerOp {
@@ -77,7 +77,7 @@ function initialLayer(
   sticker: boolean,
   locks?: ReadonlySet<string>,
 ): LayerOp {
-  const range = anchors(t, start, length)
+  const range = layerAnchors(t, start, length)
   const track = layerTracks.find(
     (n) =>
       !locks?.has(layerTrack(n)) &&
