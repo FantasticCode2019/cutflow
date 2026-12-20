@@ -70,6 +70,23 @@ cutflow export follow.cutflow -o follow.mp4 --height 720 --json
 
 主体移动较快时请检查中间帧，按需在客户端补关键帧或把长镜头切成短片段再分别构图。
 
+## 跟踪主体并审阅轨迹
+
+使用前先核实 `info --full` 中的主轨片段、时间和目标。只在用户授权后向配置的视觉模型发送主体描述和至多 8 张低清原画缩略图。缩略图尚未应用遮挡、模糊或贴纸，可能包含敏感的人脸或文字。需要全程离线时使用 [手动跟踪](editing.md#跟踪打码与贴纸跟随)。
+
+```sh
+cutflow creative demo.cutflow tracking --params '{"clip":1,"target":"mosaic","subject":"画面左侧演讲者的脸","width":25,"height":30,"strength":32}' --allow-remote --json
+```
+
+检查 `result.params.keys`。自动点带有 `auto:true`，现有手动点优先。主体丢失、移出画面或模型返回不完整时会拒绝整组建议，可缩短范围或改为手动。将审阅后的完整 `result.params` 保存为 `track.json`，以下版本变量取 `result.revision`。
+
+```sh
+cutflow creative demo.cutflow tracking --params @track.json --if-revision "$BASE_REVISION" --apply -o tracked.cutflow --json
+cutflow export tracked.cutflow -o tracked.mp4 --height 720 --json
+```
+
+应用和自动化工作流均使用已审阅参数，无需再次联网。贴纸跟随时把参数换成 `{"clip":1,"target":"sticker","id":"已有贴纸操作ID","subject":"球员的头部"}`。跟踪仅通过采样点插值，快速移动、交叉、遮挡和转场处尤其需要检查成片。每次调整画幅或构图后重新复核。
+
 ## 批量和交付
 
 同一套剪辑逐个处理目录中的视频可使用 `workflow.json`。预先建立独立的 `inputs`、`outputs` 目录。

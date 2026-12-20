@@ -111,3 +111,23 @@ cutflow export portrait.cutflow -o portrait.mp4 --height 720 --json
 - `portrait:true` 同步将整个工程切至 9:16。省略时保留当前画幅，可另用 `cutflow export portrait.cutflow --template shorts -o shorts.mp4 --json` 输出竖版。其他画幅保留设置，画面不受影响。
 - 画布上的局部打码和模糊区域不会自动跟随构图。导出前用合成预览逐段复核遮挡范围。
 - 含构图的工程需要支持 v9 的客户端。模型辅助构图见 [智能跟随](workflows.md#竖版智能跟随)。
+
+## 跟踪打码与贴纸跟随
+
+用 `cutflow info demo.cutflow --full --json` 核对成片的片段编号、时间、贴纸 ID 和轨道锁定状态。先确定画幅和构图，再设置跟踪。下例在第 1 个片段上移动马赛克，要求该片段至少有 2 秒。
+
+```sh
+cutflow edit demo.cutflow --steps '[{"kind":"tracking","clip":1,"target":"mosaic","width":25,"height":30,"strength":28,"keys":[{"time":0,"x":26,"y":45},{"time":2,"x":73,"y":50}]}]' -o mask.cutflow --json
+cutflow export mask.cutflow -o mask.mp4 --height 720 --json
+```
+
+- `target` 可用 `mosaic` 或 `blur`。宽高是成片画布的百分比，允许 2 至 100。强度 `strength` 分别表示像素块大小（4 至 96）或模糊强度（1 至 60）。遮挡尺寸固定，中心可移动。修改已有遮挡时附上其操作 `id`。
+- `clip` 按主轨从 1 开始。省略时间时取该片段与目标效果或贴纸重叠的范围。也可成对指定 `start`、`end` **绝对成片秒数**，必须在同一个片段和目标的共同时间内。
+- `keys[].time` 是从本次跟踪起点算起的**相对成片秒数**。例如选区为第 5 至第 7 秒，关键帧时间可取 0、1、2。坐标 `x` 和 `y` 为中心相对成片画布左上角的百分比。时间严格递增，遮挡最多 64 个点。
+- 贴纸用 `target:"sticker"` 和已有贴纸的操作 `id`，保持 GIF 循环与原有图层属性。一个贴纸片段最多 16 个关键帧，包含变换动画。对贴纸的部分时段设置跟随会将前后段拆开保留。以下示例需替换 ID 和片段编号。
+
+```sh
+cutflow edit demo.cutflow --steps '[{"kind":"tracking","clip":1,"target":"sticker","id":"已有贴纸操作ID","keys":[{"time":0,"x":25,"y":30},{"time":1,"x":65,"y":40}]}]' -o sticker-follow.cutflow --json
+```
+
+跟踪遮挡和标注自动位置的贴纸需要支持 v10 的客户端。坐标对应编辑时的成片，修改画幅、裁切、时间线或模板后要重新核对。快速预览用于定位，最终请检查合成预览和导出文件。敏感场景按帧复核，不要把智能建议当成匿名化保证。
