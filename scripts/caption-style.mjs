@@ -132,12 +132,23 @@ try {
   await field('字幕预设名称').fill('主持人红字')
   await click('保存预设')
   await field('样式应用到').selectOption('speaker')
-  assert(
-    await page
-      .locator('dialog')
-      .evaluate((el) => el.clientWidth >= el.scrollWidth && el.clientHeight >= el.scrollHeight),
-    'Subtitle editor must fit the minimum window',
-  )
+  const checkSize = async () => {
+    const bounds = await page.locator('dialog').evaluate((el) => ({
+      window: [innerWidth, innerHeight],
+      width: el.clientWidth,
+      height: el.clientHeight,
+      contentWidth: el.scrollWidth,
+      contentHeight: el.scrollHeight,
+    }))
+    assert(
+      bounds.width >= bounds.contentWidth && bounds.height >= bounds.contentHeight,
+      'Subtitle editor must fit the minimum window ' + JSON.stringify(bounds),
+    )
+  }
+  await checkSize()
+  await page.setViewportSize({ width: 1024, height: 640 })
+  await checkSize()
+  await page.setViewportSize({ width: 1060, height: 700 })
   if (process.env.CUTFLOW_CAPTION_SCREENSHOT)
     await page.screenshot({ path: process.env.CUTFLOW_CAPTION_SCREENSHOT, scale: 'css' })
   await click('保存修改')

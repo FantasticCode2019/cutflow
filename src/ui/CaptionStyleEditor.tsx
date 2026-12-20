@@ -166,7 +166,7 @@ function Placement({ project, draft, change }: { project: Project; draft: Operat
   return (
     <>
       <div className="caption-stage">
-        <div style={{ width: 'min(100%, ' + (240 * width) / height + 'px)' }}>
+        <div style={{ width: 'min(100%, calc(var(--caption-stage-height) * ' + width / height + '))' }}>
           {poster && <img src={poster} alt="" draggable={false} />}
           <canvas
             aria-label="字幕位置示意图"
