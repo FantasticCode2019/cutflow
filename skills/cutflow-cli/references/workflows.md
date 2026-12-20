@@ -1,0 +1,66 @@
+# 字幕、AI 审阅与自动化
+
+命令中的 `cutflow` 用技能入口替换。示例文件名按实际工作目录调整，输出目录须存在。
+
+## 字幕和粗剪
+
+`doctor --json` 中 `asr` 为 `local` 时可离线转录。未配识别服务时仍可导入用户的字幕。
+
+```sh
+cutflow transcribe demo.cutflow --scope output --language zh -o speech.cutflow --json
+cutflow srt speech.cutflow -o captions.srt --json
+cutflow rough speech.cutflow --local --prompt '保留主要观点，剪成 30 秒的口播' --proposal rough.json --json
+cutflow review speech.cutflow --proposal rough.json --json
+```
+
+- 远程识别默认仅发送成片中保留的主轨原声。`--scope selection --start 2 --end 5` 按成片秒数选取，替换与范围相交的整句。`--scope full` 会包含剪掉或静音的原声，仅在用户需要并授权该范围时使用。
+- 也可用 `cutflow import-srt demo.cutflow corrected.srt -o corrected.cutflow --json`。导入的 SRT / VTT 以拼接原片计时，导出的 SRT 以成片计时。重新识别或导入会重建关联字幕。
+- `rough` 和 `plan` 不加 `--proposal` 默认直接编辑。生成提案不能同时传 `-o` 或 `--dry-run`。按 `result.steps` 中从 1 开始的编号，核对选中步骤的 `before` 和 `after`，按用户授权采纳。以下假设选中第 1 步。变量取自先前已核对的审阅结果，避免执行时重新生成提案。
+
+```sh
+cutflow review speech.cutflow --proposal rough.json --select 1 --json
+cutflow review speech.cutflow --proposal rough.json --select 1 --apply \
+  --if-revision "$BASE_REVISION" --digest "$APPROVED_DIGEST" -o short.cutflow --json
+```
+
+## 服务接入
+
+CLI 读取环境变量或显式 `--config /路径/cli.env`，不会自动读取桌面钥匙串。仅在对应服务已获授权时使用下列请求。模型与密钥从同一配置来源读取，不要打印配置文件。
+
+```sh
+cutflow plan demo.cutflow --prompt '将前两秒原声音量降到一半' --proposal plan.json --allow-remote --json
+cutflow translate speech.cutflow --target en --layout source-first --allow-remote -o bilingual.cutflow --json
+cutflow tts --text '海边的傍晚' --allow-remote -o narration.mp3 --json
+```
+
+`plan` 会提交指令和时间线摘要，`--include-text` 额外带逐字稿节选。翻译会提交字幕，配音提交文案。`creative` 的画面分析可发送含已剪部分的原片缩略图。按具体要求用 `creative --help` 查看任务。需要复用审阅过的创作结果时，用原任务的 `result.params` 对象作为 `--params @approved.json` 输入，配合 `--apply --if-revision`。
+
+`mcp list` 和 `mcp call` 访问已配置的外部 MCP，需要 `--allow-remote`。调用前核对工具作用与参数。反向提供本地服务用 `cutflow mcp serve --root "/工程专用目录"`，默认只读，标准输入输出保留给 MCP 协议。仅按需授予 `--allow-write`、`--allow-export` 或远程访问权。仅使用 CLI 剪辑时无需启动服务。
+
+## 批量和交付
+
+同一套剪辑逐个处理目录中的视频可使用 `workflow.json`。预先建立独立的 `inputs`、`outputs` 目录。
+
+```json
+{
+  "folder": "inputs",
+  "template": {
+    "inputs": ["{file}"],
+    "project": "outputs/{index}-{name}.cutflow",
+    "renders": [
+      {"file":"outputs/{index}-{name}-wide.mp4","height":1080},
+      {"file":"outputs/{index}-{name}-short.mp4","height":720,"template":"shorts"}
+    ]
+  }
+}
+```
+
+```sh
+cutflow workflow run workflow.json --dry-run --json
+cutflow workflow run workflow.json --background --json
+cutflow jobs wait "$JOB_ID" --progress --json
+```
+
+工作流预检只检查清单和路径等条件。后台提交后用返回的 `result.id` 替换 `$JOB_ID`。等待结束后检查每项结果，失败时先 `jobs status`，核对已生成文件与可能的远程费用，再决定是否 `jobs retry`。中断等待不会取消任务。单份工程的 `batch` 按原始素材逐份导出可共享的处理，完整时间线使用 `export`。
+
+导出成片第 2 到 5 秒用 `cutflow export demo.cutflow --start 2 --end 5 --height 720 -o preview.mp4 --json`。查看画幅模板用 `cutflow templates --json`。工程迁移用 `cutflow package demo.cutflow -o . --scope current --json`。该目录包含被引用的完整原片及已剪掉的内容，分享前核对数据范围。

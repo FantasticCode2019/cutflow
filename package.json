@@ -14,6 +14,8 @@
     "cli": "node --import tsx src/cli/main.ts",
     "build:cli": "node scripts/build-cli.mjs",
     "test:cli": "node scripts/cli.mjs",
+    "pack:cli-skill": "node scripts/cli-skill.mjs --pack",
+    "test:cli-skill": "node scripts/cli-skill.mjs",
     "test:automation": "node scripts/automation.mjs",
     "test:mcp-server": "node scripts/mcp-server.mjs",
     "test:project-conflict": "node scripts/project-conflict.mjs",

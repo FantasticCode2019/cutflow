@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cutflow CLI"
+  short_description: "用自然语言剪辑视频、叠加动图和字幕，交付可编辑工程与成片"
+  default_prompt: "用 $cutflow-cli 将我提供的视频剪成带字幕的短片，保留可编辑的 Cutflow 工程并导出 MP4。"

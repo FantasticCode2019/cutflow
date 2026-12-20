@@ -1,0 +1,123 @@
+// Build a standalone, executable macOS ZIP. Exercise its installed copy from
+// a different directory using only documented entry points and real media.
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const name = 'Cutflow-CLI-Skill'
+const bundle = join(root, 'release', name + '.zip')
+const temp = await mkdtemp(join(tmpdir(), 'Cutflow 技能-'))
+const skill = 'cutflow-cli'
+
+async function pack() {
+  // Never copy developer overrides, CLI binaries, settings or cache files.
+  const stage = join(temp, name)
+  for (const file of [
+    'README.md',
+    'install.command',
+    'cutflow-cli/SKILL.md',
+    'cutflow-cli/agents/openai.yaml',
+    'cutflow-cli/references/editing.md',
+    'cutflow-cli/references/workflows.md',
+    'cutflow-cli/scripts/cutflow.sh',
+  ]) {
+    const dest = join(stage, file)
+    await mkdir(dirname(dest), { recursive: true })
+    await copyFile(join(root, 'skills', file), dest)
+  }
+  const zip = join(temp, name + '.zip')
+  execFileSync('ditto', ['-c', '-k', '--norsrc', '--keepParent', stage, zip])
+  return zip
+}
+
+async function verify(zip) {
+  const cwd = join(temp, '工作 目录')
+  const home = join(temp, '本地用户')
+  const cli = resolve(process.env.CUTFLOW_CLI || join(root, 'dist/cli.cjs'))
+  const env = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([k]) => !/^(CUTFLOW_|ELECTRON_|NODE_OPTIONS$)/.test(k)),
+    ),
+    HOME: home,
+    CODEX_HOME: join(home, '自定义 Codex'),
+  }
+  await mkdir(cwd)
+  const installer = join(temp, '解压', name, 'install.command')
+  execFileSync('ditto', ['-x', '-k', zip, join(temp, '解压')])
+  execFileSync(installer, ['--cli', cli], { cwd, env })
+  const dest = join(env.CODEX_HOME, 'skills', skill)
+  const runner = join(dest, 'scripts/cutflow.sh')
+  const call = (args, input, expected = 0) => {
+    const result = spawnSync('/bin/sh', [runner, ...args, '--json'], {
+      cwd,
+      env,
+      input,
+      encoding: 'utf8',
+      timeout: 90000,
+    })
+    if (result.error) throw result.error
+    assert.equal(result.status, expected, result.stderr + result.stdout.slice(0, 1000))
+    const reply = JSON.parse(result.stdout)
+    assert.equal(reply.ok, expected === 0)
+    return reply.result ?? reply.error
+  }
+
+  const installed = await readFile(join(dest, 'SKILL.md'), 'utf8')
+  for (const link of installed.matchAll(/\]\((references\/[^)]+)\)/g)) assert(existsSync(join(dest, link[1])))
+  assert(call(['doctor']).ffprobe)
+  const testCli = join(temp, '含 空格的 CLI')
+  await symlink(cli, testCli)
+  const locate = (values) =>
+    execFileSync('/bin/sh', [runner, '--locate'], { env: values, cwd, encoding: 'utf8' }).trim()
+  assert.equal(locate(env), cli)
+  assert.equal(locate({ ...env, CUTFLOW_CLI: testCli }), testCli)
+  const bad = spawnSync('/bin/sh', [runner, 'doctor'], {
+    cwd,
+    env: { ...env, CUTFLOW_CLI: join(cwd, 'missing') },
+  })
+  assert.equal(bad.status, 127)
+  assert.equal(bad.stdout.length, 0)
+
+  // Replay the actual example shipped to the agent, rather than a second fixture.
+  const guide = await readFile(join(dest, 'references/editing.md'), 'utf8')
+  const example = JSON.parse(guide.match(/```json\n([\s\S]*?)\n```/)[1])
+  for (const [from, to] of [
+    ['samples/veo_sea.mp4', 'a.mp4'],
+    ['samples/veo_rain.mp4', 'b.mp4'],
+    ['resources/stickers/heart.gif', 'heart.gif'],
+  ])
+    await copyFile(join(root, from), join(cwd, to))
+  const dry = call(['run', '-', '--dry-run'], JSON.stringify(example))
+  assert.equal(dry.duration, 7)
+  assert(!existsSync(join(cwd, example.project)) && !existsSync(join(cwd, example.output)))
+  const task = '剪辑 任务.json'
+  await writeFile(join(cwd, task), JSON.stringify(example))
+  call(['run', task, '--progress'])
+  const info = call(['info', example.project, '--full'])
+  assert.equal(info.captions, 1)
+  assert.equal(info.sequence.length, 2)
+  const [overlay] = info.timeline.overlays
+  assert.deepEqual([overlay.start, overlay.end, overlay.layer.sticker], [1, 5, true])
+  const [video] = call(['probe', example.output])
+  assert.deepEqual([video.width, video.height, video.duration], [1280, 720, 7])
+  assert.equal(call(['run', task], undefined, 3).code, 'CONFLICT')
+  await writeFile(join(dest, 'SKILL.md'), 'local edits')
+  assert.equal(spawnSync(installer, [], { cwd, env }).status, 1)
+  assert.equal(await readFile(join(dest, 'SKILL.md'), 'utf8'), 'local edits')
+  console.log('CLI skill passed: isolated install, launcher, stdin, 7s GIF + caption render and no overwrite')
+}
+
+try {
+  if (process.argv[2] === '--pack') {
+    await mkdir(dirname(bundle), { recursive: true })
+    await copyFile(await pack(), bundle)
+    console.log(bundle)
+  } else await verify(process.argv[2] ? resolve(process.argv[2]) : await pack())
+} finally {
+  await rm(temp, { recursive: true, force: true })
+}

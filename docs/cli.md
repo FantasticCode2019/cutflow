@@ -4,6 +4,8 @@
 
 [工程写入冲突](project-conflict.md) · [AI 提案与审阅](proposals.md) · [转录范围](transcription-scope.md) · [批量流程与任务](automation.md) · [MCP 服务端](mcp-server.md)
 
+使用 Codex 时可直接[安装 Cutflow CLI Skill](../skills/README.md)。它可以从应用程序目录找到 Mac 包内的命令，无需启动桌面窗口。
+
 ## 开始使用
 
 **Mac 应用包**已包含运行时、FFmpeg、FFprobe 和 Whisper。无需启动桌面窗口。将应用放入“应用程序”后可在当前终端运行以下命令。放在其他目录时请换成实际路径。

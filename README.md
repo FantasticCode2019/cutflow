@@ -2,7 +2,7 @@
 
 面向 macOS 和 Windows 的非破坏性视频剪辑工作台。手动剪辑、中文指令和语音操作共用一条时间线。你可以随时暂停助手，修改或撤销其中一步，再继续执行。原始素材保持不变。
 
-[命令行剪辑](docs/cli.md) · [交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [Mac 性能实测](docs/mac-layer-playback.md) · [技能矩阵](docs/mac-skill-matrix.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
+[命令行剪辑](docs/cli.md) · [安装 CLI Skill](skills/README.md) · [交付与需求选择](docs/delivery-checklist.md) · [代码架构](docs/architecture.md) · [开发路线](docs/roadmap.md) · [0.12 验证记录](docs/verification-0.12.md) · [Mac 性能实测](docs/mac-layer-playback.md) · [技能矩阵](docs/mac-skill-matrix.md) · [桌面测试构建](https://github.com/FantasticCode2019/cutflow/actions/workflows/desktop.yml)
 
 ## 打开应用
 
@@ -14,6 +14,16 @@
 - **Windows x64**　解压整个目录后打开 `Cutflow.exe`，保留相邻文件。当前为未签名测试构建。参见 [Windows 说明](docs/Windows-使用说明.txt)。
 
 体验包内置 FFmpeg、FFprobe、whisper.cpp 和多语言 Base 模型，可离线剪辑。详见[来源与分发说明](docs/runtime.md)。
+
+## 让 Codex 使用 Cutflow
+
+已有 Cutflow.app 时，可将应用放进「应用程序」，然后在 Codex 中发送下面这一行。也可以下载工作流里的独立 Skill 包，解压后双击 `install.command`。详见[安装、离线试剪和更新](skills/README.md)。
+
+```text
+请用 $skill-installer 安装 https://github.com/FantasticCode2019/cutflow/tree/main/skills/cutflow-cli
+```
+
+下一轮试试「用 $cutflow-cli 将两段视频各取前 4 秒拼接，加上 GIF 贴纸和字幕，保存工程并导出 720p 视频」。
 
 ## 用命令行剪辑
 
@@ -287,6 +297,7 @@ npm start
 | `npm run test:asr` | 安装离线识别资源后，使用真实本地模型校验口播样例的分段、时间码和字幕映射，禁用网络请求 |
 | `npm run build` | 构建界面、主进程、preload、CLI 和应用图标 |
 | `npm run build:cli` / `npm run test:cli` | 单独构建命令行并验证工程、剪辑、导出与异常处理，可设置 CUTFLOW_CLI 指向包内入口 |
+| `npm run pack:cli-skill` / `npm run test:cli-skill` | 在 Mac 上打包独立 Skill，验证隔离安装、调用 CLI、贴纸和字幕导出 |
 | `npm run test:cli-interop` | 检查 CLI 与桌面端交替读写、撤销、重做和保存 |
 | `npm run test:automation` / `test:automation-ui` / `test:mcp-server` | 检查批量处理、重试、桌面队列与 MCP 权限 |
 | `npm run test:project-conflict` / `test:proposal-review` / `test:transcription-scope` | 检查保存冲突、AI 审阅和实际发送的选区音频 |

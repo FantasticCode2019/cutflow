@@ -62,6 +62,8 @@ jobs:
           export CUTFLOW_APP
           if [[ "$RUNNER_OS" == "macOS" ]]; then
             export CUTFLOW_CLI="$(dirname "$CUTFLOW_APP")/../Resources/cutflow"
+            npm run pack:cli-skill
+            npm run test:cli-skill -- release/Cutflow-CLI-Skill.zip
             npm run test:cli
             npm run test:cli-interop
             npm run test:automation
@@ -100,6 +102,16 @@ jobs:
           npm run test:translation
           npm run test:scenes
           npm run test:updates
+
+      - name: Upload the standalone CLI skill
+        if: runner.os == 'macOS' && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Cutflow-CLI-Skill
+          path: release/Cutflow-CLI-Skill.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
       - name: Upload independent multi-camera performance report
         if: runner.os == 'macOS' && success()
