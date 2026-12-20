@@ -4,6 +4,7 @@ await build({
   entryPoints: ['src/cli/main.ts'],
   outfile: 'dist/cli.cjs',
   platform: 'node',
+  define: { 'import.meta.dirname': '__dirname' },
   format: 'cjs',
   bundle: true,
   target: 'node22',

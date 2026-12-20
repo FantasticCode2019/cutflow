@@ -9,6 +9,7 @@ import { packageProject } from '../desktop/portable'
 import { selectPackage } from '../core/packageScope'
 import { validateTrackLocks, type TrackId } from '../core/trackLocks'
 import { assist } from './assistant'
+import { looksLikeStickerCommand } from '../core/stickerCommands'
 import { propose, reviewProposal, selection } from './proposals'
 import { creative } from './creative'
 import { doctor, remote, speak } from './runtime'
@@ -204,6 +205,17 @@ export async function execute(a: Args, ctx: Execution) {
         command = optional('command')
       if (!!steps === !!command || (steps && optional('at')))
         invalid('使用 --steps 或 --command，--at 仅适用于中文指令')
+      if (command && looksLikeStickerCommand(command)) {
+        next = await assist(
+          p,
+          'plan',
+          { prompt: command, at: number('at') ?? 0, local: true },
+          signal,
+          false,
+          progress,
+        )
+        break
+      }
       next = editProject(
         p,
         steps ? await readJson(steps, signal) : [{ kind: 'command', text: command, at: number('at') ?? 0 }],
@@ -251,7 +263,13 @@ export async function execute(a: Args, ctx: Execution) {
     default: {
       const input =
         cmd === 'plan'
-          ? { prompt: required('prompt'), at: number('at') ?? 0, includeText: flag('include-text') }
+          ? {
+              prompt: required('prompt'),
+              at: number('at') ?? 0,
+              includeText: flag('include-text'),
+              local: flag('local'),
+              sticker: optional('sticker'),
+            }
           : cmd === 'rough'
             ? { prompt: required('prompt'), local: flag('local') }
             : cmd === 'translate'

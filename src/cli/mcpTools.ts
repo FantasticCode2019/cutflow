@@ -183,6 +183,8 @@ export async function mcpTools(a: Args) {
     if (name === 'cutflow_plan') {
       if (input.confirmRemote !== true) invalid('未批准远程模型请求')
       next = await assist(p, 'plan', { prompt: input.prompt }, signal, true, () => {})
+      // A saved MCP document must reopen within the granted workspace.
+      if (next.assets.length !== p.assets.length) await workspace.media(next.assets.map((a) => a.path))
     } else {
       if (!Array.isArray(input.steps) || input.steps.length > 100) invalid('一次最多预演 100 步')
       next = editProject(p, input.steps)

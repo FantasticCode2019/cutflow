@@ -1,3 +1,6 @@
+import { localStickerCommands, looksLikeStickerCommand } from '../core/stickerCommands'
+import { stickerPlan, stageStickerPlan } from '../core/stickerPlan'
+import { bundledStickers } from './stickerAssets'
 import { translationCues, translationLanguages, type TranslationLanguage } from '../core/captionTranslation'
 import { checkProject } from '../core/document'
 import { editFps } from '../core/editClock'
@@ -23,7 +26,7 @@ import { CliError, invalid, object, text } from './io'
 
 export const assistantFields = {
   transcribe: ['language', 'scope', 'start', 'end'],
-  plan: ['prompt', 'at', 'includeText'],
+  plan: ['prompt', 'at', 'includeText', 'local', 'sticker'],
   translate: ['target', 'layout'],
   silence: [],
   rough: ['prompt', 'local'],
@@ -129,23 +132,36 @@ export async function assist(
       break
     }
     case 'plan': {
-      const { at = 0, includeText = false } = data
+      const { at = 0, includeText = false, local = false, sticker } = data
       const request = prompt()
       if (typeof at !== 'number' || !Number.isFinite(at) || at < 0 || at > timeline.duration)
         invalid('at 应为成片范围内的秒数')
       if (typeof includeText !== 'boolean') invalid('includeText 必须为布尔值')
-      authorize(includeText ? '剪辑指令、时间线信息和逐字稿节选' : '剪辑指令和时间线信息')
-      progress('正在规划剪辑')
-      const steps = await plan(
-        request,
-        p,
-        timeline,
-        at,
-        timeline.clips[clipAt(timeline, at)],
-        signal,
-        includeText,
-      )
-      next = apply(p, steps)
+      if (typeof local !== 'boolean' || (local && includeText))
+        invalid('本地规划无需逐字稿，请检查 local 和 includeText')
+      const active = sticker === undefined ? undefined : text(sticker, 'sticker')
+      if (active && !p.operations.some((o) => o.id === active && o.layer?.sticker && o.status === 'applied'))
+        invalid('请从 info --full 选择已应用的贴纸操作 ID')
+      const selected = timeline.clips[clipAt(timeline, at)]
+      let steps: Operation[]
+      if (local) {
+        const entries = localStickerCommands(request, p, timeline, at, undefined, active)
+        if (!entries) invalid('本地规划支持贴纸指令，请明确时间、贴纸和位置')
+        steps = stickerPlan(p, timeline, entries, request)
+      } else {
+        authorize(includeText ? '剪辑指令、时间线信息和逐字稿节选' : '剪辑指令和时间线信息')
+        progress('正在规划剪辑')
+        steps = await plan(request, p, timeline, at, selected, signal, includeText, undefined, active)
+      }
+      if (active && !steps.some((o) => o.id === active))
+        throw Error('方案未修改指定的贴纸，请检查指令和贴纸 ID')
+      if (steps.some((o) => o.layer?.sticker)) {
+        next = (await stageStickerPlan(p, steps, bundledStickers(signal))).next
+      } else {
+        if (active || looksLikeStickerCommand(request))
+          throw Error('模型未生成贴纸方案，请单独描述贴纸、时间和位置')
+        next = apply(p, steps)
+      }
       break
     }
     case 'silence': {

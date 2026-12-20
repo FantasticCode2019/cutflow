@@ -7,6 +7,7 @@ import {
 } from '../core/proposal'
 import { checkSources } from '../desktop/projectMedia'
 import { maxFileBytes } from '../desktop/projectStore'
+import { bundledStickers } from './stickerAssets'
 import { assist } from './assistant'
 import { CliError, fileName, fresh, invalid, readJson, stamp } from './io'
 import { save, updated, type Session } from './projects'
@@ -48,14 +49,18 @@ interface Options {
 async function review(doc: Session, file: string, value: unknown, options: Options, ctx: Execution) {
   const { signal, out } = ctx
   const { project: p } = doc
-  const { task, digest, steps, revision } = await openProposal(p, value, origin(doc), options.digest).catch(
-    (e) => {
-      if (e instanceof ProposalConflict) throw new CliError('CONFLICT', e.message, 3)
-      throw e
-    },
-  )
+  const { task, digest, steps, revision, added } = await openProposal(
+    p,
+    value,
+    origin(doc),
+    options.digest,
+    bundledStickers(signal),
+  ).catch((e) => {
+    if (e instanceof ProposalConflict) throw new CliError('CONFLICT', e.message, 3)
+    throw e
+  })
   const selected = selection(options.select, steps.length)
-  const { next, before, after } = previewProposal(p, steps, selected)
+  const { next, before, after } = previewProposal(p, steps, selected, added)
   await verify(doc, signal)
   const report = {
     proposal: file,
@@ -64,7 +69,14 @@ async function review(doc: Session, file: string, value: unknown, options: Optio
     baseRevision: revision,
     before,
     after,
-    steps: steps.map((step, i) => ({ index: i + 1, selected: selected.has(i + 1), ...step })),
+    steps: steps.map((step, i) => ({
+      index: i + 1,
+      selected: selected.has(i + 1),
+      ...step,
+      ...(step.kind === 'operation' && step.op.layer?.sticker
+        ? { sticker: [...p.assets, ...added].find((a) => a.id === step.op.assetId)?.name }
+        : {}),
+    })),
   }
   if (!options.apply) return { ...report, revision, applied: false }
   const changed = updated(doc, next, 'CLI · 采纳剪辑提案')

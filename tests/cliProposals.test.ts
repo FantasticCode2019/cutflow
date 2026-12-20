@@ -250,3 +250,88 @@ test('a substituted proposal cannot use the approved digest or smuggle invalid s
   await assert.rejects(openProposal(p, { ...original, overwrite: true }, origin), /格式/)
   await assert.rejects(makeProposal(p, structuredClone(p), 'plan', origin), /没有可审阅/)
 })
+
+test('offline sticker proposals replace in place and undo restores the exact asset roles', async (t) => {
+  const { file, proposal, original, p } = await fixture(t)
+  const created = await cli(
+    'plan',
+    file,
+    '--local',
+    '--prompt',
+    '第1到4秒右上角放一个跳动的爱心',
+    '--proposal',
+    proposal,
+  )
+  assert.equal(await readFile(file, 'utf8'), original)
+  const sealed = await readFile(proposal, 'utf8')
+  assert.match(sealed, /builtin:heart:/)
+  assert.doesNotMatch(sealed, /\.gif|\.mp4|\/Users\//)
+  await cli('review', file, '--proposal', proposal, '--apply', '--digest', created.digest)
+  const added = (await load(file, signal)).project
+  assert.equal(added.assets.length, 2)
+  assert.equal(added.operations[1].status, 'pending')
+  const id = added.operations[0].id
+  const change = proposal + '.json'
+  await cli(
+    'plan',
+    file,
+    '--local',
+    '--sticker',
+    id,
+    '--prompt',
+    '把刚才的爱心换成星星，移到左下角',
+    '--proposal',
+    change,
+  )
+  assert.equal(JSON.parse(await readFile(change, 'utf8')).steps[0].replace, true)
+  await cli('review', file, '--proposal', change, '--apply')
+  const changed = (await load(file, signal)).project
+  assert.equal(changed.operations.length, 2)
+  assert.equal(changed.operations[0].id, id)
+  assert.equal(changed.operations[0].layer?.x, 18)
+  assert.notEqual(changed.operations[0].assetId, added.operations[0].assetId)
+  await cli('undo', file)
+  assert.deepEqual((await load(file, signal)).project.operations, added.operations)
+  await cli('undo', file)
+  const cleared = (await load(file, signal)).project
+  assert.deepEqual(cleared.operations, p.operations)
+  assert.equal(cleared.assets.length, 1)
+  assert.equal(cleared.mediaRoles, undefined)
+})
+
+test('selecting one proposed sticker adds only its asset, preserving the planned track', async (t) => {
+  const { file, proposal, copy, original } = await fixture(t)
+  const env = { ...process.env }
+  t.after(() => {
+    process.env = env
+  })
+  process.env.CUTFLOW_LLM_URL = 'https://sticker.invalid/v1'
+  process.env.CUTFLOW_LLM_MODEL = 'fixture'
+  delete process.env.CUTFLOW_LLM_KEY
+  t.mock.method(globalThis, 'fetch', () =>
+    Response.json({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              operations: [
+                { kind: 'sticker', assetId: 'builtin:heart', start: 0, end: 3 },
+                { kind: 'sticker', assetId: 'builtin:star', start: 1, end: 4, intro: '弹入' },
+              ],
+            }),
+          },
+        },
+      ],
+    }),
+  )
+  const result = await cli('plan', file, '--prompt', '放两个贴纸', '--allow-remote', '--proposal', proposal)
+  assert.equal(result.steps.length, 2)
+  await cli('review', file, '--proposal', proposal, '--apply', '--select', '2', '-o', copy)
+  const applied = (await load(copy, signal)).project
+  assert.equal(await readFile(file, 'utf8'), original)
+  assert.equal(applied.assets.length, 2)
+  assert.equal(applied.assets[1].name, 'star.png')
+  assert.equal(applied.operations[0].assetId, applied.assets[1].id)
+  assert.equal(applied.operations[0].layer?.track, 2)
+  assert.ok(applied.operations[0].layer?.keys?.length)
+})

@@ -28,8 +28,8 @@ const commands: Record<string, [string, string, string?]> = {
   silence: ['<工程>', '本地检测和删除静音段', change],
   plan: [
     '<工程>',
-    '--prompt 让配置的 LLM 生成并应用剪辑操作',
-    change + ' prompt at include-text allow-remote proposal',
+    '--prompt 使用配置的 LLM 规划剪辑，--local 离线规划贴纸，--sticker 指定已有贴纸操作 ID',
+    change + ' prompt at include-text allow-remote proposal local sticker',
   ],
   rough: ['<工程>', '--prompt 目标时长粗剪，--local 限本机', change + ' prompt local allow-remote proposal'],
   translate: ['<工程>', '--target 目标语言，翻译缺失字幕并保存', change + ' target layout allow-remote'],
@@ -127,6 +127,13 @@ export function usage(cmd?: string) {
     'Cutflow  ·  命令行剪辑',
     '',
     ...rows,
+    ...(cmd === 'plan'
+      ? [
+          '  cutflow plan demo.cutflow --local --prompt "第 2 到 5 秒右上角放一个跳动的爱心" --proposal stickers.json',
+          '  cutflow review demo.cutflow --proposal stickers.json --json',
+          '  cutflow review demo.cutflow --proposal stickers.json --apply -o approved.cutflow',
+        ]
+      : []),
     ...(cmd === 'creative'
       ? [
           '',

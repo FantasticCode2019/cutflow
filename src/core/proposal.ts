@@ -1,16 +1,19 @@
+import { mediaRoles } from './mediaRoles'
+import { packagedSticker, stickerEntry } from './stickerCatalog'
+import { addStickerAssets, checkStickerLayer, resolveStickers, type StickerLoader } from './stickerPlan'
 import { checkProject, editSnapshot } from './document'
 import { editFps } from './editClock'
 import { checkAppliedEffects } from './effects'
 import { outputSpan } from './timeline'
 import { checkTrackLocks } from './trackLocks'
-import type { Cue, Operation, Project, Timeline, Variant } from './types'
+import type { Asset, Cue, Operation, Project, Timeline, Variant } from './types'
 
 // "before" counts original operations. In particular it cannot reorder or
 // resume an existing queue, even when only some insertions are accepted.
 export type ProposalStep =
   | { kind: 'ratio'; value: Project['ratio'] }
   | { kind: 'transcript'; cues: Cue[] }
-  | { kind: 'operation'; before: number; op: Operation }
+  | { kind: 'operation'; before: number; op: Operation; replace?: true }
 
 export interface Proposal {
   format: 'cutflow-proposal-v1'
@@ -88,10 +91,19 @@ export async function makeProposal(
     steps.push({ kind: 'transcript', cues: next.transcript })
   let before = 0
   const ids = assetRefs(p)
+  for (const asset of next.assets) {
+    if (ids.has(asset.id)) continue
+    const builtin = packagedSticker(asset)
+    if (!builtin || !asset.fingerprint) throw Error('提案新增素材仅限内置贴纸')
+    ids.set(asset.id, 'builtin:' + builtin.key + ':' + asset.fingerprint)
+  }
   for (const op of next.operations) {
     const existing = p.operations[before]
     if (op === existing || (existing?.id === op.id && canonical(existing) === canonical(op))) before++
-    else steps.push({ kind: 'operation', before, op: remap(op, ids) })
+    else if (existing?.id === op.id && existing.layer?.sticker && op.layer?.sticker) {
+      steps.push({ kind: 'operation', before, op: remap(op, ids), replace: true })
+      before++
+    } else steps.push({ kind: 'operation', before, op: remap(op, ids) })
   }
   if (
     before !== p.operations.length ||
@@ -148,7 +160,13 @@ const operationFields = new Set<string>([
 
 // Both clients verify the exact source file version, then the live edit
 // snapshot (including locks) and validate *all* steps before offering a subset.
-export async function openProposal(p: Project, value: unknown, source: Origin, expected?: string) {
+export async function openProposal(
+  p: Project,
+  value: unknown,
+  source: Origin,
+  expected?: string,
+  loadSticker?: StickerLoader,
+) {
   keys(value, ['format', 'task', 'revision', 'source', 'project', 'steps', 'digest'])
   const { digest, ...body } = value as Proposal
   if (
@@ -168,22 +186,65 @@ export async function openProposal(p: Project, value: unknown, source: Origin, e
     throw new ProposalConflict('工程或素材已变化，请打开生成提案时的原工程，或重新生成提案')
   const ids = new Map([...assetRefs(p)].map(([id, ref]) => [ref, id]))
   const steps: ProposalStep[] = []
+  const stickers: Extract<ProposalStep, { kind: 'operation' }>[] = []
+  const roles = mediaRoles(p)
+  const fingerprints = new Map<string, string>()
   let before = 0,
     ratio = false,
     transcript = false
   for (const step of body.steps) {
     if (step?.kind === 'operation') {
-      keys(step, ['kind', 'before', 'op'])
+      const replace = step.replace === true
+      keys(step, replace ? ['kind', 'before', 'op', 'replace'] : ['kind', 'before', 'op'])
       if (
         !Number.isSafeInteger(step.before) ||
         step.before < before ||
         step.before > p.operations.length ||
         step.op?.status !== 'applied' ||
-        Object.keys(step.op).some((key) => !operationFields.has(key))
+        (step.op.layer === undefined && Object.keys(step.op).some((key) => !operationFields.has(key)))
       )
         throw Error('提案的指令位置、状态或字段错误')
       before = step.before
-      steps.push({ ...step, op: remap(step.op, ids) })
+      if (step.op.layer !== undefined) {
+        const op = step.op
+        if (
+          body.task !== 'plan' ||
+          op.kind !== 'overlay' ||
+          typeof op.assetId !== 'string' ||
+          Object.keys(op).some(
+            (k) =>
+              !['id', 'kind', 'status', 'start', 'end', 'prompt', 'assetId', 'mediaOffset', 'layer'].includes(
+                k,
+              ),
+          )
+        )
+          throw Error('提案贴纸字段错误')
+        checkStickerLayer(step.op.layer)
+        const old = replace ? p.operations[before] : undefined
+        if (replace) {
+          if (!old?.layer?.sticker || old.status !== 'applied' || old.id !== op.id)
+            throw Error('替换目标并非原工程中的已应用贴纸')
+          before++
+        }
+        const asset = ids.get(op.assetId)
+        let ref: string
+        if (asset) {
+          if (roles.get(asset) !== 'sticker' && asset !== old?.assetId) throw Error('提案未使用贴纸素材')
+          ref = asset
+        } else {
+          const match = /^builtin:([a-z]+):([0-9a-f]{64})$/.exec(op.assetId)
+          if (!match) throw Error('请选择有效内置贴纸')
+          ref = 'builtin:' + stickerEntry(match[1]).key
+          if (fingerprints.has(ref) && fingerprints.get(ref) !== match[2]) throw Error('提案贴纸版本不一致')
+          fingerprints.set(ref, match[2])
+        }
+        const sticker = { ...step, op: { ...op, assetId: ref } }
+        stickers.push(sticker)
+        steps.push(sticker)
+      } else {
+        if (replace) throw Error('提案只能替换贴纸')
+        steps.push({ ...step, op: remap(step.op, ids) })
+      }
     } else if (body.task === 'rough' && step?.kind === 'ratio' && !ratio && step.value !== p.ratio) {
       keys(step, ['kind', 'value'])
       ratio = true
@@ -201,8 +262,27 @@ export async function openProposal(p: Project, value: unknown, source: Origin, e
       steps.push(step)
     } else throw Error('不支持的提案步骤或重复修改')
   }
-  const review = { digest, task: body.task, revision: p.revision, steps }
-  previewProposal(p, steps)
+  let added: Asset[] = []
+  if (stickers.length) {
+    if (stickers.length !== steps.length || steps.length > 64) throw Error('贴纸提案应单独审阅，最多 64 项')
+    const result = await resolveStickers(
+      p,
+      stickers.map((s) => s.op),
+      async (key, count) => {
+        if (!loadSticker) throw Error('请使用支持内置贴纸的客户端')
+        const asset = await loadSticker(key, count)
+        if (asset.fingerprint !== fingerprints.get('builtin:' + key))
+          throw new ProposalConflict('内置贴纸已变化，请重新生成提案')
+        return asset
+      },
+    )
+    stickers.forEach((step, i) => {
+      step.op = result.steps[i]
+    })
+    added = result.added
+  }
+  const review = { digest, task: body.task, revision: p.revision, steps, added }
+  previewProposal(p, steps, undefined, added)
   return review
 }
 
@@ -219,7 +299,12 @@ function summary(p: Project, t: Timeline) {
 
 // UI edits are held separately from the sealed file. Validate again on each
 // selection so removing e.g. a split cannot silently drop a transition.
-export function previewProposal(p: Project, steps: ProposalStep[], selected?: ReadonlySet<number>) {
+export function previewProposal(
+  p: Project,
+  steps: ProposalStep[],
+  selected?: ReadonlySet<number>,
+  added: Asset[] = [],
+) {
   const changes: Operation[] = []
   const next = { ...p, operations: [] as Operation[] }
   let cursor = 0
@@ -229,21 +314,31 @@ export function previewProposal(p: Project, steps: ProposalStep[], selected?: Re
     else if (step.kind === 'transcript') next.transcript = step.cues
     else {
       while (cursor < step.before) next.operations.push(p.operations[cursor++])
+      if (step.replace) {
+        const old = p.operations[cursor++]
+        if (!old?.layer?.sticker || old.id !== step.op.id || !step.op.layer?.sticker)
+          throw Error('贴纸替换目标已变化')
+      }
       changes.push(step.op)
       next.operations.push(step.op)
     }
   }
   while (cursor < p.operations.length) next.operations.push(p.operations[cursor++])
+  const needed = new Set(changes.map((o) => o.assetId))
+  const staged = addStickerAssets(
+    next,
+    added.filter((a) => needed.has(a.id)),
+  )
   const before = checkProject(p)
-  const after = checkProject(next)
+  const after = checkProject(staged)
   if (after.duration < 1 / editFps(after.fps) - 1e-8) throw Error('请至少保留一帧画面')
   const cues = new Set(next.transcript?.map((c) => c.id))
   for (const op of changes)
     if (op.cueId && !cues.has(op.cueId)) throw Error('所选步骤依赖逐字稿，请同时勾选逐字稿')
   checkAppliedEffects(changes, after)
-  checkTrackLocks(new Set(p.trackLocks), p, before, next, after)
+  checkTrackLocks(new Set(p.trackLocks), p, before, staged, after)
   return {
-    next,
+    next: staged,
     before: summary(p, before),
     after: summary(next, after),
     currentTimeline: before,

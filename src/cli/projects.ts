@@ -197,9 +197,12 @@ export function updated(doc: Session, next: Project, action: string, undo = fals
   }
   const after = checkProject(next)
   if (p.trackLocks?.length) checkTrackLocks(new Set(p.trackLocks), p, checkProject(p), next, after)
+  // An undo snapshot is a complete project. Merging it as a patch would
+  // resurrect missing optional fields, e.g. roles for a removed sticker.
+  if (undo) return { ...doc, project: { ...next, revision: p.revision + 1 }, history: history.slice(0, -1) }
   const state = appendEdit(openHistory(p, '修改前', history), next, action)
   const project = { ...state.history.at(-1)!.project, assistant: next.assistant, trackLocks: next.trackLocks }
-  return { ...doc, project, history: undo ? history.slice(0, -1) : state.history.slice(0, -1) }
+  return { ...doc, project, history: state.history.slice(0, -1) }
 }
 export async function save(doc: Session, path: string, out: Outputs, signal: AbortSignal) {
   const file = fileName(path, '.cutflow')
