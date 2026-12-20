@@ -169,7 +169,7 @@ export async function proof(
   const base = createHash('sha256')
     .update('proof-grid-v2')
     .update(binary('ffmpeg'))
-    .update(JSON.stringify({ platform, quality, template, size, scale }))
+    .update(JSON.stringify({ platform, quality, template, ratio: project.ratio, size, scale }))
   const clock = frameClock(projectEncoding(project).fps)
   const ids = plan.parts.map((part) => renderInputs(project.assets, part.timeline, clock, part.window).ids)
   const used = new Set(ids.flatMap((set) => [...set]))

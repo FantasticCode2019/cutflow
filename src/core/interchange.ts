@@ -388,6 +388,7 @@ function buildRecipe(project: Project, t: Timeline, srtFile?: string) {
   const assets = new Map(project.assets.map((a) => [a.id, a]))
   const ops = new Map(project.operations.map((op) => [op.id, op]))
   const path = (id: string) => inspect(() => file(assets.get(id)?.path, '素材'), [], id)
+  const reframed = new Set<string>()
   const zooms = new Set<string>()
   const volumes = new Set<string>()
   const stills = new Set<string>()
@@ -396,6 +397,7 @@ function buildRecipe(project: Project, t: Timeline, srtFile?: string) {
     for (const id of c.opIds) {
       const kind = ops.get(id)?.kind
       if ((kind === 'zoom' && c.zoom !== 1) || kind === 'motion') zooms.add(id)
+      if (kind === 'reframe' && project.ratio === '9:16') reframed.add(id)
       if (kind === 'volume') volumes.add(id)
     }
     const clip: Row = { src: path(c.assetId) }
@@ -405,6 +407,7 @@ function buildRecipe(project: Project, t: Timeline, srtFile?: string) {
     return clip
   })
   for (const id of stills) reject('外部工程无法可靠保留主轨图片的显示时长，请选择合成工程', [], id)
+  if (reframed.size) reject('外部工程无法保留逐片段竖版构图，请选择合成工程', [...reframed])
   if (zooms.size) reject('外部 clips 无法表达推近或缩放画面', [...zooms])
   // Explicit "none" prevents render.py from inserting a 0.5 s fade. Use the
   // delivery dimensions also at join time to avoid padding the picture twice.

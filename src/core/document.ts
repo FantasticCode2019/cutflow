@@ -49,6 +49,7 @@ export function editVersion(
   >,
 ) {
   const edits = [project, ...(project.versions ?? [])]
+  if (edits.some((edit) => edit.operations.some((op) => op.kind === 'reframe'))) return 9
   if (edits.some((edit) => edit.mixer || edit.operations.some((op) => op.audioShift !== undefined))) return 8
   if (edits.some((edit) => edit.operations.some((op) => op.captionStyle))) return 7
   // Earlier readers would silently truncate stickers to the original duration.

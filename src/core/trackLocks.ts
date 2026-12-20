@@ -41,6 +41,7 @@ export function trackFor(op: Operation): TrackId {
     case 'cut':
     case 'speed':
     case 'split':
+    case 'reframe':
     case 'zoom':
       return 'video'
     case 'music':

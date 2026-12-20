@@ -1,3 +1,4 @@
+import { validateReframe } from './reframe'
 import { shiftedRecording, validateMixer } from './mixer'
 import { wordCaptions, validateWordCut } from './wordCaptions'
 import { validateCaptionStyle } from './captionStyle'
@@ -33,6 +34,7 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
     throw new Error('指令编号或状态无效')
   }
   validateWordCut(op)
+  if (op.reframe !== undefined && op.kind !== 'reframe') throw Error('只有竖版构图指令可设置画面中心')
   if (op.captionStyle !== undefined) {
     if (op.kind !== 'caption') throw Error('只有字幕可以使用字幕样式')
     validateCaptionStyle(op.captionStyle)
@@ -76,6 +78,10 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
       break
     case 'effect':
       validateEffect(op, assets)
+      break
+    case 'reframe':
+      if (!op.reframe) throw Error('缺少竖版构图参数')
+      validateReframe(op.reframe)
       break
     case 'motion':
       range(1, 1.5, '动态推近倍数')
@@ -364,14 +370,20 @@ export function compile(project: Project): Timeline {
     // Later instructions override earlier settings only where they overlap.
     // Cuts form a union, so undoing one cannot revive another cut's material.
     let cut = false
-    const winners = { speed: -1, zoom: -1, volume: -1, motion: -1 }
+    const winners = { speed: -1, zoom: -1, volume: -1, motion: -1, reframe: -1 }
     for (const index of active) {
       const kind = project.operations[index].kind
       if (kind === 'cut') {
         cut = true
         break
       }
-      if (kind === 'speed' || kind === 'zoom' || kind === 'volume' || kind === 'motion') {
+      if (
+        kind === 'speed' ||
+        kind === 'zoom' ||
+        kind === 'volume' ||
+        kind === 'motion' ||
+        kind === 'reframe'
+      ) {
         winners[kind] = Math.max(index, winners[kind])
       }
     }
@@ -396,6 +408,7 @@ export function compile(project: Project): Timeline {
       speed,
       volume: project.operations[winners.volume]?.value ?? 1,
       zoom: project.operations[winners.zoom]?.value ?? 1,
+      ...(winners.reframe >= 0 ? { reframe: project.operations[winners.reframe].reframe } : {}),
       ...(winners.motion >= 0 ? { motion: project.operations[winners.motion].value } : {}),
       opIds,
     })

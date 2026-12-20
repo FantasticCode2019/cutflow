@@ -33,6 +33,7 @@ export type OpKind =
   | 'music'
   | 'zoom'
   | 'motion'
+  | 'reframe'
   | 'fade'
   | 'overlay'
   | 'effect'
@@ -71,6 +72,7 @@ export interface Overlay {
 }
 /** start/end are seconds on the unedited concatenation of sequence, including deleted material */
 export interface Operation {
+  reframe?: import('./reframe').Reframe
   id: string
   /** Only unfinished, automatically generated steps can be rebuilt after an edit. */
   autoPlan?: { id: string; kind: 'music' | 'fade' | 'motion' | 'overlay' | 'duck' | 'transition' }
@@ -129,6 +131,7 @@ export interface Variant {
   ratio: Project['ratio']
 }
 export interface Clip {
+  reframe?: import('./reframe').Reframe
   /** Frame-aligned source position for a cropped preview with an off-grid edit. */
   videoIn?: number
   motion?: number

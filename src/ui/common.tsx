@@ -23,6 +23,7 @@ export const labels = {
   volume: '原声音量',
   music: '背景音乐',
   zoom: '画面缩放',
+  reframe: '竖版构图',
   caption: '字幕',
   motion: '渐进推镜',
   fade: '过黑转场',
@@ -36,6 +37,8 @@ export function describe(o: Operation) {
       return effectLabel(o)
     case 'caption':
       return (o.emphasis ? '重点字幕 · ' : '字幕 · ') + o.text
+    case 'reframe':
+      return o.reframe?.keys ? '竖版构图 · ' + o.reframe.keys.length + ' 个关键帧' : '竖版构图 · 固定位置'
     case 'speed':
     case 'motion':
     case 'zoom':

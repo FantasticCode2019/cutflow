@@ -1,3 +1,4 @@
+import { setClipReframe, validateReframe, type Reframe } from '../core/reframe'
 import { applyMix } from '../core/mixEdit'
 import { busNames, defaultChannel, validateMixer, type AudioBus } from '../core/mixer'
 import { parseCommands } from '../core/commands'
@@ -23,6 +24,7 @@ const options: Record<OpKind, string[]> = {
   speed: ['value'],
   volume: ['value'],
   motion: ['value'],
+  reframe: [], // Addressed by visible clip, not a global time range.
   zoom: ['value'],
   caption: ['text', 'emphasis', 'captionStyle'],
   music: ['assetId', 'mediaOffset', 'value'],
@@ -144,6 +146,15 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     added,
   })
   switch (kind) {
+    case 'reframe': {
+      object(step, kind, ['kind', 'clip', 'frame', 'portrait'])
+      const clip = t.clips[ordinal(step.clip, 'clip')]
+      if (!clip) invalid('找不到需要构图的片段')
+      if (step.portrait !== undefined && typeof step.portrait !== 'boolean') invalid('portrait 应为布尔值')
+      if (step.frame !== null) validateReframe(step.frame as Reframe)
+      const operations = setClipReframe(p, clip, step.frame === null ? undefined : (step.frame as Reframe))
+      return { project: { ...p, operations, ratio: step.portrait === true ? '9:16' : p.ratio } }
+    }
     case 'mixer': {
       object(step, kind, ['kind', 'bus', 'gain', 'muted', 'solo', 'keys'])
       const key = text(step.bus, 'bus')

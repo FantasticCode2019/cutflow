@@ -62,7 +62,10 @@ export async function render(
   }
   await protectSources(project.assets, destination)
   const plan = createRenderGraph(sources, timeline, output)
-  await appendMainTrack(plan, (asset, from) => seekStart(asset, from, signal), options.crop)
+  await appendMainTrack(plan, (asset, from) => seekStart(asset, from, signal), {
+    crop: options.crop,
+    ratio: project.ratio,
+  })
   let picture = appendOverlays(plan, fades, scope.origin)
   const mix = appendMusic(plan)
   const { assets, graph, inputs, addInput, span } = plan

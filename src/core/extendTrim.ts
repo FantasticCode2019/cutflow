@@ -65,7 +65,7 @@ function extendFile(
       if (offset < -eps || offset + op.end - op.start + length > audio.duration + 0.001)
         throw Error('分离音频没有足够素材，无法同步恢复')
       op.mediaOffset = Math.max(0, offset)
-    } else if (!['volume', 'speed', 'zoom'].includes(op.kind)) continue
+    } else if (!['volume', 'speed', 'zoom', 'reframe'].includes(op.kind)) continue
     if (left) op.start = at
     else op.end = at + length
   }
@@ -123,7 +123,7 @@ function roll(p: Project, t: Timeline, join: number, amount: number) {
       p.operations.some(
         (o) =>
           o.status === 'applied' &&
-          ['speed', 'volume', 'zoom', 'motion'].includes(o.kind) &&
+          ['speed', 'volume', 'zoom', 'motion', 'reframe'].includes(o.kind) &&
           (near(o.start, at) || near(o.end, at)),
       )
     )

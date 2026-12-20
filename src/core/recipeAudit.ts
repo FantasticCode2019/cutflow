@@ -30,6 +30,7 @@ export function recipeAudit(p: Project, t: Timeline, review: RecipeReview, flat:
   for (const op of p.operations) {
     let skip = ''
     if (op.status !== 'applied') skip = op.status === 'pending' ? '尚未执行' : '已停用'
+    else if (op.kind === 'reframe' && p.ratio !== '9:16') skip = '仅用于 9:16 成片'
     else if (op.kind !== 'cut' && !active.has(op.id)) skip = '没有作用于保留片段'
     else if (op.effect === 'loudness' && op.id !== loudness?.id) skip = '已由后续响度设置替代'
     if (skip) {

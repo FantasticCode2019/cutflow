@@ -1,9 +1,10 @@
-import type { Asset } from '../../core/types'
+import type { Asset, Project } from '../../core/types'
 import { holdStill } from '../stills'
 import { joinClips } from '../transitions'
 import { checkRange, type RenderGraph } from './renderGraph'
 import { prepareClipAudio } from './audioGraph'
 import { fit } from './videoGraph'
+import { portraitCrop } from './portraitCrop'
 import { HZ } from './format'
 
 function motion(multiplier: number, duration: number, offset: number, fps: number) {
@@ -25,7 +26,7 @@ function motion(multiplier: number, duration: number, offset: number, fps: numbe
 export async function appendMainTrack(
   plan: RenderGraph,
   seekStart: (asset: Asset, from: number) => Promise<number>,
-  crop = false,
+  { crop, ratio }: { crop?: boolean; ratio?: Project['ratio'] } = {},
 ) {
   const { timeline, assets, graph, output, addInput, span } = plan
   const { width, height, clock } = output
@@ -53,16 +54,19 @@ export async function appendMainTrack(
     // Round absolute boundaries on each stream's grid, not individual clip lengths.
     const frames = clock.frame(clip.end) - clock.frame(clip.start)
     if (frames > 0) {
-      const transform = fit(asset, width, height, clip.zoom, crop)
+      const { fixed, animated } =
+        ratio === '9:16' && clip.reframe
+          ? portraitCrop(asset, clip, clip.reframe, output)
+          : { fixed: fit(asset, width, height, clip.zoom, crop), animated: '' }
       // Let fps discard negative timestamps while keeping the last frame
       // before the cut. A VFR screen recording may hold that frame for
       // several seconds, even if its average frame rate is high.
       const source = asset.still
-        ? holdStill(transform, frames, timeBase)
+        ? holdStill(fixed, frames, timeBase)
         : `settb=1/${VIDEO_HZ},trim=end_pts=${videoTicks(clip.out)},setpts=(PTS-${videoTicks(clip.videoIn ?? clip.in)})/${clip.speed},` +
-          `tpad=stop_mode=clone:stop=-1,fps=${rate}:start_time=0:round=up,trim=end_frame=${frames},${transform}`
+          `tpad=stop_mode=clone:stop=-1,fps=${rate}:start_time=0:round=up,trim=end_frame=${frames},${fixed}`
       graph.push(
-        `[${sourceSlot}:V:0]${source}` +
+        `[${sourceSlot}:V:0]${source}${animated}` +
           motion(
             clip.motion ?? 1,
             clip.motionRange ? clip.motionRange.end - clip.motionRange.start : clip.end - clip.start,
