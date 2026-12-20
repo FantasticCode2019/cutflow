@@ -1,5 +1,5 @@
 import { mediaRoles } from './mediaRoles'
-import { packagedSticker, stickerEntry } from './stickerCatalog'
+import { matchingSticker, stickerEntry } from './stickerCatalog'
 import { addStickerAssets, checkStickerLayer, resolveStickers, type StickerLoader } from './stickerPlan'
 import { checkProject, editSnapshot } from './document'
 import { editFps } from './editClock'
@@ -93,7 +93,7 @@ export async function makeProposal(
   const ids = assetRefs(p)
   for (const asset of next.assets) {
     if (ids.has(asset.id)) continue
-    const builtin = packagedSticker(asset)
+    const builtin = matchingSticker(asset)
     if (!builtin || !asset.fingerprint) throw Error('提案新增素材仅限内置贴纸')
     ids.set(asset.id, 'builtin:' + builtin.key + ':' + asset.fingerprint)
   }

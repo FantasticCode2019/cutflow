@@ -1,6 +1,6 @@
 import { normalizeCommand } from './commandText'
 import { mediaRoles } from './mediaRoles'
-import { stickerCatalog } from './stickerCatalog'
+import { matchingSticker, stickerCatalog } from './stickerCatalog'
 import type { StickerInstruction } from './stickerPlan'
 import { isStickerAsset } from './stickers'
 import { outputSpan } from './timeline'
@@ -131,7 +131,7 @@ function targetSticker(p: Project, ref?: string, activeId?: string) {
       .filter((a) => {
         if (ref === undefined || a.id === ref) return true
         const stem = a.name.replace(/\.[^.]+$/, '')
-        return ref === 'builtin:' + (labels.get(stem) ?? stem.toLowerCase())
+        return ref === 'builtin:' + (matchingSticker(a)?.key ?? labels.get(stem) ?? stem.toLowerCase())
       })
       .map((a) => a.id),
   )

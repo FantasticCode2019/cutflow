@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { stickerEntry } from '../src/core/stickerCatalog'
 import { compile } from '../src/core/timeline'
 import type { Asset, Project } from '../src/core/types'
 import { plan } from '../src/desktop/intelligence'
@@ -19,6 +20,7 @@ const movie: Asset = {
 const sticker: Asset = {
   ...movie,
   id: 'private-gif',
+  fingerprint: stickerEntry('heart').fingerprint,
   name: 'heart.gif',
   path: '/private/resources/stickers/heart.gif',
   duration: 0.3,

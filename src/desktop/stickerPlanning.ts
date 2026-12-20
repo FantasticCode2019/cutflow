@@ -1,6 +1,6 @@
 import { layerTracks, maxLayerKeys } from '../core/layers'
 import type { MediaRole } from '../core/mediaRoles'
-import { packagedSticker, stickerCatalog } from '../core/stickerCatalog'
+import { matchingSticker, stickerCatalog } from '../core/stickerCatalog'
 import { stickerPlan } from '../core/stickerPlan'
 import { isStickerAsset, stickerIntros } from '../core/stickers'
 import { layerTrack } from '../core/trackLocks'
@@ -37,7 +37,7 @@ export function stickerPlanning(
       const assetId = 'sticker' + (index + 1)
       assets.set(assetId, a.id)
       aliases.set(a.id, assetId)
-      const stock = packagedSticker(a)
+      const stock = matchingSticker(a)
       const stem = a.name
         .replace(/\.[^.]+$/, '')
         .normalize()

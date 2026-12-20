@@ -21,6 +21,7 @@ test('built-in designs have still thumbnails and stable private copies, with no 
     const path = await builtinStickerPath(entry.key, root, profile)
     assert.equal(await builtinStickerPath(entry.key, root, profile), path)
     assert(stickerFilename(basename(path)))
+    assert.equal(await mediaFingerprint(path), entry.fingerprint, entry.key)
     assert.equal((await readFile(join(root, entry.key + '.png'))).toString('ascii', 1, 4), 'PNG')
     assert((await readFile(join(root, stickerFile(entry)))).equals(await readFile(path)))
   }
@@ -40,6 +41,8 @@ test('built-in designs have still thumbnails and stable private copies, with no 
     fingerprint: await mediaFingerprint(path),
   }
   assert.equal(stickerId(asset), 'heart')
+  const imported = { ...asset, path: join(root, 'heart.gif'), name: 'heart.gif' }
+  assert.equal(stickerId(imported), 'asset:' + asset.fingerprint)
   assert.equal(stickerId({ ...asset, path: join(profile, asset.name) }), 'asset:' + asset.fingerprint)
   assert.deepEqual(Buffer.from(await readGif(asset)), await readFile(path))
   await assert.rejects(readGif(undefined), /请先导入/)

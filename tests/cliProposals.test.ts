@@ -28,6 +28,7 @@ async function cli(...argv: string[]) {
     })
     await out.commit()
     return result as {
+      file: string
       digest: string
       applied: boolean
       revision: number
@@ -271,6 +272,18 @@ test('offline sticker proposals replace in place and undo restores the exact ass
   assert.equal(added.assets.length, 2)
   assert.equal(added.operations[1].status, 'pending')
   const id = added.operations[0].id
+  const packaged = await cli('package', file, '--scope', 'current', '-o', join(file, '..'))
+  const move = await cli(
+    'plan',
+    packaged.file,
+    '--local',
+    '--prompt',
+    '把爱心移到左下角',
+    '--proposal',
+    proposal + '.move.json',
+  )
+  assert.equal(move.steps[0].op?.id, id)
+  assert.equal(move.steps[0].op?.layer?.x, 18)
   const change = proposal + '.json'
   await cli(
     'plan',

@@ -2,7 +2,7 @@ import type { DragEvent } from 'react'
 import type { BrandItem } from '../core/brandLibrary'
 import type { Asset } from '../core/types'
 import { isStickerAsset } from '../core/stickers'
-import { packagedSticker, stickerCatalog } from '../core/stickerCatalog'
+import { stickerCatalog } from '../core/stickerCatalog'
 import { newSticker } from '../core/layerEditing'
 import { editFps } from '../core/editClock'
 import type { useEditorProject } from './useEditorProject'
@@ -39,7 +39,12 @@ export function stickerZone(place?: PlaceSticker, pps?: number) {
     },
   }
 }
-export { packagedSticker }
+// A file explicitly imported by the user remains a separate library item
+// even if it has the exact same bytes as a stock design.
+export function packagedSticker(a: Asset) {
+  if (!isStickerAsset(a) || !/[\\/]cutflow-stickers[\\/][a-f0-9]{20}[\\/]/i.test(a.path)) return
+  return stickerCatalog.find((s) => a.name === s.name + (s.gif ? '.gif' : '.png'))
+}
 export function stickerId(a: Asset) {
   return packagedSticker(a)?.key ?? 'asset:' + (a.fingerprint || a.id)
 }
