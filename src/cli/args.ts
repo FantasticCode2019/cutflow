@@ -35,7 +35,7 @@ const commands: Record<string, [string, string, string?]> = {
   translate: ['<工程>', '--target 目标语言，翻译缺失字幕并保存', change + ' target layout allow-remote'],
   creative: [
     '<工程> <任务>',
-    'shorts、reframe、tracking、scenes、search、montage、beats、animation、speakers，默认只审阅',
+    'shorts、reframe、tracking、grade、scenes、search、montage、beats、animation、speakers，默认只审阅',
     'out if-revision params apply allow-remote select',
   ],
   export: ['<工程>', '-o 新文件.mp4，可设 --start / --end 成片秒数', encode + ' start end'],
@@ -84,6 +84,11 @@ const mixerExample = {
     { time: 2, gain: 0.25 },
     { time: 4, gain: 1 },
   ],
+}
+const gradeExample = {
+  kind: 'grade',
+  clips: [1, 2],
+  params: { temperature: 20, master50: 55, redSat: 10, mix: 85 },
 }
 const trackingExample = {
   kind: 'tracking',
@@ -137,6 +142,8 @@ export function usage(cmd?: string) {
     ...(cmd === 'creative'
       ? [
           '',
+          '本地匹配参考镜头，按主轨片段编号分别生成可编辑参数。审阅后传回 result.params 并加 --apply。',
+          `  cutflow creative demo.cutflow grade --params '{"reference":1,"clips":[2,3]}' --json`,
           '智能跟踪会发送最多 8 张未经打码的原画缩略图和主体说明，需先审阅再离线应用。跟随贴纸传 target=sticker 和贴纸操作 id。',
           `  cutflow creative demo.cutflow tracking --params '{"clip":1,"target":"mosaic","subject":"人脸"}' --allow-remote --json`,
           '竖版智能构图会发送跟随主体和选中片段的低清原画，最多 8 张，未应用打码或其他效果。审阅后传回 result.params 即可离线应用。',
@@ -162,6 +169,7 @@ export function usage(cmd?: string) {
     '竖版构图  ' +
       JSON.stringify(reframeExample) +
       '，clip 从 1 开始，frame.keys 中 time 是原文件秒。frame 设为 null 可移除。',
+    '专业调色  ' + JSON.stringify(gradeExample) + '，按片段替换同范围调色。用 effects grade 查看参数。',
     '混音步骤  ' + JSON.stringify(mixerExample),
     '逐轨混音支持 sound、recording 和 music。audio-shift 通过 id 和 seconds 调整分离音频的切入时间。',
     '任务  cutflow run job.json  ·  ' + JSON.stringify(example),
@@ -201,6 +209,7 @@ export function schema() {
     example,
     captionStyleExample,
     trackingExample,
+    gradeExample,
     reframeExample,
     mixerExample,
   }

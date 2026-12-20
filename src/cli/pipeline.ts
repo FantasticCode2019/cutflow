@@ -141,6 +141,16 @@ export function taskSteps(job: JobSpec, workflow: boolean): JobSpec[] {
       object(row, task, ['task', 'kind', 'params'])
       const p = object(row.params, 'params')
       const kind = text(row.kind, 'kind')
+      if (kind === 'grade') {
+        if (
+          typeof p.source !== 'string' ||
+          !/^[0-9a-f]{64}$/.test(p.source) ||
+          !Array.isArray(p.grades) ||
+          !p.grades.length
+        )
+          invalid('请提供已审阅的镜头匹配参数')
+        return row
+      }
       if (kind === 'tracking') {
         if (
           typeof p.source !== 'string' ||

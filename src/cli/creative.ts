@@ -1,3 +1,4 @@
+import { matchClips } from './grade'
 import { createHash } from 'node:crypto'
 import {
   animate,
@@ -37,6 +38,7 @@ import { resolveAsset } from './edit'
 import { CliError, invalid, object, text } from './io'
 
 const inputs = {
+  grade: ['reference', 'referenceTime', 'clips', 'source', 'grades'],
   tracking: [...trackingFields, 'subject', 'source'],
   reframe: ['clip', 'subject', 'portrait', 'frame', 'source'],
   shorts: ['count', 'seconds', 'prompt', 'shorts', 'source'],
@@ -144,6 +146,10 @@ export async function creative(
 
   // Reviewed proposals can be fed back as params. Recheck them against this
   // timeline without asking the model to generate a different plan.
+  if (task === 'grade') {
+    const { operations, result } = await matchClips(p, t, data, signal, progress, previewOnly)
+    return propose(result, { operations })
+  }
   if (task === 'tracking') {
     const { session, main, source, options, apply } = trackingInput(p, t, data)
     let keys = data.keys

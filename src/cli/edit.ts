@@ -1,4 +1,6 @@
 import { setClipReframe, validateReframe, type Reframe } from '../core/reframe'
+import { gradeRanges, gradeTargets, gradeOperations } from '../core/gradeEdit'
+import { gradeIndices, gradeParams } from './grade'
 import { trackingEdit } from './tracking'
 import { applyMix } from '../core/mixEdit'
 import { busNames, defaultChannel, validateMixer, type AudioBus } from '../core/mixer'
@@ -100,6 +102,7 @@ function operation(p: Project, t: Timeline, step: Step) {
     if (def.whole && (start !== 0 || Math.abs(end - duration) > epsilon))
       invalid(def.title + ' 只能作用于全片')
     const params = step.params === undefined ? {} : object(step.params, 'params')
+    if (op.effect === 'grade') gradeParams(params)
     op.params = defaults(op.effect)
     for (const [key, value] of Object.entries(params)) {
       if (
@@ -147,6 +150,13 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     added,
   })
   switch (kind) {
+    case 'grade': {
+      object(step, kind, ['kind', 'clips', 'params'])
+      const targets = gradeTargets(p, t, gradeRanges(t, gradeIndices(t, step.clips)))
+      const value = step.params === null ? null : gradeParams(step.params)
+      if (!value && !targets.some((a) => a.existing)) invalid('所选片段没有可移除的专业调色')
+      return modified(gradeOperations(p, targets, value && targets.map(() => value)))
+    }
     case 'tracking':
       return { project: trackingEdit(p, t, step) }
     case 'reframe': {

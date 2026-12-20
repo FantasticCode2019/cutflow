@@ -55,7 +55,7 @@ async function hash(value: unknown) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(value)))
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
-function snapshot(p: Project) {
+export function proposalSnapshot(p: Project) {
   const ids = assetRefs(p)
   function edit(v: Project | Variant) {
     return {
@@ -120,7 +120,7 @@ export async function makeProposal(
     task,
     revision: p.revision,
     source: await sourceHash(source),
-    project: await snapshot(p),
+    project: await proposalSnapshot(p),
     steps,
   }
   return { ...body, digest: await hash(body) }
@@ -181,7 +181,7 @@ export async function openProposal(
   if (
     body.revision !== p.revision ||
     body.source !== (await sourceHash(source)) ||
-    body.project !== (await snapshot(p))
+    body.project !== (await proposalSnapshot(p))
   )
     throw new ProposalConflict('工程或素材已变化，请打开生成提案时的原工程，或重新生成提案')
   const ids = new Map([...assetRefs(p)].map(([id, ref]) => [ref, id]))
