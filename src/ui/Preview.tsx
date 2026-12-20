@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  Crop,
   ChevronLeft,
   ChevronRight,
   Film,
@@ -12,6 +13,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { stickerZone, type PlaceSticker } from './stickerPlacement'
+import { reframeAt, reframeRect } from '../core/reframe'
 import { clipAt } from '../core/timeline'
 import {
   clipPlaybackGain,
@@ -49,6 +51,7 @@ type Props = LayerControls & {
   busy: boolean
   toggle: () => void
   setRate: (rate: number) => void
+  reframe: () => void
   setRatio: (r: Project['ratio']) => void
   pick: () => void
   demo: () => void
@@ -89,6 +92,7 @@ function player(
   screen: HTMLElement,
   mainFrames: PreviewFrames,
   indicator: HTMLElement,
+  portrait: boolean,
   muted: boolean,
   playing: boolean,
   onPlaying: (v: boolean) => void,
@@ -205,6 +209,13 @@ function player(
     clock.tick(time)
     indicator.textContent = stamp(time)
     const clip = t.clips[index]
+    if (portrait && clip?.reframe && offlineSince === undefined) {
+      const pose = reframeAt(clip.reframe, clip.in + (time - clip.start) * clip.speed)
+      const box = reframeRect(byId.get(clip.assetId)!, pose)
+      // CSS cover aligns across the *overflow*, rather than the full image.
+      const pos = (start: number, size: number) => (size >= 100 - 1e-8 ? 50 : (start * 100) / (100 - size))
+      current().style.objectPosition = pos(box.x, box.width) + '% ' + pos(box.y, box.height) + '%'
+    }
     if (clip?.motion && offlineSince === undefined) {
       const range = clip.motionRange ?? clip
       const progress = (time - range.start) / (range.end - range.start)
@@ -264,6 +275,8 @@ function player(
     videos[1 - front].style.visibility = 'hidden'
     v.style.visibility = 'visible'
     mainFrames.setSource(v)
+    v.style.objectFit = portrait && c.reframe ? 'cover' : ''
+    if (!portrait || !c.reframe) v.style.objectPosition = ''
     v.style.transform = 'scale(' + c.zoom + ')'
     v.playbackRate = c.speed
     v.volume = clipPlaybackGain(t, c, time)
@@ -394,6 +407,7 @@ export function Preview({
   busy,
   onBands,
   setRate,
+  reframe,
   setRatio,
   pick,
   demo,
@@ -435,12 +449,13 @@ export function Preview({
       layer,
       mainFrames,
       time.current!,
+      p.ratio === '9:16',
       muted,
       playing,
       setPlaying,
       playbackError,
     )
-  }, [playable, muted, size.width, size.height, quality.media])
+  }, [playable, muted, size.width, size.height, quality.media, p.ratio])
   const step = (d: number) => {
     clock.pause()
     clock.seek(stepFrame(t, clock.time, d))
@@ -478,6 +493,17 @@ export function Preview({
           </div>
         )}
         <div className="preview-selects">
+          <button
+            type="button"
+            className="reframe-button"
+            aria-label="竖版构图"
+            title="竖版构图 · 调整当前片段的 9:16 裁切与跟随"
+            disabled={!t.duration || original || !!compared || busy}
+            onClick={reframe}
+          >
+            <Crop />
+            <span>构图</span>
+          </button>
           <select
             aria-label="播放画质"
             title="自动模式连续丢帧时生成流畅代理，暂停恢复清晰画面。导出始终使用原片。"

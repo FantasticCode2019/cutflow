@@ -1,3 +1,4 @@
+import { reframeRange, setClipReframe } from './core/reframe'
 import { applyMix } from './core/mixEdit'
 import { useHandsFree } from './ui/useHandsFree'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -18,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { frameTime, stepFrame } from './core/editClock'
-import type { Asset, Operation } from './core/types'
+import type { Asset, Clip, Operation } from './core/types'
 import type { Capability } from './core/bridge'
 import { changeEdge } from './core/extendTrim'
 import { moveSelection } from './core/groupEditing'
@@ -63,6 +64,7 @@ import './ui/style.css'
 
 const api = window.cutflow
 const loadDialogs = () => import('./ui/Dialogs')
+const ReframeEditor = lazy(() => import('./ui/ReframeEditor').then((m) => ({ default: m.ReframeEditor })))
 const Edit = lazy(() => loadDialogs().then((m) => ({ default: m.Edit })))
 const Delivery = lazy(() => loadDialogs().then((m) => ({ default: m.Delivery })))
 const Proof = lazy(() => loadDialogs().then((m) => ({ default: m.Proof })))
@@ -95,6 +97,7 @@ function App() {
     | 'proof'
     | 'nearby'
     | 'mix'
+    | 'reframe'
     | 'queue'
     | 'speakers'
     | 'proposal'
@@ -103,6 +106,7 @@ function App() {
     | 'skills'
     | Operation
   >()
+  const [reframeShot, setReframeShot] = useState<Clip>()
   const [skill, setSkill] = useState<SkillLaunch>({ tool: 'freeze' })
   const [deliveryTool, setDeliveryTool] = useState<string>()
   const [speakerSelection, setSpeakerSelection] = useState<string[]>([])
@@ -341,7 +345,32 @@ function App() {
     clear()
     select(clip)
   }
+  function openReframe(target?: Operation) {
+    if (loading || dialog || candidate || !edited.duration) return
+    if (playback.group) return notify('请退出多选后调整单个片段')
+    if (editor.locks.has('video')) return notify('视频轨已锁定，请先解锁')
+    if (target && target.status !== 'applied') return notify('请先应用这条构图指令')
+    const scope = !target && !original ? range : undefined
+    const index = scope
+      ? clipAt(edited, scope[0])
+      : target
+        ? edited.clips.findIndex((c) => c.opIds.includes(target.id))
+        : selected && !original
+          ? edited.clips.indexOf(selected)
+          : clipAt(edited, clock.time)
+    if (scope && index !== clipAt(edited, scope[1], 'left'))
+      return notify('选区跨越多个片段，请在同一片段内选择构图范围')
+    const clip = edited.clips[index]
+    if (!clip) return notify('请先选择保留在成片中的片段')
+    if (p.assets.find((a) => a.id === clip.assetId)?.offline) return notify('请先连接离线素材')
+    pause()
+    clock.pause()
+    if (target) playback.focusStep(target)
+    setReframeShot(scope ? reframeRange(clip, scope) : clip)
+    show('reframe')
+  }
   function focus(target: Operation, edit = false) {
+    if (edit && target.kind === 'reframe') return openReframe(target)
     playback.focusStep(target)
     if (edit && !target.layer) show(target)
   }
@@ -862,6 +891,7 @@ function App() {
           )}
         </Library>
         <Preview
+          reframe={() => openReframe()}
           placeSticker={placeSticker}
           activeLayer={layer?.id}
           pickLayer={(id) => {
@@ -1182,6 +1212,24 @@ function App() {
             done={(path) => {
               close()
               notify('已导出至 ' + path)
+            }}
+          />
+        )}
+        {dialog === 'reframe' && reframeShot && (
+          <ReframeEditor
+            project={p}
+            clip={reframeShot}
+            selection={!!range}
+            time={clock.time}
+            llm={caps.llm}
+            close={close}
+            save={(value, portrait) => {
+              const operations = setClipReframe(p, reframeShot, value)
+              const ratio = portrait ? '9:16' : p.ratio
+              if (commit({ operations, ratio }, value ? '调整竖版构图' : '移除竖版构图')) {
+                close()
+                if (value && ratio !== '9:16') notify('已保存构图，切换至 9:16 或导出竖版模板即可查看')
+              }
             }}
           />
         )}

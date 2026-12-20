@@ -59,6 +59,25 @@ export function reframeRect(asset: Pick<Asset, 'width' | 'height'>, pose: Focus,
   return { x: center(pose.x, w) - width / 2, y: center(pose.y, h) - height / 2, width, height }
 }
 
+// Convert an output selection to the source interval before previewing,
+// extracting any model inputs or replacing framing instructions.
+export function reframeRange(clip: Clip, [start, end]: [number, number]): Clip {
+  if (!(start >= clip.start - eps && start < end && end <= clip.end + eps))
+    throw Error('请在同一个主轨片段内选择构图范围')
+  const left = Math.max(0, start - clip.start) * clip.speed
+  const right = Math.max(0, clip.end - end) * clip.speed
+  return {
+    ...clip,
+    start,
+    end,
+    in: clip.in + left,
+    out: clip.out - right,
+    sourceStart: clip.sourceStart + left,
+    sourceEnd: clip.sourceEnd - right,
+    ...(clip.motion ? { motionRange: clip.motionRange ?? { start: clip.start, end: clip.end } } : {}),
+  }
+}
+
 export function clipReframe(clip: Clip): Reframe | undefined {
   const r = clip.reframe
   if (!r) return

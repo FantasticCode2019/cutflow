@@ -80,3 +80,29 @@
     padding: 3px 0;
   }
 }
+
+.preview-selects .reframe-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+.reframe-button svg {
+  width: 15px;
+  height: 15px;
+}
+.preview-selects .reframe-button:enabled:hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+@media (max-width: 1180px) {
+  .preview-selects .reframe-button span {
+    display: none;
+  }
+  .preview-title .seg button {
+    padding-inline: 8px;
+  }
+}

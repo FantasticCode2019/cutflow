@@ -5,6 +5,7 @@ import {
   clipReframe,
   reframeAt,
   reframeRect,
+  reframeRange,
   setClipReframe,
   validateReframe,
   type Reframe,
@@ -159,4 +160,23 @@ test('reframe storage and steps reject malformed or out-of-range poses atomicall
     }),
   )
   assert.deepEqual(project.operations, [])
+})
+
+test('a selected range bounds both the source request and the edit through speed and file offsets', () => {
+  const project = editProject(p(), [
+    { kind: 'speed', start: 4, end: 8, value: 2 },
+    { kind: 'motion', start: 4, end: 8, value: 1.2 },
+  ])
+  const second = checkProject(project).clips[1]
+  const window = reframeRange(second, [4.5, 5.5])
+  assert.deepEqual([window.in, window.out, window.sourceStart, window.sourceEnd], [2, 4, 5, 7])
+  assert.deepEqual(window.motionRange, { start: 4, end: 6 })
+  assert.throws(() => reframeRange(second, [3.9, 5]), /片段/)
+  assert.throws(() => reframeRange(second, [4, 6.1]), /片段/)
+  const operations = setClipReframe(project, window, { x: 30, y: 50 })
+  const after = checkProject({ ...project, operations })
+  assert.deepEqual(
+    after.clips.filter((c) => c.reframe).map((c) => [c.start, c.end]),
+    [[4.5, 5.5]],
+  )
 })

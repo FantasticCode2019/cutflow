@@ -258,6 +258,7 @@ export function Delivery({
   const batch = mode === 'batch',
     portable = mode === 'portable',
     recipe = mode === 'recipe'
+  const framed = !batch && target.ratio === '9:16' && timeline.clips.some((c) => c.reframe)
   const [inputs, setInputs] = useState(() => new Set(batchAssets(project).map((a) => a.id)))
   const visuals = project.assets.filter((a) => a.kind === 'video')
   const roles = mediaRoles(project)
@@ -582,15 +583,20 @@ export function Delivery({
                 <p className="delivery-summary" aria-live="polite">
                   {batch && target.ratio === 'original' ? '按各素材比例' : size.width + ' × ' + size.height} ·{' '}
                   {encodingLabel(encoding)} · AAC · MP4
+                  {!template.lufs && framed && <small>逐片段竖版构图</small>}
                   {template.lufs && (
                     <>
                       <br />
-                      {template.crop ? '主轨居中裁切' : '主轨完整适配'} ·{' '}
+                      {framed ? '逐片段竖版构图' : template.crop ? '主轨居中裁切' : '主轨完整适配'} ·{' '}
                       {(!batch && timeline.effects?.findLast((o) => o.effect === 'loudness')?.params?.lufs) ||
                         template.lufs}{' '}
                       LUFS{template.wave ? ' · 混音波形' : ''}
                     </>
                   )}
+                  {framed &&
+                    timeline.effects?.some((op) => op.effect === 'mosaic' || op.effect === 'blur') && (
+                      <small role="note">打码或模糊区域不会随取景框移动，请在合成预览中检查遮挡范围。</small>
+                    )}
                   {codec === 'hevc' && <small>使用 HEVC 时，播放设备需支持 H.265 解码。</small>}
                 </p>
               )}
@@ -854,7 +860,11 @@ export function Proof({
         <footer>
           <small>
             360p 预览 · {project.fps ?? 30} fps · 目标 {size.width} × {size.height} ·{' '}
-            {template.crop ? '主轨居中裁切' : '主轨完整适配'}
+            {target.ratio === '9:16' && timeline.clips.some((c) => c.reframe)
+              ? '逐片段竖版构图'
+              : template.crop
+                ? '主轨居中裁切'
+                : '主轨完整适配'}
             {lufs && ` · ${lufs} LUFS`}
             {template.wave && ' · 混音波形'}
           </small>
