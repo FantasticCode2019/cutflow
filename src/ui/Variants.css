@@ -143,3 +143,11 @@
 .variant-history svg {
   margin-left: auto;
 }
+
+.variant-shorts {
+  padding: 4px 6px;
+  margin-block: -4px;
+  gap: 4px;
+  color: var(--accent);
+  background: var(--tint);
+}

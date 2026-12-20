@@ -526,7 +526,7 @@ function App() {
         loading ||
         e.isComposing ||
         e.defaultPrevented ||
-        document.querySelector('dialog .word-editor, dialog .offline-files')
+        document.querySelector('dialog[open]')
       )
         return
       if (e.key === 'Escape') {
@@ -847,6 +847,11 @@ function App() {
             <Suspense fallback={<span role="status">打开方案…</span>}>
               <Variants
                 project={p}
+                llm={caps.llm}
+                pause={() => {
+                  pause()
+                  clock.pause()
+                }}
                 compared={candidate}
                 compare={previewVersion}
                 commit={commit}

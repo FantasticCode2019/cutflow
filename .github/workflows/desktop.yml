@@ -89,6 +89,7 @@ jobs:
             npm run test:settings-center
             npm run test:pro-editing
             npm run test:creative
+            npm run test:shorts
             npm run test:word-editing
             npm run test:services
             npm run test:mac-performance -- --independent --quick

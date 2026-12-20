@@ -53,6 +53,7 @@
     "test:timeline-tools": "node scripts/timeline-tools.mjs",
     "test:pro-editing": "node scripts/pro-editing.mjs",
     "test:creative": "node scripts/creative.mjs",
+    "test:shorts": "node scripts/shorts.mjs",
     "test:word-editing": "node scripts/word-editing.mjs",
     "test:services": "node scripts/services.mjs",
     "test:settings-center": "node scripts/settings-center.mjs",
