@@ -381,6 +381,7 @@ export function pasteAttributes(
       return {
         ...op,
         emphasis: source.caption.emphasis,
+        captionStyle: structuredClone(source.caption.captionStyle),
       }
     if (source.kind === 'music') return { ...op, value: source.volume }
     return op

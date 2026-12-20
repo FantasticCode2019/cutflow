@@ -69,11 +69,17 @@ export const example = {
   inputs: [{ path: 'a.mp4', in: 0, out: 5 }],
   steps: [
     { kind: 'cut', start: 1, end: 2 },
-    { kind: 'caption', start: 2, end: 4, text: '你好' },
+    { kind: 'caption', start: 2, end: 4, text: '你好', captionStyle: { size: 58, color: '#fff1bf' } },
   ],
   project: 'demo.cutflow',
   output: 'demo.mp4',
   export: { height: 720 },
+}
+const captionStyleExample = {
+  kind: 'caption-style',
+  id: '<字幕操作 ID>',
+  scope: 'speaker',
+  captionStyle: { font: 'serif', size: 58, backgroundOpacity: 55 },
 }
 export function usage(cmd?: string) {
   if (cmd && !Object.hasOwn(commands, cmd)) invalid('未知命令 ' + cmd)
@@ -105,6 +111,8 @@ export function usage(cmd?: string) {
     '访问网络服务需 --allow-remote，可能发送文本、图像或音频。预演期间的远程调用也可能计费。',
     '示例  cutflow edit demo.cutflow --command "剪掉开头 2 秒" --dry-run --json',
     '素材  --role main 加入主画面，broll 和 sticker 只加入素材库。batch --only @1,@3 可显式选中贴纸。',
+    '改字幕样式  通过 info --full 取得字幕 ID，可选 single、speaker 或 all，captionStyle 设为 null 可重置。',
+    '样式步骤  ' + JSON.stringify(captionStyleExample),
     '任务  cutflow run job.json  ·  ' + JSON.stringify(example),
     '详细说明  https://github.com/FantasticCode2019/cutflow/blob/main/docs/cli.md',
   ].join('\n')
@@ -140,6 +148,7 @@ export function schema() {
       143: 'SIGTERM',
     },
     example,
+    captionStyleExample,
   }
 }
 export function parse(argv: string[]) {

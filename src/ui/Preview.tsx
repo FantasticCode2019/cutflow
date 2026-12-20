@@ -209,7 +209,7 @@ function player(
       : 9
     const key = (cue ? cue.id + '@' + n : '') + graphicKey(t, time)
     if (key !== caption) {
-      paint(canvas, cue?.text ?? '', cue?.emphasis, n)
+      paint(canvas, cue?.text ?? '', cue?.emphasis, n, cue?.captionStyle)
       drawGraphics(canvas, t, time)
       caption = key
     }

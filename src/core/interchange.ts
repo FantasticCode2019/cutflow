@@ -438,6 +438,8 @@ function buildRecipe(project: Project, t: Timeline, srtFile?: string) {
   for (const fade of t.fades ?? []) reject('外部工程无法保留局部过黑转场', [fade.id])
   const graphics: Row[] = []
   const captions = t.captions.map((cue) => cue.id)
+  const styled = t.captions.filter((cue) => cue.captionStyle).map((cue) => cue.id)
+  if (styled.length) reject('外部工程无法保留自定义字幕样式和位置，请选择合成工程', styled)
   for (const op of t.effects ?? []) {
     if (op.effect === 'graphic') graphics.push(exportGraphic(op))
     else if (op.effect === 'loudness') root.loudness = { lufs: op.params!.lufs, tp: op.params!.tp }

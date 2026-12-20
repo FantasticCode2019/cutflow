@@ -90,6 +90,7 @@ export interface Operation {
   cueId?: string
   wordCut?: { text: string; from: number; until: number }
   emphasis?: boolean
+  captionStyle?: import('./captionStyle').CaptionStyle
 }
 export type SourceRange = { in: number; out: number }
 export interface Project {
@@ -145,6 +146,7 @@ export interface Cue {
   words?: WordTiming[]
   translations?: Partial<Record<import('./captionTranslation').TranslationLanguage, string>>
   emphasis?: boolean
+  captionStyle?: import('./captionStyle').CaptionStyle
   /** Transcript label only. Captions and dialogue keep their original text. */
   speaker?: string
   id: string

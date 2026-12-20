@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { copySelection, pasteSelection, pasteAttributes, pasteConflict } from '../src/core/clipboard'
+import { defaultCaptionStyle } from '../src/core/captionStyle'
 import { blank, checkProject, serialize } from '../src/core/document'
 import { openHistory, appendEdit, restoreEdit } from '../src/core/editorHistory'
 import { compile } from '../src/core/timeline'
@@ -57,6 +58,7 @@ function project(): Project {
         text: '复制',
         cueId: 'cue',
         emphasis: true,
+        captionStyle: defaultCaptionStyle(),
       }),
       op('music', 0, 14, { assetId: 'song', value: 0.3 }),
       op('fade', 0, 4, { status: 'pending' }),
@@ -284,6 +286,7 @@ test('subtitle style and music level paste leaves target content, link, timing a
   assert.deepEqual(next.operations.at(-2), {
     ...p.operations.at(-2),
     emphasis: true,
+    captionStyle: defaultCaptionStyle(),
   })
   const result = pasteAttributes(next, copySelection(p, cues('music')), cues('other'))
   assert.deepEqual(result.operations.at(-1), { ...p.operations.at(-1), value: 0.3 })

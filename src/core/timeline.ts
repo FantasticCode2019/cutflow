@@ -1,4 +1,5 @@
 import { wordCaptions, validateWordCut } from './wordCaptions'
+import { validateCaptionStyle } from './captionStyle'
 import { sourceSpans } from './sequence'
 import type { Asset, Operation, Project, Timeline } from './types'
 import { definition, validateEffect } from './effects'
@@ -31,6 +32,10 @@ function check(op: Operation, duration: number, assets: Map<string, Asset>) {
     throw new Error('指令编号或状态无效')
   }
   validateWordCut(op)
+  if (op.captionStyle !== undefined) {
+    if (op.kind !== 'caption') throw Error('只有字幕可以使用字幕样式')
+    validateCaptionStyle(op.captionStyle)
+  }
   if (op.detached !== undefined && (op.kind !== 'music' || typeof op.detached !== 'boolean'))
     throw Error('分离音频标记无效')
   if (op.layer !== undefined && op.kind !== 'overlay') throw Error('只有叠加画面可以使用视频轨道')
@@ -425,7 +430,15 @@ export function compile(project: Project): Timeline {
     if (end - start <= EPS) continue
     if (op.kind === 'caption') {
       const text = captionText(op)
-      if (text) t.captions.push({ id: op.id, start, end, text, ...(op.emphasis ? { emphasis: true } : {}) })
+      if (text)
+        t.captions.push({
+          id: op.id,
+          start,
+          end,
+          text,
+          ...(op.emphasis ? { emphasis: true } : {}),
+          ...(op.captionStyle && { captionStyle: op.captionStyle }),
+        })
     } else if (op.kind === 'music')
       t.music.push({
         id: op.id,

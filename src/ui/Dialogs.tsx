@@ -10,6 +10,8 @@ import type { Capability } from '../core/bridge'
 import { frameSize, type Quality } from '../core/frameSize'
 import { Modal, labels, stamp } from './common'
 import { captionFrames } from './Preview'
+import type { CaptionScope } from '../core/captionStyle'
+import { CaptionStyleEditor } from './CaptionStyleEditor'
 import { exportWindow } from '../core/exportRange'
 import { proofPlan, type ProofInfo } from '../core/proof'
 import { defaultEncoding, validateEncoding, type Encoding } from '../core/encoding'
@@ -27,10 +29,11 @@ export function Edit({
   project: Project
   op: Operation
   close: () => void
-  apply: (op: Operation) => void
+  apply: (op: Operation, scope?: CaptionScope) => void
   exists: boolean
 }) {
   const [draft, setDraft] = useState(op),
+    [scope, setScope] = useState<CaptionScope>('single'),
     [error, setError] = useState('')
   const separateText =
     op.kind === 'caption' &&
@@ -40,6 +43,39 @@ export function Edit({
   const split = draft.kind === 'split'
   const max = draft.kind === 'motion' ? 1.5 : draft.kind === 'speed' ? 4 : draft.kind === 'zoom' ? 3 : 1
   const min = draft.kind === 'motion' ? 1 : draft.kind === 'speed' ? 0.25 : draft.kind === 'zoom' ? 1 : 0
+  const timing = (
+    <>
+      <p>下方时间以原片为准，单位为秒。</p>
+      <div className="pair">
+        <label>
+          {split ? '分割位置' : '开始时间'}
+          <input
+            type="number"
+            step="any"
+            min={0}
+            required
+            defaultValue={+draft.start.toFixed(4)}
+            onChange={(e) =>
+              patch({ start: e.target.valueAsNumber, ...(split ? { end: e.target.valueAsNumber } : {}) })
+            }
+          />
+        </label>
+        {!split && (
+          <label>
+            结束时间
+            <input
+              type="number"
+              step="any"
+              min={0}
+              required
+              defaultValue={+draft.end.toFixed(4)}
+              onChange={(e) => patch({ end: e.target.valueAsNumber })}
+            />
+          </label>
+        )}
+      </div>
+    </>
+  )
   return (
     <Modal title={draft.detached ? '分离音频' : labels[op.kind]} close={close}>
       <form
@@ -53,62 +89,36 @@ export function Edit({
                 : [...project.operations, draft]
               compile({ ...project, operations })
             }
-            apply(draft)
+            apply(draft, scope)
           } catch (e) {
             setError((e as Error).message)
           }
         }}
       >
-        <p>下方时间以原片为准，单位为秒。</p>
-        <div className="pair">
-          <label>
-            {split ? '分割位置' : '开始时间'}
-            <input
-              type="number"
-              step="any"
-              min={0}
-              required
-              defaultValue={+draft.start.toFixed(4)}
-              onChange={(e) =>
-                patch({ start: e.target.valueAsNumber, ...(split ? { end: e.target.valueAsNumber } : {}) })
-              }
-            />
-          </label>
-          {!split && (
+        {op.kind === 'caption' ? (
+          <CaptionStyleEditor project={project} draft={draft} patch={patch} scope={scope} setScope={setScope}>
+            {timing}
             <label>
-              结束时间
-              <input
-                type="number"
-                step="any"
-                min={0}
+              {separateText ? '字幕文字 · 逐字稿原文会保留' : '字幕文字'}
+              <textarea
+                autoFocus
                 required
-                defaultValue={+draft.end.toFixed(4)}
-                onChange={(e) => patch({ end: e.target.valueAsNumber })}
+                value={draft.text ?? ''}
+                onChange={(e) => patch({ text: e.target.value })}
+                maxLength={Math.max(500, op.text?.length ?? 0)}
               />
             </label>
-          )}
-        </div>
-        {op.kind === 'caption' && (
-          <label>
-            {separateText ? '字幕文字 · 逐字稿原文会保留' : '字幕文字'}
-            <textarea
-              autoFocus
-              required
-              value={draft.text ?? ''}
-              onChange={(e) => patch({ text: e.target.value })}
-              maxLength={Math.max(500, op.text?.length ?? 0)}
-            />
-          </label>
-        )}
-        {op.kind === 'caption' && (
-          <label className="emphasis-field">
-            <input
-              type="checkbox"
-              checked={!!draft.emphasis}
-              onChange={(e) => patch({ emphasis: e.target.checked })}
-            />
-            重点字幕 · 居中弹入
-          </label>
+            <label className="emphasis-field">
+              <input
+                type="checkbox"
+                checked={!!draft.emphasis}
+                onChange={(e) => patch({ emphasis: e.target.checked })}
+              />
+              重点字幕 · {draft.captionStyle ? '原位弹入' : '居中弹入'}
+            </label>
+          </CaptionStyleEditor>
+        ) : (
+          timing
         )}
         {(op.kind === 'music' || op.kind === 'overlay') && (
           <label>

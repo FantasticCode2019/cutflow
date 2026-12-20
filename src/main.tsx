@@ -43,6 +43,7 @@ import { useProjectFiles } from './ui/useProjectFiles'
 import { useAssistantActivity } from './ui/useAssistantActivity'
 import { useAssistantSession } from './ui/useAssistantSession'
 import { useAssistantCommands, type Suggestion } from './ui/useAssistantCommands'
+import { applyCaptionStyle, type CaptionScope } from './core/captionStyle'
 import { retainRoles } from './core/mediaRoles'
 import { Library, type LibraryPage } from './ui/Library'
 import { stickerPlacement } from './ui/stickerPlacement'
@@ -384,12 +385,12 @@ function App() {
     clock.pause()
     commit({ operations: p.operations.filter((o) => o.id !== layer.id) }, '删除叠加画面')
   }
-  function apply(o: Operation) {
+  function apply(o: Operation, scope: CaptionScope = 'single') {
     try {
       if (o.autoPlan && o.status !== 'disabled') o = { ...o, autoPlan: undefined }
       validate(o, p)
       const previous = p.operations.find((v) => v.id === o.id)
-      const operations = previous ? p.operations.map((v) => (v.id === o.id ? o : v)) : [...p.operations, o]
+      const operations = applyCaptionStyle(p, o, scope)
       const transcript =
         o.kind === 'caption' && o.cueId
           ? p.transcript

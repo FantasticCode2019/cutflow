@@ -45,6 +45,7 @@ export function editVersion(
   project: Pick<Project, 'fps' | 'trackLocks' | 'subtitleLibrary' | 'ranges' | 'operations' | 'versions'>,
 ) {
   const edits = [project, ...(project.versions ?? [])]
+  if (edits.some((edit) => edit.operations.some((op) => op.captionStyle))) return 7
   // Earlier readers would silently truncate stickers to the original duration.
   if (edits.some((edit) => edit.operations.some((op) => op.layer?.sticker))) return 6
   if (

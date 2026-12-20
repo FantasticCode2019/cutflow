@@ -1,4 +1,5 @@
 import { parseCommands } from '../core/commands'
+import { applyCaptionStyle, defaultCaptionStyle, validateCaptionStyle } from '../core/captionStyle'
 import { checkProject } from '../core/document'
 import { editFps } from '../core/editClock'
 import { checkAppliedEffects, defaults, definition } from '../core/effects'
@@ -21,7 +22,7 @@ const options: Record<OpKind, string[]> = {
   volume: ['value'],
   motion: ['value'],
   zoom: ['value'],
-  caption: ['text', 'emphasis'],
+  caption: ['text', 'emphasis', 'captionStyle'],
   music: ['assetId', 'mediaOffset', 'value'],
   overlay: ['assetId', 'mediaOffset', 'layer'],
   effect: ['effect', 'params', 'assetId', 'text'],
@@ -39,6 +40,14 @@ export function resolveAsset(p: Project, ref: unknown): Asset {
 }
 
 type Step = Record<string, unknown>
+function styleCaption(op: Operation, value: unknown) {
+  const changes = object(value, 'captionStyle')
+  if (!Object.keys(changes).length) invalid('请至少指定一项字幕样式')
+  const style = { ...(op.captionStyle ?? defaultCaptionStyle(op.emphasis)), ...changes }
+  validateCaptionStyle(style)
+  op.captionStyle = style
+}
+
 function seconds(value: unknown, label: string, maximum: number) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > maximum + epsilon)
     invalid(label + ' 需要 0 至 ' + maximum + ' 范围内的秒数')
@@ -75,6 +84,7 @@ function operation(p: Project, t: Timeline, step: Step) {
   // parameter types, cross-track constraints and allowed effect values.
   if (step.value !== undefined) op.value = step.value as number
   if (step.emphasis !== undefined) op.emphasis = step.emphasis as boolean
+  if (step.captionStyle !== undefined) styleCaption(op, step.captionStyle)
   if (step.mediaOffset !== undefined) op.mediaOffset = step.mediaOffset as number
   if (step.text !== undefined) op.text = text(step.text, 'text')
   if (step.assetId !== undefined) op.assetId = resolveAsset(p, step.assetId).id
@@ -132,6 +142,19 @@ function applyStep(p: Project, t: Timeline, value: unknown): { project: Project;
     added,
   })
   switch (kind) {
+    case 'caption-style': {
+      object(step, kind, ['kind', 'id', 'scope', 'captionStyle'])
+      const id = text(step.id, 'id')
+      const match = p.operations.find((op) => op.id === id && op.kind === 'caption')
+      if (!match) invalid('找不到字幕 ' + id)
+      const scope = step.scope === undefined ? 'single' : step.scope
+      if (scope !== 'single' && scope !== 'speaker' && scope !== 'all')
+        invalid('scope 仅支持 single、speaker 或 all')
+      const edit = { ...match }
+      if (step.captionStyle === null) delete edit.captionStyle
+      else styleCaption(edit, step.captionStyle)
+      return modified(applyCaptionStyle(p, edit, scope))
+    }
     case 'insert': {
       const at = step.at !== undefined
       object(step, kind, ['kind', 'assetId', at ? 'at' : 'before'])
