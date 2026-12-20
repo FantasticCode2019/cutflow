@@ -1,4 +1,5 @@
 import { matchClips } from './grade'
+import { findMedia, indexMedia, findFields } from './find'
 import { createHash } from 'node:crypto'
 import {
   animate,
@@ -44,6 +45,8 @@ const inputs = {
   shorts: ['count', 'seconds', 'prompt', 'shorts', 'source'],
   speakers: ['mode', 'local', 'assignments'],
   scenes: ['assetId', 'part'],
+  index: ['assetId', 'part', 'kind'],
+  find: findFields,
   search: ['assetId', 'part', 'query'],
   montage: ['assetId', 'part', 'mode', 'ranges', 'prompt', 'seconds', 'pins'],
   animation: ['script', 'includeText', 'layers'],
@@ -73,8 +76,8 @@ function ranges(input: unknown, window: { start: number; end: number }, limit = 
   )
 }
 
-// Unlike the desktop inspector, the CLI keeps all analysis in memory. No
-// image or local path is persisted or included in a returned shot record.
+// Only the explicit index task saves descriptions. Pass through the exact
+// identity of the sampled file so a replacement cannot inherit its results.
 async function describe(
   asset: Asset,
   part: number,
@@ -83,7 +86,7 @@ async function describe(
   progress: (s: string) => void,
 ) {
   progress('正在本机提取原片关键画面')
-  const { frames } = await storyboard(asset, part, signal)
+  const { frames, token } = await storyboard(asset, part, signal)
   const { createCanvas } = await import('@napi-rs/canvas')
   const canvas = createCanvas(keyWidth, keyHeight)
   const context = canvas.getContext('2d')
@@ -113,7 +116,7 @@ async function describe(
     )
     shots.push(...descriptions(reply, batch, i + 1))
   }
-  return shots
+  return { token, shots }
 }
 
 export async function creative(
@@ -146,6 +149,7 @@ export async function creative(
 
   // Reviewed proposals can be fed back as params. Recheck them against this
   // timeline without asking the model to generate a different plan.
+  if (task === 'find') return findMedia(p, t, data, signal, previewOnly)
   if (task === 'grade') {
     const { operations, result } = await matchClips(p, t, data, signal, progress, previewOnly)
     return propose(result, { operations })
@@ -364,15 +368,19 @@ export async function creative(
   if (asset.kind !== 'video' || asset.still) invalid('请选择视频原片')
   const window = windowFor(asset.duration, part)
   const base = { assetId: asset.id, part }
-  const inspect = async () => {
+  const inspect = () => {
     authorize('指定原片区间的缩略图和时间，可能包含已剪掉的画面')
     return describe(asset, part, signal, ask, progress)
   }
-  if (task === 'scenes') return { result: { ...base, shots: await inspect() } }
+  if (task === 'index') {
+    if (!previewOnly) invalid('index 只写入本机索引缓存，请去掉 --apply')
+    return { result: await indexMedia(p, asset, part, data.kind, signal, progress, allowRemote, inspect) }
+  }
+  if (task === 'scenes') return { result: { ...base, shots: (await inspect()).shots } }
   if (task === 'search') {
     const query = text(data.query, 'query').trim()
     if (query.length > 2000) invalid('搜索词最多 2000 个字符')
-    const shots = await inspect()
+    const { shots } = await inspect()
     const reply = await ask(
       'searchScenes',
       { query, shots: shots.map((s, i) => ({ ...s, id: i + 1 })) },
@@ -397,7 +405,7 @@ export async function creative(
       invalid('seconds 应大于 0 且不超过 300 秒')
     const required = ranges(pins, window, 200)
     if (totalSeconds(required) > seconds + 1e-6) invalid('指定保留片段已超出时长预算')
-    const shots = await inspect()
+    const { shots } = await inspect()
     const reply = await ask(
       'highlights',
       {

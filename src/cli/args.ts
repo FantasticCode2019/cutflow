@@ -35,7 +35,7 @@ const commands: Record<string, [string, string, string?]> = {
   translate: ['<工程>', '--target 目标语言，翻译缺失字幕并保存', change + ' target layout allow-remote'],
   creative: [
     '<工程> <任务>',
-    'shorts、reframe、tracking、grade、scenes、search、montage、beats、animation、speakers，默认只审阅',
+    'find、index、shorts、reframe、tracking、grade、scenes、search、montage、beats、animation、speakers。默认只审阅，index 写本机索引缓存。',
     'out if-revision params apply allow-remote select',
   ],
   export: ['<工程>', '-o 新文件.mp4，可设 --start / --end 成片秒数', encode + ' start end'],
@@ -90,6 +90,8 @@ const gradeExample = {
   clips: [1, 2],
   params: { temperature: 20, master50: 55, redSat: 10, mix: 85 },
 }
+const findExample = { query: '讲到登录时展示设置界面', kind: 'all', offset: 0, limit: 50 }
+const indexExample = { assetId: '@1', part: 0, kind: 'speech' }
 const trackingExample = {
   kind: 'tracking',
   clip: 1,
@@ -142,6 +144,12 @@ export function usage(cmd?: string) {
     ...(cmd === 'creative'
       ? [
           '',
+          'find 离线检索工程台词和已缓存的镜头与台词，省略 query 浏览。可按 assetIds 及 kind（all、shot、speech）筛选。时间码为原片时间。',
+          "  cutflow creative demo.cutflow find --params '" + JSON.stringify(findExample) + "' --json",
+          '保存 result.params，按本页命中顺序删减或重排 picks。默认追加原片，可在参数顶层加 at 指定插入的成片秒数。',
+          '  cutflow creative demo.cutflow find --params @chosen.json --apply -o picks.cutflow --json',
+          'index 只写本机缓存，part 按原片每 300 秒分段，从 0 开始。远程语音识别会发送原片音频，shot 会发送原画缩略图与时间，均需 --allow-remote。',
+          "  cutflow creative demo.cutflow index --params '" + JSON.stringify(indexExample) + "' --json",
           '本地匹配参考镜头，按主轨片段编号分别生成可编辑参数。审阅后传回 result.params 并加 --apply。',
           `  cutflow creative demo.cutflow grade --params '{"reference":1,"clips":[2,3]}' --json`,
           '智能跟踪会发送最多 8 张未经打码的原画缩略图和主体说明，需先审阅再离线应用。跟随贴纸传 target=sticker 和贴纸操作 id。',
@@ -210,6 +218,8 @@ export function schema() {
     captionStyleExample,
     trackingExample,
     gradeExample,
+    findExample,
+    indexExample,
     reframeExample,
     mixerExample,
   }
